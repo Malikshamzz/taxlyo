@@ -1,0 +1,2 @@
+// admin feature types
+export {};

@@ -1,0 +1,2 @@
+// income feature types
+export {};

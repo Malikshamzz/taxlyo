@@ -1,0 +1,2 @@
+// documents feature types
+export {};
