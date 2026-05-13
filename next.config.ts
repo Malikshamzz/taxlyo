@@ -1,18 +1,18 @@
-const withPWA = require('next-pwa')({
-  dest: 'public',
-  disable: process.env.NODE_ENV === 'development',
+const withPWA = require("next-pwa")({
+  dest: "public",
+  disable: process.env.NODE_ENV === "development",
   register: true,
   skipWaiting: true,
   buildExcludes: [/middleware-manifest\.json$/],
   fallbacks: {
-    document: '/offline',
+    document: "/offline",
   },
   runtimeCaching: [
     {
       urlPattern: /^https:\/\/fonts\.(?:gstatic|googleapis)\.com\/.*/i,
-      handler: 'CacheFirst',
+      handler: "CacheFirst",
       options: {
-        cacheName: 'google-fonts',
+        cacheName: "google-fonts",
         expiration: {
           maxEntries: 4,
           maxAgeSeconds: 365 * 24 * 60 * 60, // 1 year
@@ -21,9 +21,9 @@ const withPWA = require('next-pwa')({
     },
     {
       urlPattern: /\.(?:eot|otf|ttc|ttf|woff|woff2|font.css)$/i,
-      handler: 'CacheFirst',
+      handler: "CacheFirst",
       options: {
-        cacheName: 'static-font-assets',
+        cacheName: "static-font-assets",
         expiration: {
           maxEntries: 4,
           maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days
@@ -32,9 +32,9 @@ const withPWA = require('next-pwa')({
     },
     {
       urlPattern: /\.(?:jpg|jpeg|gif|png|svg|ico|webp)$/i,
-      handler: 'StaleWhileRevalidate',
+      handler: "StaleWhileRevalidate",
       options: {
-        cacheName: 'static-image-assets',
+        cacheName: "static-image-assets",
         expiration: {
           maxEntries: 64,
           maxAgeSeconds: 24 * 60 * 60, // 24 hours
@@ -43,9 +43,9 @@ const withPWA = require('next-pwa')({
     },
     {
       urlPattern: /\/_next\/image\?url=.+/i,
-      handler: 'StaleWhileRevalidate',
+      handler: "StaleWhileRevalidate",
       options: {
-        cacheName: 'next-image',
+        cacheName: "next-image",
         expiration: {
           maxEntries: 64,
           maxAgeSeconds: 24 * 60 * 60, // 24 hours
@@ -54,9 +54,9 @@ const withPWA = require('next-pwa')({
     },
     {
       urlPattern: /\.(?:js)$/i,
-      handler: 'StaleWhileRevalidate',
+      handler: "StaleWhileRevalidate",
       options: {
-        cacheName: 'static-js-assets',
+        cacheName: "static-js-assets",
         expiration: {
           maxEntries: 32,
           maxAgeSeconds: 24 * 60 * 60, // 24 hours
@@ -65,9 +65,9 @@ const withPWA = require('next-pwa')({
     },
     {
       urlPattern: /\/_next\/data\/.+\/.+\.json$/i,
-      handler: 'StaleWhileRevalidate',
+      handler: "StaleWhileRevalidate",
       options: {
-        cacheName: 'next-data',
+        cacheName: "next-data",
         expiration: {
           maxEntries: 32,
           maxAgeSeconds: 24 * 60 * 60, // 24 hours
@@ -76,9 +76,9 @@ const withPWA = require('next-pwa')({
     },
     {
       urlPattern: /\/dashboard.*/i,
-      handler: 'NetworkFirst',
+      handler: "NetworkFirst",
       options: {
-        cacheName: 'dashboard-pages',
+        cacheName: "dashboard-pages",
         networkTimeoutSeconds: 10,
         expiration: {
           maxEntries: 16,
@@ -88,16 +88,16 @@ const withPWA = require('next-pwa')({
     },
     {
       urlPattern: /\/api\/.*/i,
-      handler: 'NetworkFirst',
+      handler: "NetworkFirst",
       options: {
-        cacheName: 'api-responses',
+        cacheName: "api-responses",
         networkTimeoutSeconds: 10,
         expiration: {
           maxEntries: 32,
           maxAgeSeconds: 60 * 60, // 1 hour
         },
         backgroundSync: {
-          name: 'api-sync-queue',
+          name: "api-sync-queue",
           options: {
             maxRetentionTime: 24 * 60, // 24 hours
           },
@@ -106,9 +106,9 @@ const withPWA = require('next-pwa')({
     },
     {
       urlPattern: /.*/i,
-      handler: 'NetworkFirst',
+      handler: "NetworkFirst",
       options: {
-        cacheName: 'others',
+        cacheName: "others",
         networkTimeoutSeconds: 10,
         expiration: {
           maxEntries: 32,
@@ -126,4 +126,4 @@ const nextConfig = {
   turbopack: {},
 };
 
-module.exports = withPWA(nextConfig);
+module.exports = nextConfig;
