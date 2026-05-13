@@ -22,6 +22,10 @@ const AUTH_ROUTES = [
 ];
 
 export async function proxy(request: NextRequest) {
+  return await middleware(request);
+}
+
+export async function middleware(request: NextRequest) {
   const { response, user } = await updateSession(request);
   const { pathname } = request.nextUrl;
 
