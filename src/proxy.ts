@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/services/supabase/middleware";
 
 const PROTECTED_ROUTES = [
@@ -13,11 +13,12 @@ const PROTECTED_ROUTES = [
   "/reports",
   "/support",
 ];
+
 const AUTH_ROUTES = [
-  "/login",
-  "/register",
-  "/forgot-password",
-  "/reset-password",
+  "/auth/login",
+  "/auth/register",
+  "/auth/forgot-password",
+  "/auth/reset-password",
 ];
 
 export async function proxy(request: NextRequest) {
@@ -26,7 +27,7 @@ export async function proxy(request: NextRequest) {
 
   // Redirect unauthenticated users away from protected routes
   if (PROTECTED_ROUTES.some((route) => pathname.startsWith(route)) && !user) {
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = new URL("/auth/login", request.url);
     loginUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(loginUrl);
   }
@@ -35,12 +36,6 @@ export async function proxy(request: NextRequest) {
   if (AUTH_ROUTES.some((route) => pathname.startsWith(route)) && user) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
-
-  // Admin route protection
-  // TODO: Check user role from profile/claims
-  // if (pathname.startsWith('/admin') && user?.role !== 'admin') {
-  //   return NextResponse.redirect(new URL('/dashboard', request.url));
-  // }
 
   return response;
 }

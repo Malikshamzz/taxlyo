@@ -1,4 +1,3 @@
-export default async function StatesPostPage({ params }: { params: Promise<{ slug: string }> }) {
 type StatePageProps = {
   params: Promise<{
     slug: string;
