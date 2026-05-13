@@ -1,13 +1,9 @@
-import type { Metadata } from 'next';
+'use client';
 
-export const metadata: Metadata = {
-  title: 'Offline — TaxLayer',
-  description: 'You are currently offline.',
-};
-
-export default function OfflinePage() {
+export default function OfflineClient() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center p-6 text-center">
+      
       <div className="rounded-full bg-muted p-6">
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -30,16 +26,22 @@ export default function OfflinePage() {
           <path d="M12 20h.01" />
         </svg>
       </div>
-      <h1 className="mt-6 text-3xl font-bold tracking-tight">You're offline</h1>
+
+      <h1 className="mt-6 text-3xl font-bold tracking-tight">
+        You're offline
+      </h1>
+
       <p className="mt-2 text-muted-foreground">
         Please check your internet connection and try again.
       </p>
+
       <button
         onClick={() => window.location.reload()}
         className="mt-8 rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
       >
         Try Again
       </button>
+
     </div>
   );
 }
