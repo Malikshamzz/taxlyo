@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import { ThemeProvider } from './theme-provider';
 import { AuthProvider } from './auth-provider';
-import { ToastProvider } from './toast-provider';
 
 /**
  * Root provider composition.
@@ -11,16 +10,17 @@ import { ToastProvider } from './toast-provider';
  */
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <ThemeProvider defaultTheme="system">
+    <ThemeProvider 
+      attribute="class" 
+      defaultTheme="system" 
+      enableSystem
+      disableTransitionOnChange
+    >
       <AuthProvider>
-        <ToastProvider>
-          {children}
-        </ToastProvider>
+        {children}
       </AuthProvider>
     </ThemeProvider>
   );
 }
 
-export { useTheme } from './theme-provider';
 export { useAuthContext } from './auth-provider';
-export { useToast } from './toast-provider';

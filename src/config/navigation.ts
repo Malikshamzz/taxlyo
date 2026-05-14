@@ -11,8 +11,10 @@ import {
   Users,
   Activity,
   Shield,
+  Calculator,
+  Map,
   type LucideIcon,
-} from 'lucide-react';
+} from "@/config/icons";
 
 export interface NavItem {
   title: string;
@@ -25,10 +27,12 @@ export interface NavItem {
 
 export const dashboardNav: NavItem[] = [
   { title: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { title: 'Simulations', href: '/simulations', icon: Calculator },
   { title: 'Tax Returns', href: '/tax-returns', icon: FileText },
   { title: 'Documents', href: '/documents', icon: FolderOpen },
   { title: 'Income', href: '/income', icon: DollarSign },
   { title: 'Deductions', href: '/deductions', icon: Receipt },
+  { title: 'State Compare', href: '/state-compare', icon: Map },
   { title: 'Payments', href: '/payments', icon: CreditCard },
   { title: 'Reports', href: '/reports', icon: BarChart3 },
   { title: 'Settings', href: '/settings', icon: Settings },
@@ -50,3 +54,4 @@ export const marketingNav = [
   { title: 'About', href: '/about' },
   { title: 'Contact', href: '/contact' },
 ] as const;
+

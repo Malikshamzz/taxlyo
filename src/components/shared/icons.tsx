@@ -17,7 +17,7 @@ import {
   HelpCircle,
   FileCode,
   type LucideIcon,
-} from 'lucide-react';
+} from "@/config/icons";
 
 export type Icon = LucideIcon;
 
@@ -41,3 +41,4 @@ export const Icons = {
   help: HelpCircle,
   creditCard: CreditCard,
 };
+
