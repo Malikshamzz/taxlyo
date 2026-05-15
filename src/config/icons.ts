@@ -15,12 +15,20 @@ import {
   XIcon,
   CheckIcon,
   ChevronRightIcon,
+
   LayoutDashboard,
   FileText,
+  FolderOpen,
   DollarSign,
   Receipt,
   CreditCard,
+  BarChart3,
   Settings,
+  Users,
+  Activity,
+  Shield,
+  Calculator,
+  Map,
   Search,
   Bell,
   User,
@@ -29,6 +37,7 @@ import {
   X,
   Plus,
   FileCode,
+
   type LucideIcon,
 } from "lucide-react"
 
@@ -49,12 +58,20 @@ export {
   XIcon,
   CheckIcon,
   ChevronRightIcon,
+
   LayoutDashboard,
   FileText,
+  FolderOpen,
   DollarSign,
   Receipt,
   CreditCard,
+  BarChart3,
   Settings,
+  Users,
+  Activity,
+  Shield,
+  Calculator,
+  Map,
   Search,
   Bell,
   User,
@@ -63,27 +80,34 @@ export {
   X,
   Plus,
   FileCode,
+
   type LucideIcon,
 }
 
-// Map for generic icons config
+// Centralized icon map
 export const Icons = {
   logo: FileCode,
   dashboard: LayoutDashboard,
   taxReturns: FileText,
+  folder: FolderOpen,
   income: DollarSign,
   deductions: Receipt,
   payments: CreditCard,
-  reports: BarChart3Icon,
+  reports: BarChart3,
   settings: Settings,
+  users: Users,
+  activity: Activity,
+  security: Shield,
+  calculator: Calculator,
+  map: Map,
   admin: ShieldCheck,
   search: Search,
   bell: Bell,
   user: User,
   logout: LogOut,
   menu: Menu,
-  close: XIcon,
+  close: X,
   add: Plus,
   help: HelpCircle,
   creditCard: CreditCard,
-}
+} as const
