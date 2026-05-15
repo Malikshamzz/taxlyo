@@ -48,3 +48,31 @@ export class RateLimitError extends AppError {
     this.name = 'RateLimitError';
   }
 }
+
+export class DatabaseError extends AppError {
+  constructor(message: string) {
+    super(message, 'DATABASE_ERROR', 500);
+    this.name = 'DatabaseError';
+  }
+}
+
+export class OnboardingError extends AppError {
+  constructor(message: string, code: string = 'ONBOARDING_ERROR') {
+    super(message, code, 400);
+    this.name = 'OnboardingError';
+  }
+}
+
+export class ConcurrencyError extends OnboardingError {
+  constructor(message: string = 'Concurrency conflict. Please refresh and try again.') {
+    super(message, 'CONCURRENCY_CONFLICT');
+    this.name = 'ConcurrencyError';
+  }
+}
+
+export class StateTransitionError extends OnboardingError {
+  constructor(message: string) {
+    super(message, 'INVALID_STATE_TRANSITION');
+    this.name = 'StateTransitionError';
+  }
+}

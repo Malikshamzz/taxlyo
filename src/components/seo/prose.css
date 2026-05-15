@@ -1,0 +1,132 @@
+/* 
+  TaxLayer Elite Enterprise SEO Typography System 
+  Optimized for high-intent reading, AI retrieval, and maximum E-E-A-T.
+*/
+
+.prose-seo {
+  --seo-text-main: #111827;
+  --seo-text-muted: #4b5563;
+  --seo-accent-primary: #2563eb;
+  --seo-accent-soft: #eff6ff;
+  --seo-border-soft: #f3f4f6;
+  
+  color: var(--seo-text-main);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.85; /* Increased line-height for readability */
+  font-size: 1.125rem;
+  max-width: 800px; /* Slightly wider for enterprise guides */
+  margin: 0 auto;
+  font-feature-settings: "cv02", "cv05", "cv11", "ss01";
+}
+
+@media (min-width: 1024px) {
+  .prose-seo {
+    font-size: 1.25rem;
+  }
+}
+
+/* Elite Heading System */
+.prose-seo h2, 
+.prose-seo h3, 
+.prose-seo h4 {
+  color: #000;
+  font-weight: 800;
+  line-height: 1.25;
+  margin-top: 3.5rem;
+  margin-bottom: 1.5rem;
+  letter-spacing: -0.025em;
+  scroll-margin-top: 100px; /* For TOC anchoring */
+}
+
+.prose-seo h2 { 
+  font-size: 2.25rem; 
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--seo-border-soft);
+}
+
+.prose-seo h3 { 
+  font-size: 1.75rem; 
+}
+
+/* Paragraph spacing optimized for mobile and skimming */
+.prose-seo p {
+  margin-bottom: 2rem;
+}
+
+.prose-seo strong {
+  font-weight: 750;
+  color: #000;
+}
+
+/* High CTR Link System */
+.prose-seo a {
+  color: var(--seo-accent-primary);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  font-weight: 600;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.prose-seo a:hover {
+  background-color: var(--seo-accent-soft);
+  color: #1d4ed8;
+}
+
+/* Authority List Styling */
+.prose-seo ul, 
+.prose-seo ol {
+  margin-bottom: 2rem;
+  padding-left: 1.5rem;
+}
+
+.prose-seo li {
+  margin-bottom: 1rem;
+  padding-left: 0.5rem;
+}
+
+.prose-seo ul > li {
+  list-style-type: none;
+  position: relative;
+}
+
+.prose-seo ul > li::before {
+  content: "";
+  position: absolute;
+  left: -1.25rem;
+  top: 0.75rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  background-color: var(--seo-accent-primary);
+  border-radius: 9999px;
+}
+
+/* Visual Separation & Accents */
+.prose-seo hr {
+  margin: 4rem 0;
+  border-color: var(--seo-border-soft);
+}
+
+.prose-seo blockquote {
+  border-left: 6px solid var(--seo-accent-primary);
+  padding: 1.5rem 2rem;
+  background-color: var(--seo-accent-soft);
+  border-radius: 0 2rem 2rem 0;
+  font-style: italic;
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: #1e40af;
+  margin: 3rem 0;
+}
+
+/* Image Optimization Styling */
+.prose-seo img {
+  border-radius: 2rem;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.08);
+  margin: 3.5rem 0;
+}
+
+/* Semantic Spacing Utility */
+.prose-seo > * + * {
+  margin-top: 1.5rem;
+}
