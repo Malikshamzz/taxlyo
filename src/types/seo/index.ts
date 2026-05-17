@@ -23,7 +23,7 @@ export type SEOBlockType =
 export interface SEOBlock {
   id: string;
   type: SEOBlockType;
-  content: any;
+  content: Record<string, unknown>;
 }
 
 export interface FAQItem {

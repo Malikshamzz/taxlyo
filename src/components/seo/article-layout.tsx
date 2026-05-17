@@ -1,6 +1,8 @@
 import React from 'react';
 import './prose.css';
 
+/* eslint-disable @next/next/no-img-element -- Author images may come from CMS URLs outside next/image config. */
+
 interface ArticleLayoutProps {
   children: React.ReactNode;
   hero?: React.ReactNode;

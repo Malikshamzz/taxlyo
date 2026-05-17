@@ -3,7 +3,6 @@
 import { createClient } from '@/services/supabase/server';
 import { taxReturnSchema, taxReturnUpdateSchema } from '@/schemas';
 import { revalidatePath } from 'next/cache';
-import type { TaxReturnInput } from '@/schemas';
 
 /**
  * Server-side mutations for tax returns.
@@ -28,7 +27,7 @@ export async function createTaxReturn(formData: FormData) {
     .insert({ ...parsed, user_id: user.id, status: 'draft' as const } as never);
 
   if (error) throw error;
-  revalidatePath('/tax-returns');
+  revalidatePath('/dashboard/tax-returns');
 }
 
 export async function updateTaxReturn(id: string, formData: FormData) {
@@ -46,7 +45,7 @@ export async function updateTaxReturn(id: string, formData: FormData) {
     .eq('user_id', user.id);
 
   if (error) throw error;
-  revalidatePath(`/tax-returns/${id}`);
+  revalidatePath(`/dashboard/tax-returns/${id}`);
 }
 
 export async function deleteTaxReturn(id: string) {
@@ -61,5 +60,5 @@ export async function deleteTaxReturn(id: string) {
     .eq('user_id', user.id);
 
   if (error) throw error;
-  revalidatePath('/tax-returns');
+  revalidatePath('/dashboard/tax-returns');
 }

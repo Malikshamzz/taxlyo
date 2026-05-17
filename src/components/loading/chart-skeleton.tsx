@@ -13,8 +13,8 @@ export function ChartSkeleton({ className }: { className?: string }) {
       </div>
       <div className="flex-1 min-h-[250px] w-full flex items-end justify-between gap-2 pt-8">
         {Array.from({ length: 9 }).map((_, i) => {
-          // Create a wave-like pattern for the skeleton bars
-          const height = Math.max(20, 30 + Math.sin(i * 0.8) * 30 + Math.random() * 20)
+          const height = Math.max(20, 42 + Math.sin(i * 0.8) * 34)
+
           return (
             <Skeleton
               key={i}

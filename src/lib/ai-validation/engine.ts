@@ -21,8 +21,10 @@ export class AIValidationEngine {
     const errors: string[] = [];
     
     // Simple mock check for tax rates
-    if (entity.metadata?.rate && !content.includes(entity.metadata.rate)) {
-      errors.push(`Content missing or mismatching the official tax rate: ${entity.metadata.rate}`);
+    const rate = entity.metadata.rate;
+
+    if (typeof rate === 'string' && !content.includes(rate)) {
+      errors.push(`Content missing or mismatching the official tax rate: ${rate}`);
     }
 
     return {

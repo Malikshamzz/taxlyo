@@ -1,4 +1,4 @@
-import { TaxEntity } from "@/entities/base";
+import { TaxEntity } from "@/types/entities/base";
 import { topicalMapEngine } from "../topical-map/engine";
 
 /**

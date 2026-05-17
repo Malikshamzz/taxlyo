@@ -24,11 +24,11 @@ export const CACHE_TTL = {
 /** Route paths */
 export const ROUTES = {
   HOME: '/',
-  LOGIN: '/login',
-  REGISTER: '/register',
+  LOGIN: '/auth/login',
+  REGISTER: '/auth/register',
   DASHBOARD: '/dashboard',
-  TAX_RETURNS: '/tax-returns',
-  DOCUMENTS: '/documents',
-  SETTINGS: '/settings',
-  ADMIN: '/admin',
+  TAX_RETURNS: '/dashboard/tax-returns',
+  DOCUMENTS: '/dashboard/documents',
+  SETTINGS: '/dashboard/settings',
+  ADMIN: '/admin/admin',
 } as const;

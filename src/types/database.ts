@@ -120,6 +120,54 @@ export interface Database {
         Insert: Omit<Database['public']['Tables']['reports']['Row'], 'id' | 'created_at'>
         Update: Partial<Database['public']['Tables']['reports']['Insert']>
       }
+      tax_returns: {
+        Row: {
+          id: string
+          user_id: string
+          tax_year: number
+          filing_status: 'single' | 'married-jointly' | 'married-separately' | 'head-of-household' | 'qualifying-surviving-spouse'
+          status: 'draft' | 'submitted' | 'accepted' | 'rejected'
+          total_income: number
+          total_deductions: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['tax_returns']['Row'], 'id' | 'created_at' | 'updated_at'> &
+          Partial<Pick<Database['public']['Tables']['tax_returns']['Row'], 'id' | 'created_at' | 'updated_at'>>
+        Update: Partial<Database['public']['Tables']['tax_returns']['Insert']>
+      }
+      documents: {
+        Row: {
+          id: string
+          user_id: string
+          file_name: string
+          file_type: string
+          file_size: number
+          storage_path: string
+          status: 'uploaded' | 'processing' | 'processed' | 'failed'
+          created_at: string
+          updated_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['documents']['Row'], 'id' | 'created_at' | 'updated_at'> &
+          Partial<Pick<Database['public']['Tables']['documents']['Row'], 'id' | 'created_at' | 'updated_at'>>
+        Update: Partial<Database['public']['Tables']['documents']['Insert']>
+      }
+      payments: {
+        Row: {
+          id: string
+          user_id: string
+          amount: number
+          currency: string
+          status: 'pending' | 'paid' | 'failed' | 'refunded'
+          provider: string | null
+          provider_payment_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['payments']['Row'], 'id' | 'created_at' | 'updated_at'> &
+          Partial<Pick<Database['public']['Tables']['payments']['Row'], 'id' | 'created_at' | 'updated_at'>>
+        Update: Partial<Database['public']['Tables']['payments']['Insert']>
+      }
       audit_logs: {
         Row: {
           id: string
@@ -150,3 +198,11 @@ export interface Database {
     }
   }
 }
+
+export type Tables<T extends keyof Database['public']['Tables']> =
+  Database['public']['Tables'][T]['Row']
+
+export type Profile = Tables<'profiles'>
+export type TaxReturn = Tables<'tax_returns'>
+export type Document = Tables<'documents'>
+export type Payment = Tables<'payments'>

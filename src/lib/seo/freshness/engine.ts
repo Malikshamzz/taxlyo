@@ -18,7 +18,7 @@ export function calculateFreshness(lastUpdated: Date, cycleDays: number = TAX_YE
   const diffTime = Math.abs(now.getTime() - lastUpdated.getTime());
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   
-  let isStale = diffDays > cycleDays;
+  const isStale = diffDays > cycleDays;
   let priority: 'low' | 'medium' | 'high' = 'low';
 
   if (diffDays > cycleDays + CRITICAL_REFRESH_DAYS) {

@@ -16,7 +16,7 @@ export interface ScoreReport {
 }
 
 export class ContentScoringEngine {
-  calculateScore(content: string, metadata: any): ScoreReport {
+  calculateScore(content: string): ScoreReport {
     const wordCount = content.split(' ').length;
     const hasCitations = content.includes('cite') || content.includes('source');
     

@@ -1,5 +1,5 @@
 import React from 'react';
-import { FAQItem } from '@/lib/seo/types';
+import { FAQItem } from '@/types/seo';
 
 interface FAQBlockProps {
   items: FAQItem[];

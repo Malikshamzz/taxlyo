@@ -1,4 +1,4 @@
-import { TaxEntity, EntityRelationship } from "@/entities/base";
+import { TaxEntity } from "@/types/entities/base";
 
 /**
  * Topical Map Engine

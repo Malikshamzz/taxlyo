@@ -1,5 +1,5 @@
 import React from 'react';
-import { SEOBlock } from '@/lib/seo/types';
+import { SEOBlock } from '@/types/seo';
 import { FAQBlock } from './blocks/faq-block';
 import { DefinitionBlock } from './blocks/definition-block';
 import { TakeawayBlock } from './blocks/takeaway-block';
@@ -23,35 +23,37 @@ export const ContentRenderer: React.FC<ContentRendererProps> = ({ blocks }) => {
   return (
     <>
       {blocks.map((block) => {
+        const content = block.content;
+
         switch (block.type) {
           case 'definition':
-            return <DefinitionBlock key={block.id} {...block.content} />;
+            return <DefinitionBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof DefinitionBlock>)} />;
           case 'faq':
-            return <FAQBlock key={block.id} items={block.content.items} />;
+            return <FAQBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof FAQBlock>)} />;
           case 'takeaway':
-            return <TakeawayBlock key={block.id} points={block.content.points} />;
+            return <TakeawayBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof TakeawayBlock>)} />;
           case 'comparison':
-            return <ComparisonBlock key={block.id} {...block.content} />;
+            return <ComparisonBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof ComparisonBlock>)} />;
           case 'stats':
-            return <StatsBlock key={block.id} stats={block.content.stats} />;
+            return <StatsBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof StatsBlock>)} />;
           case 'warning':
-            return <WarningBlock key={block.id} {...block.content} />;
+            return <WarningBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof WarningBlock>)} />;
           case 'quote':
-            return <QuoteBlock key={block.id} {...block.content} />;
+            return <QuoteBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof QuoteBlock>)} />;
           case 'internal-links':
-            return <InternalLinksBlock key={block.id} {...block.content} />;
+            return <InternalLinksBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof InternalLinksBlock>)} />;
           case 'glossary':
-            return <GlossaryBlock key={block.id} terms={block.content.terms} />;
+            return <GlossaryBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof GlossaryBlock>)} />;
           case 'citations':
-            return <CitationsBlock key={block.id} citations={block.content.citations} />;
+            return <CitationsBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof CitationsBlock>)} />;
           case 'author':
-            return <AuthorBlock key={block.id} {...block.content} />;
+            return <AuthorBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof AuthorBlock>)} />;
           case 'summary':
-            return <SummaryBlock key={block.id} {...block.content} />;
+            return <SummaryBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof SummaryBlock>)} />;
           case 'related-content':
-            return <RelatedContentBlock key={block.id} {...block.content} />;
+            return <RelatedContentBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof RelatedContentBlock>)} />;
           case 'tools':
-            return <ToolsBlock key={block.id} {...block.content} />;
+            return <ToolsBlock key={block.id} {...(content as unknown as React.ComponentProps<typeof ToolsBlock>)} />;
           case 'hero':
             return null;
           default:

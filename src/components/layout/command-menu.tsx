@@ -4,8 +4,7 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { Command } from "cmdk"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { Search, LayoutDashboard, FileText, Settings, Plus, User, LogOut } from "@/config/icons"
-import { cn } from "@/lib/utils"
+import { Search, LayoutDashboard, FileText, Settings, Plus } from "@/config/icons"
 
 export function CommandMenu() {
   const [open, setOpen] = React.useState(false)
@@ -74,7 +73,7 @@ export function CommandMenu() {
                   <span>Dashboard</span>
                 </Command.Item>
                 <Command.Item
-                  onSelect={() => runCommand(() => router.push("/returns"))}
+                  onSelect={() => runCommand(() => router.push("/dashboard/tax-returns"))}
                   className="relative flex cursor-default select-none items-center rounded-xl px-3 py-2.5 text-sm font-medium outline-none aria-selected:bg-muted aria-selected:text-foreground text-muted-foreground transition-colors"
                 >
                   <FileText className="mr-3 h-4 w-4" />
@@ -94,7 +93,7 @@ export function CommandMenu() {
                   <span className="ml-auto text-xs text-muted-foreground/60 tracking-widest font-mono">⌘N</span>
                 </Command.Item>
                 <Command.Item
-                  onSelect={() => runCommand(() => router.push("/settings"))}
+                  onSelect={() => runCommand(() => router.push("/dashboard/settings"))}
                   className="relative flex cursor-default select-none items-center rounded-xl px-3 py-2.5 text-sm font-medium outline-none aria-selected:bg-muted aria-selected:text-foreground text-muted-foreground transition-colors"
                 >
                   <Settings className="mr-3 h-4 w-4" />

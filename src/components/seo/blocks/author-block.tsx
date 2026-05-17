@@ -1,5 +1,7 @@
 import React from 'react';
 
+/* eslint-disable @next/next/no-img-element -- Author images may come from CMS URLs outside next/image config. */
+
 interface AuthorBlockProps {
   name: string;
   role: string;

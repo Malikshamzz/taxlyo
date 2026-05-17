@@ -3,15 +3,6 @@
  * Optimizes content fragments for Google AI Overviews and LLM context windows.
  */
 
-interface Snippet {
-  id: string;
-  entityId: string;
-  intent: 'definition' | 'process' | 'comparison';
-  rawText: string;
-  optimizedText: string;
-  confidence: number;
-}
-
 export function createSemanticSnippet(
   entityName: string, 
   content: string, 

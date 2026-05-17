@@ -1,5 +1,3 @@
-import { InternalLinksBlock } from "@/components/seo/blocks/internal-links-block";
-
 /**
  * Internal Linking Engine
  * Programmatically generates related content links based on entities

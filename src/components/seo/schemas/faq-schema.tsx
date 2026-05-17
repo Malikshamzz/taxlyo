@@ -1,5 +1,5 @@
 import React from 'react';
-import { FAQItem } from '@/lib/seo/types';
+import { FAQItem } from '@/types/seo';
 
 export const FAQSchema: React.FC<{ items: FAQItem[] }> = ({ items }) => {
   const schema = {

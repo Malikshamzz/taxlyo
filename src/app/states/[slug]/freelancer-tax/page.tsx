@@ -5,16 +5,17 @@ import ArticleLayout from '@/components/seo/article-layout';
 import { ContentRenderer } from '@/components/seo/content-renderer';
 import { getStateData } from '@/services/seo-content';
 import { generateInternalLinkBlock } from '@/lib/seo/internal-links';
-import { SEOBlock } from '@/lib/seo/types';
+import { SEOBlock } from '@/types/seo';
 
-interface PageProps {
-  params: {
-    state: string;
-  };
+interface StateFreelancerTaxPageProps {
+  params: Promise<{
+    slug: string;
+  }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const state = await getStateData(params.state);
+export async function generateMetadata({ params }: StateFreelancerTaxPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const state = await getStateData(slug);
   if (!state) return { title: 'State Not Found' };
 
   return {
@@ -23,11 +24,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function StateFreelancerTaxPage({ params }: PageProps) {
-  const state = await getStateData(params.state);
+export default async function StateFreelancerTaxPage({ params }: StateFreelancerTaxPageProps) {
+  const { slug } = await params;
+  const state = await getStateData(slug);
   if (!state) notFound();
 
-  const internalLinks = generateInternalLinkBlock(params.state);
+  const internalLinks = generateInternalLinkBlock(slug);
 
   const blocks: SEOBlock[] = [
     {

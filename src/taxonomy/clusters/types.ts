@@ -1,4 +1,4 @@
-import { EntityType } from "@/entities/base";
+import { EntityType } from "@/types/entities/base";
 
 export interface ClusterMetadata {
   id: string;

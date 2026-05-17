@@ -3,10 +3,21 @@
 import { createClient } from '@/services/supabase/server'
 import { AuthenticationError, DatabaseError } from '@/lib/errors'
 import crypto from 'crypto'
+import type { Json } from '@/types/database'
+
+type UpsertOnboardingProgress = (
+  fn: 'upsert_onboarding_progress',
+  args: {
+    p_step: string
+    p_metadata: Json
+    p_expected_version: number
+    p_idempotency_key: string
+  }
+) => Promise<{ error: { message: string } | null }>
 
 export async function saveStepAction(
   targetStep: string,
-  metadata: any,
+  metadata: Json,
   expectedVersion: number,
   idempotencyKey?: string
 ) {
@@ -21,8 +32,8 @@ export async function saveStepAction(
     throw new AuthenticationError('Authentication required')
   }
 
-  // Explicitly cast the rpc call to any if the generic is failing to resolve correctly
-  const { error: rpcError } = await (supabase.rpc as any)('upsert_onboarding_progress', {
+  const upsertProgress = supabase.rpc as unknown as UpsertOnboardingProgress
+  const { error: rpcError } = await upsertProgress('upsert_onboarding_progress', {
     p_step: targetStep,
     p_metadata: metadata ?? {},
     p_expected_version: expectedVersion,

@@ -22,7 +22,6 @@ function createEntry(
 
 function emit(entry: LogEntry) {
   const method = entry.level === 'error' ? 'error' : entry.level === 'warn' ? 'warn' : 'log';
-  // eslint-disable-next-line no-console
   console[method](JSON.stringify(entry));
 }
 

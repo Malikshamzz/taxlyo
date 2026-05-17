@@ -10,13 +10,14 @@ import { FAQSchema } from '@/components/seo/schemas/faq-schema';
 import { BreadcrumbSchema } from '@/components/seo/schemas/breadcrumb-schema';
 
 interface PageProps {
-  params: {
+  params: Promise<{
     term: string;
-  };
+  }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const term = await getGlossaryTerm(params.term);
+  const { term: termSlug } = await params;
+  const term = await getGlossaryTerm(termSlug);
   if (!term) return { title: 'Term Not Found' };
 
   return {
@@ -30,10 +31,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function GlossaryPage({ params }: PageProps) {
-  const term = await getGlossaryTerm(params.term);
+  const { term: termSlug } = await params;
+  const term = await getGlossaryTerm(termSlug);
   if (!term) notFound();
 
-  const relatedArticles = getRelatedArticles(params.term);
+  const relatedArticles = getRelatedArticles(termSlug);
 
   return (
     <ArticleLayout
@@ -79,7 +81,7 @@ export default async function GlossaryPage({ params }: PageProps) {
           by using clear, structured language and semantic headings.
         </p>
         <p>
-          TaxLayer's semantic engine ensures that all references to {term.term} are consistent
+          TaxLayer&apos;s semantic engine ensures that all references to {term.term} are consistent
           across our entire authority ecosystem, from state guides to freelancer tax calculators.
         </p>
       </div>

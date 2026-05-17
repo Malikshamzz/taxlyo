@@ -8,10 +8,18 @@ export interface PersonalizationContext {
   intent?: 'filing' | 'calculating' | 'researching';
 }
 
+type PersonalizableBlock = {
+  metadata?: {
+    excludeStates?: string[];
+  };
+} & Record<string, unknown>;
+
 export class PersonalizationEngine {
-  getRelevantBlocks(context: PersonalizationContext, allBlocks: any[]) {
-    if (context.state) {
-      return allBlocks.filter(b => !b.metadata?.excludeStates?.includes(context.state));
+  getRelevantBlocks(context: PersonalizationContext, allBlocks: PersonalizableBlock[]) {
+    const state = context.state;
+
+    if (state) {
+      return allBlocks.filter(b => !b.metadata?.excludeStates?.includes(state));
     }
     return allBlocks;
   }

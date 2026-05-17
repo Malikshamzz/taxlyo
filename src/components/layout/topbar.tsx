@@ -5,7 +5,6 @@ import { MobileNav } from './mobile-nav';
 import { Button } from '@/components/ui/button';
 import { Icons } from '@/components/shared/icons';
 import { useOnlineStatus } from '@/hooks/use-online-status';
-import { cn } from '@/lib/utils';
 
 export function Topbar() {
   const isOnline = useOnlineStatus();

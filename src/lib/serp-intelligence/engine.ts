@@ -18,9 +18,9 @@ export class SERPIntelligence {
   }
 
   identifyPAAOpportunities(paaQuestions: string[]): SERPFeature[] {
-    return paaQuestions.map(q => ({
+    return paaQuestions.map((question) => ({
       type: 'faq',
-      opportunityScore: 0.85
+      opportunityScore: question.endsWith('?') ? 0.9 : 0.75
     }));
   }
 }

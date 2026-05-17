@@ -7,9 +7,23 @@ import {
   StateTransitionError,
 } from '@/lib/errors'
 import crypto from 'crypto'
-import type { Database } from '@/types/database'
+import type { Database, Json } from '@/types/database'
 
 type OnboardingProgress = Database['public']['Tables']['onboarding_progress']['Row']
+type ProfileUpdater = {
+  update(values: { onboarding_status: 'completed' }): {
+    eq(column: 'id', value: string): Promise<{ error: { message: string } | null }>
+  }
+}
+type UpsertOnboardingProgress = (
+  fn: 'upsert_onboarding_progress',
+  args: {
+    p_step: string
+    p_metadata: Json
+    p_expected_version: number
+    p_idempotency_key: string
+  }
+) => Promise<{ error: { message: string } | null }>
 
 export async function finalizeOnboardingAction(expectedVersion: number) {
   const supabase = await createClient()
@@ -44,9 +58,8 @@ export async function finalizeOnboardingAction(expectedVersion: number) {
     throw new StateTransitionError('Cannot finalize onboarding before completing all steps.')
   }
 
-  // Finalize the profile record
-  // Use 'as any' to bypass the inference issue with the 'profiles' table
-  const { error: profileError } = await (supabase.from('profiles') as any)
+  const profiles = supabase.from('profiles') as unknown as ProfileUpdater
+  const { error: profileError } = await profiles
     .update({
       onboarding_status: 'completed',
     })
@@ -56,9 +69,8 @@ export async function finalizeOnboardingAction(expectedVersion: number) {
     throw new DatabaseError('Profile update failed: ' + profileError.message)
   }
 
-  // Mark onboarding progress as complete
-  // Use 'as any' to bypass the inference issue with the rpc function
-  const { error: rpcError } = await (supabase.rpc as any)('upsert_onboarding_progress', {
+  const upsertProgress = supabase.rpc as unknown as UpsertOnboardingProgress
+  const { error: rpcError } = await upsertProgress('upsert_onboarding_progress', {
     p_step: 'complete',
     p_metadata: {},
     p_expected_version: progress.version,

@@ -2,14 +2,13 @@ import React from 'react';
 import { Metadata } from 'next';
 import ArticleLayout from '@/components/seo/article-layout';
 import { ContentRenderer } from '@/components/seo/content-renderer';
-import { SEOBlock } from '@/lib/seo/types';
+import { SEOBlock } from '@/types/seo';
 
 // This is a template for programmatic SEO pages
 // In production, this would fetch data based on the params
 export default async function ProgrammaticSEOPage({ 
   title, 
   blocks,
-  metadata
 }: { 
   title: string; 
   blocks: SEOBlock[];

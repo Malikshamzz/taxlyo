@@ -2,6 +2,17 @@
 
 import * as React from "react"
 
+export type ChartValue = string | number | null | undefined
+export type ChartDatum = Record<string, ChartValue>
+
+interface TooltipPayload {
+  color?: string
+  fill?: string
+  name?: string | number
+  stroke?: string
+  value?: string | number
+}
+
 export const defaultGridProps = {
   strokeDasharray: "3 3",
   vertical: false,
@@ -21,7 +32,7 @@ export const defaultAxisProps = {
 
 export interface CustomTooltipProps {
   active?: boolean
-  payload?: any[]
+  payload?: TooltipPayload[]
   label?: string
   valueFormatter?: (value: number) => string
 }
@@ -32,22 +43,29 @@ export function CustomTooltip({ active, payload, label, valueFormatter }: Custom
       <div className="rounded-xl border border-border/50 bg-background/80 p-3 shadow-md backdrop-blur-xl">
         <p className="mb-2 text-xs font-medium text-muted-foreground">{label}</p>
         <div className="space-y-1.5">
-          {payload.map((entry, index) => (
+          {payload.map((entry, index) => {
+            const displayValue =
+              typeof entry.value === "number" && valueFormatter
+                ? valueFormatter(entry.value)
+                : entry.value
+
+            return (
             <div key={index} className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <div
                   className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: entry.color || entry.stroke || entry.fill }}
+                  style={{ backgroundColor: entry.color || entry.stroke || entry.fill || "currentColor" }}
                 />
                 <span className="text-xs text-muted-foreground capitalize">
                   {entry.name}
                 </span>
               </div>
               <span className="font-heading text-sm font-semibold text-foreground">
-                {valueFormatter ? valueFormatter(entry.value) : entry.value}
+                {displayValue}
               </span>
             </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     )

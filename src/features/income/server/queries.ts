@@ -1,7 +1,6 @@
 'use server';
 
 import { createClient } from '@/services/supabase/server';
-import { revalidatePath } from 'next/cache';
 
 export async function getIncomeEntries() {
   const supabase = await createClient();

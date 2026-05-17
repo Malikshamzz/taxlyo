@@ -18,6 +18,8 @@ export async function getAllUsers(page = 1, pageSize = 20) {
 }
 
 export async function getAuditLog(page = 1, pageSize = 50) {
+  void page;
+  void pageSize;
   // TODO: query audit_log table when created
   return { entries: [], total: 0 };
 }

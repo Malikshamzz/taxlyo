@@ -30,5 +30,5 @@ export async function deleteDocument(id: string) {
     .eq('user_id', user.id);
 
   if (error) throw error;
-  revalidatePath('/documents');
+  revalidatePath('/dashboard/documents');
 }

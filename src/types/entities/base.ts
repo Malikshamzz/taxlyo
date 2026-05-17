@@ -20,5 +20,5 @@ export interface TaxEntity {
   title: string;
   description: string;
   relationships: EntityRelationship[];
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
 }
