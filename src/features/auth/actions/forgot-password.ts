@@ -1,0 +1,34 @@
+'use server';
+
+import { createClient } from '@/services/supabase/server';
+import { forgotPasswordSchema } from '@/schemas/auth.schema';
+import { redirect } from 'next/navigation';
+
+function getURL() {
+  let url =
+    process.env.NEXT_PUBLIC_APP_URL ??
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    process.env.NEXT_PUBLIC_VERCEL_URL ??
+    'http://localhost:3000';
+
+  url = url.startsWith('http') ? url : `https://${url}`;
+  url = url.endsWith('/') ? url.slice(0, -1) : url;
+  return url;
+}
+
+export async function forgotPassword(formData: FormData) {
+  const supabase = await createClient();
+  const parsed = forgotPasswordSchema.parse({
+    email: formData.get('email'),
+  });
+  const baseUrl = getURL();
+
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.email, {
+    redirectTo: `${baseUrl}/reset-password`,
+  });
+
+  if (error) {
+    redirect(`/forgot-password?error=${encodeURIComponent(error.message)}`);
+  }
+  redirect('/verify-email');
+}

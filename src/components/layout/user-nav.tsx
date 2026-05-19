@@ -13,14 +13,14 @@ import { Button } from '@/components/ui/button';
 import { useAuthContext } from '@/providers/auth-provider';
 import { useRouter } from 'next/navigation';
 import { Icons } from '@/components/shared/icons';
+import { logout } from '@/features/auth/actions/logout';
 
 export function UserNav() {
   const { user, signOut } = useAuthContext();
   const router = useRouter();
 
   const handleSignOut = async () => {
-    await signOut();
-    router.push('/auth/login');
+    await logout();
   };
 
   return (

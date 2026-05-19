@@ -292,24 +292,7 @@ Use:
 
 ## Recommended Monorepo Structure
 
-apps/
-
-web/
-dashboard/
-docs/
-api/
-
-packages/
-
-tax-engine/
-simulation-engine/
-ui-system/
-seo-engine/
-auth-core/
-analytics-core/
-schema-core/
-ai-core/
-state-rules/
+App structue below in src/
 
 ## Strategic Reasoning
 
@@ -904,61 +887,698 @@ Handles:
 
 # 12. SOURCE STRUCTURE
 
-src/
++---src
+| | middleware.ts
+| |  
+| +---ai
+| | | index.ts
+| | |  
+| | +---agents
+| | +---chains
+| | \---prompts
+| | tax-prompts.ts
+| |  
+| +---app
+| | | favicon.ico
+| | | global-error.tsx
+| | | globals.css
+| | | layout.tsx
+| | | manifest.ts
+| | | not-found.tsx
+| | | page.tsx
+| | | robots.ts
+| | | sitemap.ts
+| | |  
+| | +---(marketing)
+| | | | layout.tsx
+| | | | page.tsx
+| | | |  
+| | | +---about
+| | | | page.tsx
+| | | |  
+| | | +---blog
+| | | | | page.tsx
+| | | | |  
+| | | | \---[slug]
+| | | | page.tsx
+| | | |  
+| | | +---contact
+| | | | page.tsx
+| | | |  
+| | | +---features
+| | | | page.tsx
+| | | |  
+| | | +---legal
+| | | | +---privacy
+| | | | | page.tsx
+| | | | |  
+| | | | \---terms
+| | | | page.tsx
+| | | |  
+| | | \---pricing
+| | | page.tsx
+| | |  
+| | +---admin
+| | | | layout.tsx
+| | | |  
+| | | \---admin
+| | | | page.tsx
+| | | |  
+| | | +---analytics
+| | | | page.tsx
+| | | |  
+| | | +---audit-log
+| | | | page.tsx
+| | | |  
+| | | +---system
+| | | | page.tsx
+| | | |  
+| | | \---users
+| | | page.tsx
+| | |  
+| | +---api
+| | | +---admin
+| | | | +---analytics
+| | | | | route.ts
+| | | | |  
+| | | | \---users
+| | | | route.ts
+| | | |  
+| | | +---auth
+| | | | +---callback
+| | | | | route.ts
+| | | | |  
+| | | | +---login
+| | | | | route.ts
+| | | | |  
+| | | | \---logout
+| | | | route.ts
+| | | |  
+| | | +---documents
+| | | | | route.ts
+| | | | |  
+| | | | \---upload
+| | | | route.ts
+| | | |  
+| | | +---health
+| | | | route.ts
+| | | |  
+| | | +---payments
+| | | | | route.ts
+| | | | |  
+| | | | \---webhook
+| | | | route.ts
+| | | |  
+| | | +---reports
+| | | | route.ts
+| | | |  
+| | | \---tax-returns
+| | | | route.ts
+| | | |  
+| | | \---[id]
+| | | route.ts
+| | |  
+| | +---auth
+| | | | layout.tsx
+| | | |  
+| | | +---forgot-password
+| | | | page.tsx
+| | | |  
+| | | +---login
+| | | | page.tsx
+| | | |  
+| | | +---register
+| | | | page.tsx
+| | | |  
+| | | +---reset-password
+| | | | page.tsx
+| | | |  
+| | | \---verify-email
+| | | page.tsx
+| | |  
+| | +---calculators
+| | +---compare
+| | | | page.tsx
+| | | |  
+| | | +---[slug]
+| | | \---[stateComparison]
+| | | page.tsx
+| | |  
+| | +---dashboard
+| | | | error.tsx
+| | | | layout.tsx
+| | | | loading.tsx
+| | | | page.tsx
+| | | |  
+| | | +---dashboard
+| | | +---deductions
+| | | | page.tsx
+| | | |  
+| | | +---documents
+| | | | | page.tsx
+| | | | |  
+| | | | \---[id]
+| | | | page.tsx
+| | | |  
+| | | +---income
+| | | | page.tsx
+| | | |  
+| | | +---payments
+| | | | | page.tsx
+| | | | |  
+| | | | \---[id]
+| | | | page.tsx
+| | | |  
+| | | +---reports
+| | | | page.tsx
+| | | |  
+| | | +---settings
+| | | | | page.tsx
+| | | | |  
+| | | | +---billing
+| | | | | page.tsx
+| | | | |  
+| | | | +---notifications
+| | | | | page.tsx
+| | | | |  
+| | | | +---profile
+| | | | | page.tsx
+| | | | |  
+| | | | \---security
+| | | | page.tsx
+| | | |  
+| | | +---support
+| | | | page.tsx
+| | | |  
+| | | \---tax-returns
+| | | | page.tsx
+| | | |  
+| | | +---new
+| | | | page.tsx
+| | | |  
+| | | \---[id]
+| | | | page.tsx
+| | | |  
+| | | \---edit
+| | | page.tsx
+| | |  
+| | +---deductions
+| | | \---[deduction]
+| | +---design-system
+| | | page.tsx
+| | |  
+| | +---glossary
+| | | \---[term]
+| | | page.tsx
+| | |  
+| | +---guides
+| | | | page.tsx
+| | | |  
+| | | +---[guide]
+| | | \---[slug]
+| | | page.tsx
+| | |  
+| | +---hubs
+| | +---income
+| | | \---[income]-freelancer-tax
+| | +---offline
+| | | page.tsx
+| | |  
+| | +---states
+| | | | page.tsx
+| | | |  
+| | | +---[slug]
+| | | | page.tsx
+| | | |  
+| | | \---[state]
+| | | \---freelancer-tax
+| | | page.tsx
+| | |  
+| | \---tools
+| +---components
+| | | fintech-cards.tsx
+| | | fintech-charts.tsx
+| | |  
+| | +---cards
+| | | base-card.tsx
+| | | comparison-card.tsx
+| | | empty-state-card.tsx
+| | | index.ts
+| | | insight-card.tsx
+| | | metric-card.tsx
+| | | savings-card.tsx
+| | | warning-card.tsx
+| | |  
+| | +---charts
+| | | area-chart.tsx
+| | | chart-utils.tsx
+| | | comparison-chart.tsx
+| | | index.ts
+| | | line-chart.tsx
+| | | savings-projection-chart.tsx
+| | | tax-trend-chart.tsx
+| | |  
+| | +---data-display
+| | +---feedback
+| | +---forms
+| | | currency-input.tsx
+| | | income-input.tsx
+| | | percentage-input.tsx
+| | | scenario-form.tsx
+| | | state-select.tsx
+| | |  
+| | +---layout
+| | | command-menu.tsx
+| | | mobile-nav.tsx
+| | | sidebar.tsx
+| | | topbar.tsx
+| | | user-nav.tsx
+| | |  
+| | +---loading
+| | | chart-skeleton.tsx
+| | | dashboard-skeleton.tsx
+| | | index.ts
+| | | skeleton-card.tsx
+| | | skeleton.tsx
+| | | table-skeleton.tsx
+| | |  
+| | +---marketing
+| | +---seo
+| | | | article-layout.tsx
+| | | | content-renderer.tsx
+| | | | programmatic-template.tsx
+| | | | prose.css
+| | | |  
+| | | +---blocks
+| | | | author-block.tsx
+| | | | citations-block.tsx
+| | | | comparison-block.tsx
+| | | | definition-block.tsx
+| | | | faq-block.tsx
+| | | | glossary-block.tsx
+| | | | internal-links-block.tsx
+| | | | quote-block.tsx
+| | | | related-content-block.tsx
+| | | | stats-block.tsx
+| | | | summary-block.tsx
+| | | | takeaway-block.tsx
+| | | | tools-block.tsx
+| | | | warning-block.tsx
+| | | |  
+| | | \---schemas
+| | | article-schema.tsx
+| | | breadcrumb-schema.tsx
+| | | faq-schema.tsx
+| | |  
+| | +---shared
+| | | icons.tsx
+| | |  
+| | +---status
+| | | confidence-indicator.tsx
+| | | index.ts
+| | | readiness-meter.tsx
+| | | risk-badge.tsx
+| | |  
+| | \---ui
+| | button.tsx
+| | card.tsx
+| | dialog.tsx
+| | dropdown-menu.tsx
+| | input.tsx
+| | label.tsx
+| | sheet.tsx
+| | sonner.tsx
+| |  
+| +---config
+| | dashboard.ts
+| | feature-flags.ts
+| | icons.ts
+| | navigation.ts
+| | site.ts
+| |  
+| +---content
+| | +---blog
+| | +---comparisons
+| | +---glossary
+| | +---guides
+| | +---hubs
+| | +---legal
+| | +---seo
+| | | metadata.ts
+| | | structured-data.ts
+| | |  
+| | \---states
+| +---data
+| | +---irs
+| | +---states
+| | \---tax
+| +---entities
+| | +---calculators
+| | +---deductions
+| | +---forms
+| | +---glossary
+| | +---states
+| | \---tax
+| +---features
+| | +---admin
+| | | | index.ts
+| | | |  
+| | | +---components
+| | | +---hooks
+| | | +---schemas
+| | | +---server
+| | | | queries.ts
+| | | |  
+| | | \---types
+| | | index.ts
+| | |  
+| | +---auth
+| | | | index.ts
+| | | |  
+| | | +---components
+| | | +---hooks
+| | | +---schemas
+| | | +---server
+| | | | mutations.ts
+| | | | queries.ts
+| | | |  
+| | | \---types
+| | | index.ts
+| | |  
+| | +---deductions
+| | | | index.ts
+| | | |  
+| | | +---components
+| | | +---hooks
+| | | +---schemas
+| | | +---server
+| | | | queries.ts
+| | | |  
+| | | \---types
+| | | index.ts
+| | |  
+| | +---documents
+| | | | index.ts
+| | | |  
+| | | +---components
+| | | +---hooks
+| | | +---schemas
+| | | +---server
+| | | | mutations.ts
+| | | | queries.ts
+| | | |  
+| | | \---types
+| | | index.ts
+| | |  
+| | +---income
+| | | | index.ts
+| | | |  
+| | | +---components
+| | | +---hooks
+| | | +---schemas
+| | | +---server
+| | | | queries.ts
+| | | |  
+| | | \---types
+| | | index.ts
+| | |  
+| | +---onboarding
+| | | | state-machine.ts
+| | | | types.ts
+| | | |  
+| | | \---actions
+| | | finalize.ts
+| | | save-step.ts
+| | |  
+| | +---payments
+| | | | index.ts
+| | | |  
+| | | +---components
+| | | +---hooks
+| | | +---schemas
+| | | +---server
+| | | | queries.ts
+| | | |  
+| | | \---types
+| | | index.ts
+| | |  
+| | +---reports
+| | | | index.ts
+| | | |  
+| | | +---components
+| | | +---hooks
+| | | +---schemas
+| | | +---server
+| | | | queries.ts
+| | | |  
+| | | \---types
+| | | index.ts
+| | |  
+| | +---settings
+| | | | index.ts
+| | | |  
+| | | +---components
+| | | +---hooks
+| | | +---schemas
+| | | +---server
+| | | | mutations.ts
+| | | | queries.ts
+| | | |  
+| | | \---types
+| | | index.ts
+| | |  
+| | \---tax-returns
+| | | index.ts
+| | |  
+| | +---components
+| | +---hooks
+| | +---schemas
+| | +---server
+| | | mutations.ts
+| | | queries.ts
+| | |  
+| | +---types
+| | | index.ts
+| | |  
+| | \---utils
+| +---hooks
+| | use-auth.ts
+| | use-debounce.ts
+| | use-media-query.ts
+| | use-online-status.ts
+| |  
+| +---jobs
+| | | index.ts
+| | |  
+| | +---automation
+| | +---cron
+| | | scheduled-jobs.ts
+| | |  
+| | \---queues
+| | queue-jobs.ts
+| |  
+| +---lib
+| | | constants.ts
+| | | env.ts
+| | | errors.ts
+| | | logger.ts
+| | | utils.ts
+| | |  
+| | +---ai-retrieval
+| | | +---citation-builder
+| | | +---entity-extraction
+| | | +---semantic-chunking
+| | | +---snippets
+| | | | engine.ts
+| | | |  
+| | | \---summaries
+| | +---ai-validation
+| | | engine.ts
+| | |  
+| | +---analytics
+| | | \---seo
+| | | engine.ts
+| | |  
+| | +---cache
+| | | engine.ts
+| | |  
+| | +---content-decay
+| | | engine.ts
+| | |  
+| | +---content-engine
+| | | +---canonical
+| | | +---clustering
+| | | +---entity-mapping
+| | | \---orchestration
+| | | engine.ts
+| | |  
+| | +---content-scoring
+| | | engine.ts
+| | |  
+| | +---editorial
+| | | engine.ts
+| | |  
+| | +---eeat
+| | | engine.ts
+| | |  
+| | +---embeddings
+| | | engine.ts
+| | |  
+| | +---knowledge-graph
+| | | engine.ts
+| | |  
+| | +---media-seo
+| | | engine.ts
+| | |  
+| | +---personalization
+| | | engine.ts
+| | |  
+| | +---programmatic-seo
+| | | engine.ts
+| | |  
+| | +---search-console
+| | | engine.ts
+| | |  
+| | +---seo
+| | | | internal-links.ts
+| | | |  
+| | | +---citations
+| | | +---freshness
+| | | | engine.ts
+| | | |  
+| | | +---internal-links
+| | | | engine.ts
+| | | |  
+| | | +---metadata
+| | | | engine.ts
+| | | |  
+| | | +---schemas
+| | | +---search-intent
+| | | | engine.ts
+| | | |  
+| | | \---topical-map
+| | | engine.ts
+| | |  
+| | +---seo-defense
+| | | engine.ts
+| | |  
+| | \---serp-intelligence
+| | engine.ts
+| |  
+| +---monitoring
+| | | index.ts
+| | |  
+| | +---alerts
+| | | rules.ts
+| | |  
+| | \---metrics
+| | collector.ts
+| |  
+| +---providers
+| | auth-provider.tsx
+| | index.tsx
+| | theme-provider.tsx
+| | toast-provider.tsx
+| |  
+| +---schemas
+| | auth.schema.ts
+| | index.ts
+| | tax-return.schema.ts
+| |  
+| +---seo
+| | | index.ts
+| | |  
+| | +---generators
+| | | metadata.ts
+| | |  
+| | \---schemas
+| | json-ld.ts
+| |  
+| +---services
+| | | seo-content.ts
+| | |  
+| | +---analytics
+| | +---cache
+| | +---database
+| | | +---migrations
+| | | \---queries
+| | +---email
+| | | \---templates
+| | +---pdf
+| | +---retrieval-engine
+| | | index.ts
+| | |  
+| | +---schema-engine
+| | | index.ts
+| | |  
+| | +---seo-engine
+| | +---storage
+| | \---supabase
+| | client.ts
+| | index.ts
+| | middleware.ts
+| | server.ts
+| |  
+| +---taxonomy
+| | +---clusters
+| | | types.ts
+| | |  
+| | \---tags
+| \---types
+| | api.ts
+| | auth.ts
+| | common.ts
+| | database.ts
+| | index.ts
+| |  
+| +---entities
+| | base.ts
+| | calculators.ts
+| | deductions.ts
+| | glossary.ts
+| | states.ts
+| |  
+| +---schemas
+| \---seo
+| index.ts
+|  
+ .env.local
+.gitignore
+AGENTS.md
+CLAUDE.md  
+ components.json
+eslint.config.mjs
+next-env.d.ts
+next.config.ts
+package-lock.json
+package.json
+postcss.config.mjs
+README.md
+structure.txt
+tsconfig.json
+tsconfig.tsbuildinfo
+vercel.json
 
-app/
-(marketing)/
-(dashboard)/
-api/
+\---supabase
++---.branches
+| \_current_branch
+|  
+ +---.temp
+| cli-latest
+| gotrue-version
+| linked-project.json
+| pooler-url
+| postgres-version
+| project-ref
+| rest-version
+| storage-migration
+| storage-version
+|
 
-features/
-auth/
-onboarding/
-dashboard/
-simulations/
-deductions/
-reports/
-state-intelligence/
-tax-readiness/
-OCR/
+    \---snippets
 
-services/
-tax-engine/
-deduction-engine/
-simulation-engine/
-state-engine/
-ai-engine/
-OCR-engine/
-validation-engine/
-
-content/
-blog/
-guides/
-glossary/
-states/
-entities/
-seo/
-
-components/
-ui/
-forms/
-charts/
-layout/
-indicators/
-simulations/
-
-lib/
-supabase/
-analytics/
-cache/
-cloudinary/
-monitoring/
-
-schemas/
-types/
-hooks/
-tests/
-config/
++---node_modules
++---.next
 
 # 14. FINANCIAL-GRADE SECURITY & COMPLIANCE
 

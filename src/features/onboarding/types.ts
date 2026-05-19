@@ -5,7 +5,6 @@ export const STEP_ORDER = [
   'state',
   'business',
   'income',
-  'expenses',
   'goals',
   'complete'
 ] as const;
