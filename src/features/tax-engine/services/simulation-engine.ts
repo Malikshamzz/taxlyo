@@ -9,7 +9,6 @@ import { runScenarioComparison, ScenarioComparisonItem } from '../calculators/co
 import { runStateTaxComparison } from '../calculators/comparisons/state-comparison';
 import { StateComparisonItem } from '../calculators/state/state-comparison';
 import { FilingStatus } from '../constants/federal-brackets';
-import { TaxCalculationResult } from '../types/tax-result';
 import { SavingsProjectionResult } from '../calculators/projections/savings-projection';
 import { EstimatedQuarterlyPayment } from '../types/projection-result';
 
@@ -57,7 +56,7 @@ export class SimulationEngine {
    * risk levels, estimated quarterly schedules, entity comparisons, and multi-year forecasts.
    */
   public static simulate(input: SimulationEngineInput): SimulationEngineResult {
-    const { incomeSources, deductions, state, businessType, filingStatus, taxYear, lastYearTaxLiability = 0 } = input;
+    const { incomeSources, deductions, state, businessType, filingStatus, lastYearTaxLiability = 0 } = input;
     const filingStatusEnum = filingStatus as FilingStatus;
 
     // 1. Calculate Gross Income and total claimed expenses

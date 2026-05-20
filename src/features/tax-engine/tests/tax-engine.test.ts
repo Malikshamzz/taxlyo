@@ -208,7 +208,8 @@ export function runDiagnostics(): { passed: boolean; logs: string[] } {
     const incomeComp = runIncomeComparison(100000, 80000, 'single', 'CA');
     assert(incomeComp.length === 4, `runIncomeComparison should output 4 projection tiers, got: ${incomeComp.length}`);
 
-  } catch (error: any) {
+  } catch (caught: unknown) {
+    const error = caught instanceof Error ? caught : new Error(String(caught));
     logs.push(`💥 EXCEPTION during diagnostics: ${error.message || error}`);
     passed = false;
   }

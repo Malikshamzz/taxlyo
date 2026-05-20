@@ -1,4 +1,3 @@
-import { DeductionInput } from '../schemas/deduction-schema';
 import { TaxSimulation } from '../models/simulation';
 
 export interface TaxRule {

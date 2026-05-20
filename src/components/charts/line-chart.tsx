@@ -3,7 +3,7 @@
 import * as React from "react"
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
 import { cn } from "@/lib/utils"
-import { defaultGridProps, defaultAxisProps, CustomTooltip, type ChartDatum } from "./chart-utils"
+import { defaultGridProps, defaultAxisProps, CustomTooltip, useIsClient, type ChartDatum } from "./chart-utils"
 
 export interface FintechLineChartProps {
   data: ChartDatum[]
@@ -22,9 +22,15 @@ export function FintechLineChart({
   valueFormatter,
   className,
 }: FintechLineChartProps) {
+  const isMounted = useIsClient()
+
+  if (!isMounted) {
+    return <div className={cn("w-full min-w-0", className)} style={{ height }} />
+  }
+
   return (
-    <div className={cn("w-full", className)} style={{ height }}>
-      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+    <div className={cn("w-full min-w-0", className)} style={{ height }}>
+      <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
         <LineChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
           <CartesianGrid {...defaultGridProps} />
           <XAxis

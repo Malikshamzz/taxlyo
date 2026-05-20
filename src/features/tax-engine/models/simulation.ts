@@ -20,7 +20,7 @@ export class TaxSimulation {
     this.name = props.name;
     this.taxYear = props.taxYear;
     this.filingStatus = props.filingStatus as FilingStatus;
-    this.businessType = props.businessType as any;
+    this.businessType = props.businessType;
     this.state = props.state;
     this.incomeSources = props.incomeSources.map(i => new IncomeSource(i));
     this.deductions = props.deductions.map(d => new Deduction(d));

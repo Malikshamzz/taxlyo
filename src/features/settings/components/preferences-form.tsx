@@ -1,6 +1,6 @@
 'use client';
 
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTransition, useState } from 'react';
 import { settingsSchema, SettingsInput } from '../schemas/settings.schema';
@@ -108,7 +108,10 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
     });
   };
 
-  const selectedTheme = form.watch('theme');
+  const selectedTheme = useWatch({
+    control: form.control,
+    name: 'theme',
+  });
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">

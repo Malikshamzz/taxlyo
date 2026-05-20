@@ -1,6 +1,15 @@
 import fs from 'fs';
 import path from 'path';
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '../src/types/database';
+
+type ProfileInsert = Database['public']['Tables']['profiles']['Insert'];
+type UserSettingsInsert = Database['public']['Tables']['user_settings']['Insert'];
+type OnboardingProgressInsert = Database['public']['Tables']['onboarding_progress']['Insert'];
+type SimulationInsert = Database['public']['Tables']['simulations']['Insert'];
+type SimulationDeductionInsert = Database['public']['Tables']['simulation_deductions']['Insert'];
+type SimulationIncomeInsert = Database['public']['Tables']['simulation_income']['Insert'];
+type ReportInsert = Database['public']['Tables']['reports']['Insert'];
 
 // =========================================================================
 // 1. ENVIRONMENT LOADERS
@@ -246,12 +255,13 @@ async function runSeed() {
         id: userId,
         email: demoUser.email,
         full_name: demoUser.fullName,
+        avatar_url: null,
         state: demoUser.state,
         business_type: demoUser.businessType,
         income_range: demoUser.incomeRange,
         onboarding_status: 'completed',
         preferences: {},
-      });
+      } satisfies ProfileInsert);
 
       await supabase.from('user_settings').insert({
         user_id: userId,
@@ -260,7 +270,7 @@ async function runSeed() {
         notifications: demoUser.notifications,
         preferred_state: demoUser.state,
         updated_at: new Date().toISOString(),
-      } as any);
+      } satisfies UserSettingsInsert);
 
       await supabase.from('onboarding_progress').insert({
         user_id: userId,
@@ -269,7 +279,7 @@ async function runSeed() {
         completed_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         version: 1,
-      } as any);
+      } satisfies OnboardingProgressInsert);
 
       const { data: simResult } = await supabase
         .from('simulations')
@@ -285,7 +295,7 @@ async function runSeed() {
             estimated_tax: demoUser.simulation.estimated_tax,
           },
           ai_context: { model: 'gpt-4' },
-        } as any)
+        } satisfies SimulationInsert)
         .select()
         .single();
 
@@ -297,8 +307,10 @@ async function runSeed() {
             category: ded.category,
             amount: ded.amount,
             description: ded.description,
+            evidence_url: null,
             is_ai_generated: false,
-          } as any);
+            ai_confidence: null,
+          } satisfies SimulationDeductionInsert);
         }
         for (const inc of demoUser.simulation.income_sources) {
           await supabase.from('simulation_income').insert({
@@ -307,7 +319,7 @@ async function runSeed() {
             amount: inc.amount,
             description: inc.description,
             metadata: {},
-          } as any);
+          } satisfies SimulationIncomeInsert);
         }
         await supabase.from('reports').insert({
           simulation_id: simId,
@@ -315,7 +327,7 @@ async function runSeed() {
           payload: demoUser.simulation.report.content,
           is_archived: false,
           version: 1,
-        } as any);
+        } satisfies ReportInsert);
       }
       console.log(`Seeded user ${demoUser.email} successfully.`);
     }
@@ -335,10 +347,11 @@ async function runSeed() {
       console.log(`[Client Mode] Seeding user: ${demoUser.email}`);
 
       // Try to sign in first
-      let { data: authData, error: signInError } = await client.auth.signInWithPassword({
+      const { data: initialAuthData, error: signInError } = await client.auth.signInWithPassword({
         email: demoUser.email,
         password: demoUser.password,
       });
+      let authData = initialAuthData;
 
       if (signInError) {
         console.log(`Sign in failed: ${signInError.message}. Attempting to register user: ${demoUser.email}`);
@@ -408,7 +421,7 @@ async function runSeed() {
         notifications: demoUser.notifications,
         preferred_state: demoUser.state,
         updated_at: new Date().toISOString(),
-      } as any);
+      } satisfies UserSettingsInsert);
 
       // Insert Onboarding Progress
       await client.from('onboarding_progress').insert({
@@ -418,7 +431,7 @@ async function runSeed() {
         completed_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         version: 1,
-      } as any);
+      } satisfies OnboardingProgressInsert);
 
       // Insert Simulation
       const { data: simResult, error: simError } = await client
@@ -435,7 +448,7 @@ async function runSeed() {
             estimated_tax: demoUser.simulation.estimated_tax,
           },
           ai_context: { model: 'gpt-4' },
-        } as any)
+        } satisfies SimulationInsert)
         .select()
         .single();
 
@@ -447,8 +460,10 @@ async function runSeed() {
             category: ded.category,
             amount: ded.amount,
             description: ded.description,
+            evidence_url: null,
             is_ai_generated: false,
-          } as any);
+            ai_confidence: null,
+          } satisfies SimulationDeductionInsert);
         }
         for (const inc of demoUser.simulation.income_sources) {
           await client.from('simulation_income').insert({
@@ -457,7 +472,7 @@ async function runSeed() {
             amount: inc.amount,
             description: inc.description,
             metadata: {},
-          } as any);
+          } satisfies SimulationIncomeInsert);
         }
         await client.from('reports').insert({
           simulation_id: simId,
@@ -465,7 +480,7 @@ async function runSeed() {
           payload: demoUser.simulation.report.content,
           is_archived: false,
           version: 1,
-        } as any);
+        } satisfies ReportInsert);
       } else {
         console.error(`Failed to create simulation:`, simError);
       }

@@ -1,3 +1,4 @@
 {
-  "framework": "Next.js"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs"
 }

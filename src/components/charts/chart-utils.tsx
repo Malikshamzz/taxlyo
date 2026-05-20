@@ -5,6 +5,12 @@ import * as React from "react"
 export type ChartValue = string | number | null | undefined
 export type ChartDatum = Record<string, ChartValue>
 
+const subscribeNoop = () => () => {}
+
+export function useIsClient() {
+  return React.useSyncExternalStore(subscribeNoop, () => true, () => false)
+}
+
 interface TooltipPayload {
   color?: string
   fill?: string

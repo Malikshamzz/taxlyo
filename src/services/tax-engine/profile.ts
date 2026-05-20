@@ -1,0 +1,101 @@
+import type { FilingStatus } from "@/data/tax";
+
+export type StateCode = string;
+
+export type BusinessEntity =
+  | "sole_proprietorship"
+  | "llc"
+  | "s_corp"
+  | "c_corp"
+  | "partnership"
+  | "other";
+
+export type IncomeSourceType =
+  | "w2"
+  | "1099_misc"
+  | "1099_nec"
+  | "dividend"
+  | "interest"
+  | "capital_gains"
+  | "rental"
+  | "other";
+
+export type DeductionCategory =
+  | "business"
+  | "medical"
+  | "education"
+  | "charity"
+  | "home_office"
+  | "travel"
+  | "equipment"
+  | "other";
+
+export interface TaxProfileIncomeSource {
+  id?: string;
+  type: IncomeSourceType;
+  amount: number;
+  description?: string;
+  metadata?: Record<string, string | number | boolean | null>;
+}
+
+export interface TaxProfileDeduction {
+  id?: string;
+  category: DeductionCategory;
+  amount: number;
+  description?: string;
+  evidenceUrl?: string | null;
+  isAiGenerated?: boolean;
+  aiConfidence?: number | null;
+}
+
+export interface FinancialGoal {
+  id?: string;
+  type:
+    | "reduce_liability"
+    | "increase_savings"
+    | "entity_optimization"
+    | "state_comparison"
+    | "quarterly_planning"
+    | "other";
+  targetAmount?: number;
+  description?: string;
+}
+
+export interface TaxProfile {
+  id?: string;
+  name?: string;
+  taxYear: number;
+  state: StateCode;
+  entityType: BusinessEntity;
+  filingStatus: FilingStatus;
+  incomeSources: TaxProfileIncomeSource[];
+  deductions: TaxProfileDeduction[];
+  quarterlyPayments: number[];
+  goals: FinancialGoal[];
+  lastYearTaxLiability?: number;
+  growthRate?: number;
+}
+
+export function getProfileCompleteness(profile: TaxProfile): number {
+  const checks = [
+    Boolean(profile.taxYear),
+    Boolean(profile.state),
+    Boolean(profile.entityType),
+    Boolean(profile.filingStatus),
+    profile.incomeSources.length > 0,
+    profile.deductions.length > 0,
+    profile.quarterlyPayments.length > 0,
+    profile.goals.length > 0,
+  ];
+
+  const completed = checks.filter(Boolean).length;
+  return Number((completed / checks.length).toFixed(2));
+}
+
+export function getProfileGrossIncome(profile: TaxProfile): number {
+  return profile.incomeSources.reduce((sum, income) => sum + income.amount, 0);
+}
+
+export function getProfileDeductionTotal(profile: TaxProfile): number {
+  return profile.deductions.reduce((sum, deduction) => sum + deduction.amount, 0);
+}
