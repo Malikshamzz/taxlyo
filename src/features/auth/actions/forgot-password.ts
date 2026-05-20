@@ -3,6 +3,7 @@
 import { createClient } from '@/services/supabase/server';
 import { forgotPasswordSchema } from '@/schemas/auth.schema';
 import { redirect } from 'next/navigation';
+import { validateSupabaseEnv } from '@/services/supabase/validate';
 
 function getURL() {
   let url =
@@ -17,6 +18,7 @@ function getURL() {
 }
 
 export async function forgotPassword(formData: FormData) {
+  validateSupabaseEnv();
   const supabase = await createClient();
   const parsed = forgotPasswordSchema.parse({
     email: formData.get('email'),

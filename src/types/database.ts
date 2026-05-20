@@ -54,7 +54,10 @@ export interface Database {
       user_settings: {
         Row: {
           user_id: string
-          settings: Json
+          theme: string
+          notifications: Json
+          preferred_state: string | null
+          currency: string
           updated_at: string
         }
         Insert: Database['public']['Tables']['user_settings']['Row']

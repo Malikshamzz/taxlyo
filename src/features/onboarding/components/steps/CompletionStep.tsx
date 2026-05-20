@@ -16,11 +16,11 @@ export function CompletionStep({ isSubmitting }: Props) {
       </div>
       
       <h2 className="text-3xl sm:text-4xl font-semibold text-slate-900 tracking-tight mb-4">
-        You're all set!
+        You&apos;re all set!
       </h2>
       
       <p className="text-lg text-slate-500 mb-10 leading-relaxed">
-        We've personalized your TaxLayer experience based on your profile.
+        We&apos;ve personalized your TaxLayer experience based on your profile.
       </p>
 
       {isSubmitting ? (

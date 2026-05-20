@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { redirect } from 'next/navigation';
 import { createClient } from '@/services/supabase/server';
 import { OnboardingFlow } from '@/features/onboarding/components/OnboardingFlow';
@@ -43,7 +44,7 @@ export default async function OnboardingPage() {
   return (
     <OnboardingFlow
       initialStep={savedStep}
-      initialData={metadata}
+      initialData={metadata as any}
     />
   );
 }

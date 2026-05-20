@@ -22,7 +22,7 @@ export function BusinessStep() {
           What is your business structure?
         </h2>
         <p className="text-slate-500 text-lg">
-          This helps us identify which tax forms you'll need and what deductions you qualify for.
+          This helps us identify which tax forms you&apos;ll need and what deductions you qualify for.
         </p>
       </div>
 

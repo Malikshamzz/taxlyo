@@ -13,7 +13,6 @@ const GOALS = [
 export function GoalsStep() {
   const { register, watch, formState: { errors } } = useFormContext<OnboardingFormData>();
   const selectedGoals = watch('taxOptimizationGoals') || [];
-  const aiEnabled = watch('aiPersonalizationEnabled');
 
   return (
     <div className="flex flex-col h-full py-8 sm:py-12">
@@ -22,7 +21,7 @@ export function GoalsStep() {
           What are your primary goals?
         </h2>
         <p className="text-slate-500 text-lg">
-          Select all that apply. We'll tailor your dashboard to focus on these areas.
+          Select all that apply. We&apos;ll tailor your dashboard to focus on these areas.
         </p>
       </div>
 
@@ -72,7 +71,7 @@ export function GoalsStep() {
             Enable AI-Powered Personalization
           </label>
           <p className="text-sm text-slate-500 mt-1">
-            Allow TaxLayer's AI to analyze your selections to proactively recommend strategies and deductions tailored specifically for your profile.
+            Allow TaxLayer&apos;s AI to analyze your selections to proactively recommend strategies and deductions tailored specifically for your profile.
           </p>
         </div>
       </div>

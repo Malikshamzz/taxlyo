@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { SignupForm } from '@/features/auth/components/signup-form';
+import { Suspense } from 'react';
 
 export const metadata = {
   title: 'Sign Up | TaxLayer',
@@ -16,7 +17,9 @@ export default function SignUpPage() {
         </p>
       </div>
 
-      <SignupForm />
+      <Suspense fallback={<div className="h-40 flex items-center justify-center"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}>
+        <SignupForm />
+      </Suspense>
 
       <p className="text-sm text-muted-foreground">
         Already have an account?{' '}

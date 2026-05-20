@@ -10,6 +10,17 @@ import type { Database } from '@/types/database';
 
 type Profile = Database['public']['Tables']['profiles']['Row'];
 
+/**
+ * Custom React hook to retrieve the current Supabase auth user, session, profile, and loading state.
+ *
+ * @returns An object containing:
+ *  - `user`: The authenticated Supabase user object or null.
+ *  - `profile`: The user profile data from the profiles table or null.
+ *  - `session`: The current active session or null.
+ *  - `isLoading`: Boolean indicating if the authentication state is still loading.
+ *  - `isAuthenticated`: Boolean indicating if the user is authenticated.
+ *  - `isOnboarded`: Boolean indicating if the user has completed the onboarding flow.
+ */
 export function useUser() {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -83,11 +94,16 @@ export function useUser() {
     };
   }, [supabase]);
 
+  const isOnboarded = useMemo(() => {
+    return profile?.onboarding_status === 'completed';
+  }, [profile]);
+
   return {
     user,
     profile,
     session,
     isLoading,
     isAuthenticated: !!user,
+    isOnboarded,
   };
 }

@@ -16,7 +16,7 @@ import { Icons } from '@/components/shared/icons';
 import { logout } from '@/features/auth/actions/logout';
 
 export function UserNav() {
-  const { user, signOut } = useAuthContext();
+  const { user } = useAuthContext();
   const router = useRouter();
 
   const handleSignOut = async () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useTransition } from 'react';
+import React from 'react';
 import { useForm, FormProvider } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,7 +8,6 @@ import { CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { onboardingSchema, type OnboardingFormData } from '../schemas';
-import { saveStepAction } from '../actions/save-step';
 import { STEP_ORDER, type OnboardingStep } from '../types';
 
 import { WelcomeStep } from './steps/WelcomeStep';
@@ -18,6 +17,8 @@ import { IncomeStep } from './steps/IncomeStep';
 import { GoalsStep } from './steps/GoalsStep';
 import { CompletionStep } from './steps/CompletionStep';
 
+import { usePersistedForm } from '../hooks/use-persisted-form';
+
 interface Props {
   initialStep?: OnboardingStep;
   initialData?: Partial<OnboardingFormData>;
@@ -25,9 +26,6 @@ interface Props {
 
 export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Props) {
   const router = useRouter();
-  const [currentStep, setCurrentStep] = useState<OnboardingStep>(initialStep);
-  const [isPending, startTransition] = useTransition();
-  const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   const methods = useForm<OnboardingFormData>({
     resolver: zodResolver(onboardingSchema),
@@ -43,25 +41,14 @@ export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Pr
 
   const { handleSubmit, getValues, watch } = methods;
 
-  // Auto-save draft effect
-  useEffect(() => {
-    const subscription = watch((value) => {
-      // In a real app, use debouncing here
-      const saveData = async () => {
-        setIsSavingDraft(true);
-        try {
-          await saveStepAction(currentStep, value as any, 1);
-        } catch (error) {
-          console.error("Failed to save draft", error);
-        } finally {
-          setIsSavingDraft(false);
-        }
-      };
-      const timeoutId = setTimeout(saveData, 1000);
-      return () => clearTimeout(timeoutId);
-    });
-    return () => subscription.unsubscribe();
-  }, [watch, currentStep]);
+  const {
+    currentStep,
+    setCurrentStep,
+    isSavingDraft,
+    isPending,
+    startTransition,
+    saveStep,
+  } = usePersistedForm({ initialStep, watch });
 
   const goToNextStep = async () => {
     const currentIndex = STEP_ORDER.indexOf(currentStep);
@@ -73,7 +60,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Pr
       
       // Save progress
       startTransition(async () => {
-        await saveStepAction(nextStep, getValues() as any, 1);
+        await saveStep(nextStep, getValues());
       });
     }
   };
@@ -93,7 +80,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Pr
 
     startTransition(async () => {
       // Finalize onboarding via action
-      await saveStepAction('complete', data as any, 1);
+      await saveStep('complete', data);
       router.push('/dashboard');
     });
   };

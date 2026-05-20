@@ -17,7 +17,7 @@ export function WelcomeStep({ onNext }: Props) {
       </h1>
       
       <p className="text-lg text-slate-500 mb-10 leading-relaxed">
-        Let's get your profile set up so we can personalize your tax strategy and find your maximum refund.
+        Let&apos;s get your profile set up so we can personalize your tax strategy and find your maximum refund.
       </p>
 
       <button

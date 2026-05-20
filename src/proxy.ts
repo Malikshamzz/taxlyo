@@ -15,10 +15,10 @@ const PROTECTED_ROUTES = [
 ];
 
 const AUTH_ROUTES = [
-  "/auth/login",
-  "/auth/register",
-  "/auth/forgot-password",
-  "/auth/reset-password",
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
 ];
 
 export async function proxy(request: NextRequest) {
@@ -27,7 +27,7 @@ export async function proxy(request: NextRequest) {
     const { pathname } = request.nextUrl;
 
     if (PROTECTED_ROUTES.some((route) => pathname.startsWith(route)) && !user) {
-      const loginUrl = new URL("/auth/login", request.url);
+      const loginUrl = new URL("/sign-in", request.url);
       loginUrl.searchParams.set("redirect", pathname);
       return NextResponse.redirect(loginUrl);
     }
