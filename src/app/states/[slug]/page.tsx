@@ -1,31 +1,40 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import {
+  AuthorityPageTemplate,
+  generateAuthorityMetadata,
+  getAuthorityPage,
+  getStaticParamsForKind,
+} from '@/features/seo';
+
 type StatePageProps = {
   params: Promise<{
     slug: string;
   }>;
 };
 
-export default async function StatePage({
-  params,
-}: StatePageProps) {
+export function generateStaticParams() {
+  return getStaticParamsForKind('state', 'slug');
+}
+
+export async function generateMetadata({ params }: StatePageProps): Promise<Metadata> {
   const { slug } = await params;
+  const page = getAuthorityPage('state', slug);
 
-  const formattedSlug = slug
-    .split("-")
-    .map(
-      (word) => word.charAt(0).toUpperCase() + word.slice(1)
-    )
-    .join(" ");
+  if (!page) {
+    return { title: 'State Guide Not Found' };
+  }
 
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="text-4xl font-bold tracking-tight">
-        {formattedSlug} Freelancer Tax Guide
-      </h1>
+  return generateAuthorityMetadata(page);
+}
 
-      <p className="mt-4 text-muted-foreground">
-        State-specific freelancer tax intelligence,
-        deductions, and residency insights.
-      </p>
-    </main>
-  );
+export default async function StatePage({ params }: StatePageProps) {
+  const { slug } = await params;
+  const page = getAuthorityPage('state', slug);
+
+  if (!page) {
+    notFound();
+  }
+
+  return <AuthorityPageTemplate page={page} />;
 }

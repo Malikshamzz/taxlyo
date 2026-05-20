@@ -1,37 +1,40 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import {
+  AuthorityPageTemplate,
+  generateAuthorityMetadata,
+  getAuthorityPage,
+  getStaticParamsForKind,
+} from '@/features/seo';
+
 type GuidePageProps = {
   params: Promise<{
     slug: string;
   }>;
 };
 
-export default async function GuidePage({
-  params,
-}: GuidePageProps) {
+export function generateStaticParams() {
+  return getStaticParamsForKind('guide', 'slug');
+}
+
+export async function generateMetadata({ params }: GuidePageProps): Promise<Metadata> {
   const { slug } = await params;
+  const page = getAuthorityPage('guide', slug);
 
-  const formattedSlug = slug
-    .split("-")
-    .map(
-      (word) => word.charAt(0).toUpperCase() + word.slice(1)
-    )
-    .join(" ");
+  if (!page) {
+    return { title: 'Guide Not Found' };
+  }
 
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <article className="space-y-4">
-        <span className="text-sm text-muted-foreground">
-          Tax Guide
-        </span>
+  return generateAuthorityMetadata(page);
+}
 
-        <h1 className="text-4xl font-bold tracking-tight">
-          {formattedSlug}
-        </h1>
+export default async function GuidePage({ params }: GuidePageProps) {
+  const { slug } = await params;
+  const page = getAuthorityPage('guide', slug);
 
-        <p className="max-w-2xl text-muted-foreground">
-          Educational tax insights, deduction strategies,
-          and freelancer optimization techniques.
-        </p>
-      </article>
-    </main>
-  );
+  if (!page) {
+    notFound();
+  }
+
+  return <AuthorityPageTemplate page={page} />;
 }

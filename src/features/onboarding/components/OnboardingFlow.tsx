@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 
 import { onboardingSchema, type OnboardingFormData } from '../schemas';
 import { STEP_ORDER, type OnboardingStep } from '../types';
+import { finalizeOnboardingAction } from '../actions/finalize';
 
 import { WelcomeStep } from './steps/WelcomeStep';
 import { StateStep } from './steps/StateStep';
@@ -21,10 +22,11 @@ import { usePersistedForm } from '../hooks/use-persisted-form';
 
 interface Props {
   initialStep?: OnboardingStep;
+  initialVersion?: number;
   initialData?: Partial<OnboardingFormData>;
 }
 
-export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Props) {
+export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, initialData = {} }: Props) {
   const router = useRouter();
 
   const methods = useForm<OnboardingFormData>({
@@ -44,23 +46,31 @@ export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Pr
   const {
     currentStep,
     setCurrentStep,
+    saveError,
+    setSaveError,
     isSavingDraft,
     isPending,
     startTransition,
     saveStep,
-  } = usePersistedForm({ initialStep, watch });
+  } = usePersistedForm({ initialStep, initialVersion, watch });
 
   const goToNextStep = async () => {
     const currentIndex = STEP_ORDER.indexOf(currentStep);
     if (currentIndex < STEP_ORDER.length - 1) {
       const nextStep = STEP_ORDER[currentIndex + 1];
+      const previousStep = currentStep;
       
       // Optimistic transition
+      setSaveError(null);
       setCurrentStep(nextStep);
       
       // Save progress
       startTransition(async () => {
-        await saveStep(nextStep, getValues());
+        try {
+          await saveStep(nextStep, getValues());
+        } catch {
+          setCurrentStep(previousStep);
+        }
       });
     }
   };
@@ -79,9 +89,14 @@ export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Pr
     }
 
     startTransition(async () => {
-      // Finalize onboarding via action
-      await saveStep('complete', data);
-      router.push('/dashboard');
+      try {
+        setSaveError(null);
+        const result = await finalizeOnboardingAction(data);
+        router.replace(result.redirectUrl);
+        router.refresh();
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : 'Failed to complete onboarding');
+      }
     });
   };
 
@@ -141,6 +156,12 @@ export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Pr
       <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 w-full max-w-2xl mx-auto">
         <FormProvider {...methods}>
           <form onSubmit={handleSubmit(onSubmit)} className="w-full flex flex-col min-h-[60vh]">
+            {saveError && (
+              <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {saveError}
+              </div>
+            )}
+
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentStep}
@@ -166,9 +187,18 @@ export function OnboardingFlow({ initialStep = 'welcome', initialData = {} }: Pr
                 </button>
                 <button
                   type="submit"
+                  disabled={isSavingDraft || isPending}
                   className="px-8 py-3 bg-slate-900 text-white rounded-full font-medium text-sm hover:bg-slate-800 transition-colors flex items-center gap-2 shadow-sm"
                 >
-                  Continue <ChevronRight className="w-4 h-4" />
+                  {isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Saving
+                    </>
+                  ) : (
+                    <>
+                      Continue <ChevronRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </div>
             )}

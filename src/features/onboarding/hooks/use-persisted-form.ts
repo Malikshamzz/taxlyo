@@ -1,19 +1,28 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState, useEffect, useTransition } from 'react';
+import { useState, useEffect, useRef, useTransition } from 'react';
 import type { UseFormWatch } from 'react-hook-form';
-import { saveStepAction } from '../actions/save-step';
+import { saveStepAction, type SaveStepResult } from '../actions/save-step';
 import type { OnboardingStep } from '../types';
 import type { OnboardingFormData } from '../schemas';
 
 interface UsePersistedFormOptions {
   initialStep: OnboardingStep;
+  initialVersion: number;
   watch: UseFormWatch<OnboardingFormData>;
 }
 
-export function usePersistedForm({ initialStep, watch }: UsePersistedFormOptions) {
+export function usePersistedForm({ initialStep, initialVersion, watch }: UsePersistedFormOptions) {
   const [currentStep, setCurrentStep] = useState<OnboardingStep>(initialStep);
+  const [version, setVersion] = useState(initialVersion);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const versionRef = useRef(initialVersion);
+
+  const applySavedResult = (result: SaveStepResult) => {
+    versionRef.current = result.version;
+    setVersion(result.version);
+    setSaveError(null);
+  };
 
   // Auto-save draft effect
   useEffect(() => {
@@ -21,8 +30,10 @@ export function usePersistedForm({ initialStep, watch }: UsePersistedFormOptions
       const saveData = async () => {
         setIsSavingDraft(true);
         try {
-          await saveStepAction(currentStep, value as any, 1);
+          const result = await saveStepAction(currentStep, value);
+          applySavedResult(result);
         } catch (error) {
+          setSaveError(error instanceof Error ? error.message : 'Failed to save draft');
           console.error('Failed to save draft:', error);
         } finally {
           setIsSavingDraft(false);
@@ -38,9 +49,13 @@ export function usePersistedForm({ initialStep, watch }: UsePersistedFormOptions
   const saveStep = async (step: OnboardingStep, data: Partial<OnboardingFormData>) => {
     setIsSavingDraft(true);
     try {
-      await saveStepAction(step, data as any, 1);
+      const result = await saveStepAction(step, data);
+      applySavedResult(result);
+      return result;
     } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Failed to save onboarding progress');
       console.error('Failed to save step:', error);
+      throw error;
     } finally {
       setIsSavingDraft(false);
     }
@@ -49,7 +64,10 @@ export function usePersistedForm({ initialStep, watch }: UsePersistedFormOptions
   return {
     currentStep,
     setCurrentStep,
+    version,
     isSavingDraft,
+    saveError,
+    setSaveError,
     isPending,
     startTransition,
     saveStep,

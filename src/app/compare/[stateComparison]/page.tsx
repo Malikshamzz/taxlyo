@@ -1,39 +1,40 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import {
+  AuthorityPageTemplate,
+  generateAuthorityMetadata,
+  getAuthorityPage,
+  getStaticParamsForKind,
+} from '@/features/seo';
+
 type ComparePageProps = {
   params: Promise<{
     stateComparison: string;
   }>;
 };
 
-export default async function ComparePage({
-  params,
-}: ComparePageProps) {
-  const resolvedParams = await params;
+export function generateStaticParams() {
+  return getStaticParamsForKind('comparison', 'stateComparison');
+}
 
-  const slug = resolvedParams.stateComparison;
+export async function generateMetadata({ params }: ComparePageProps): Promise<Metadata> {
+  const { stateComparison } = await params;
+  const page = getAuthorityPage('comparison', stateComparison);
 
-  const formattedSlug = slug
-    .split("-")
-    .map(
-      (word) => word.charAt(0).toUpperCase() + word.slice(1)
-    )
-    .join(" ");
+  if (!page) {
+    return { title: 'Comparison Not Found' };
+  }
 
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <div className="space-y-4">
-        <span className="text-sm text-muted-foreground">
-          State Comparison
-        </span>
+  return generateAuthorityMetadata(page);
+}
 
-        <h1 className="text-4xl font-bold tracking-tight">
-          {formattedSlug}
-        </h1>
+export default async function ComparePage({ params }: ComparePageProps) {
+  const { stateComparison } = await params;
+  const page = getAuthorityPage('comparison', stateComparison);
 
-        <p className="max-w-2xl text-muted-foreground">
-          Analyze tax impact, deductions, residency rules,
-          and freelancer obligations between states.
-        </p>
-      </div>
-    </main>
-  );
+  if (!page) {
+    notFound();
+  }
+
+  return <AuthorityPageTemplate page={page} />;
 }

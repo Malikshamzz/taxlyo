@@ -1,18 +1,26 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { redirect } from 'next/navigation';
 import { createClient } from '@/services/supabase/server';
 import { OnboardingFlow } from '@/features/onboarding/components/OnboardingFlow';
-import { type OnboardingStep, type RawOnboardingMetadata } from '@/features/onboarding/types';
+import { onboardingSchema } from '@/features/onboarding/schemas';
+import { STEP_ORDER, type OnboardingStep } from '@/features/onboarding/types';
 import type { Database } from '@/types/database';
 
 type OnboardingProgress = Database['public']['Tables']['onboarding_progress']['Row'];
+
+function getSavedStep(step: string | undefined): OnboardingStep {
+  if (step && STEP_ORDER.includes(step as OnboardingStep)) {
+    return step as OnboardingStep;
+  }
+
+  return 'welcome';
+}
 
 export default async function OnboardingPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect('/login');
+    redirect('/sign-in?redirect=/onboarding');
   }
 
   // Check if onboarding is already completed
@@ -20,7 +28,7 @@ export default async function OnboardingPage() {
     .from('profiles')
     .select('onboarding_status')
     .eq('id', user.id)
-    .single();
+    .maybeSingle();
 
   const currentProfile = profile as { onboarding_status: string } | null;
 
@@ -31,20 +39,21 @@ export default async function OnboardingPage() {
   // Fetch saved progress for optimistic initialization
   const { data: progress } = await supabase
     .from('onboarding_progress')
-    .select('current_step, metadata')
+    .select('current_step, metadata, version')
     .eq('user_id', user.id)
-    .single();
+    .maybeSingle();
 
-  // Explicit cast to handle TypeScript inference issue
-  const onboardingProgress = progress as unknown as Pick<OnboardingProgress, 'current_step' | 'metadata'> | null;
+  const onboardingProgress = progress as unknown as Pick<OnboardingProgress, 'current_step' | 'metadata' | 'version'> | null;
 
-  const savedStep = (onboardingProgress?.current_step as OnboardingStep) || 'welcome';
-  const metadata = (onboardingProgress?.metadata as RawOnboardingMetadata) || {};
+  const savedStep = getSavedStep(onboardingProgress?.current_step);
+  const parsedMetadata = onboardingSchema.partial().safeParse(onboardingProgress?.metadata ?? {});
+  const metadata = parsedMetadata.success ? parsedMetadata.data : {};
 
   return (
     <OnboardingFlow
       initialStep={savedStep}
-      initialData={metadata as any}
+      initialVersion={onboardingProgress?.version ?? 1}
+      initialData={metadata}
     />
   );
 }
