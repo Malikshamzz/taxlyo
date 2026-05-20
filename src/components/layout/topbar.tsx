@@ -5,6 +5,7 @@ import { MobileNav } from './mobile-nav';
 import { Button } from '@/components/ui/button';
 import { Icons } from '@/components/shared/icons';
 import { useOnlineStatus } from '@/hooks/use-online-status';
+import { CommandMenu } from './command-menu';
 
 export function Topbar() {
   const isOnline = useOnlineStatus();
@@ -24,9 +25,9 @@ export function Topbar() {
             Offline Mode
           </div>
         )}
-        <Button variant="ghost" size="icon" className="h-9 w-9">
-          <Icons.search className="h-4 w-4" />
-        </Button>
+        <div className="hidden sm:block">
+          <CommandMenu />
+        </div>
         <Button variant="ghost" size="icon" className="h-9 w-9">
           <Icons.bell className="h-4 w-4" />
         </Button>

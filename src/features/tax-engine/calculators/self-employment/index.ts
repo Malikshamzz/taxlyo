@@ -53,7 +53,7 @@ export function calculateSelfEmploymentTax(
   const totalSelfEmploymentTax = Number(
     (socialSecurityTax + medicareTax + additionalMedicareTax).toFixed(2)
   );
-  const deductiblePortion = Number((totalSelfEmploymentTax * 0.5).toFixed(2));
+  const deductiblePortion = Math.round((totalSelfEmploymentTax * 0.5 + Number.EPSILON) * 100) / 100;
 
   return {
     netEarnings,

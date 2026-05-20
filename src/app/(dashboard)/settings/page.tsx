@@ -1,5 +1,6 @@
 import { getUserSettings } from '@/features/settings';
 import { PreferencesForm } from '@/features/settings/components/preferences-form';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Suspense } from 'react';
 
 export const metadata = {
@@ -13,10 +14,20 @@ async function PreferencesContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold">General Preferences</h2>
+        <h1 className="text-2xl font-semibold tracking-tight">How should TaxLayer work for me?</h1>
         <p className="text-sm text-muted-foreground">
-          Customize your experience, reporting currency, and alert methods.
+          Manage profile, preferences, notifications, theme, and security from one calm settings surface.
         </p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-4">
+        {['Profile', 'Preferences', 'Notifications', 'Security'].map((section) => (
+          <Card key={section} className="rounded-lg">
+            <CardHeader><CardTitle>{section}</CardTitle></CardHeader>
+            <CardContent className="text-sm text-muted-foreground">
+              {section === 'Preferences' ? 'Current section' : 'Available from the settings navigation'}
+            </CardContent>
+          </Card>
+        ))}
       </div>
       <PreferencesForm initialSettings={settings} />
     </div>

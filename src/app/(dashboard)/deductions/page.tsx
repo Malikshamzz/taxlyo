@@ -1,8 +1,15 @@
-export default function Page() {
+import { DashboardShell, PageHeader } from "@/features/dashboard";
+import { DeductionsOverview } from "@/features/deductions/components/deductions-overview";
+
+export default function DeductionsPage() {
   return (
-    <div>
-      <h1 className="text-2xl font-bold">Deductions</h1>
-      <p className="mt-2 text-muted-foreground">Deductions page content</p>
-    </div>
+    <DashboardShell>
+      <PageHeader
+        eyebrow="Deductions"
+        title="What deductions am I missing?"
+        description="Review eligible write-offs, documentation risk, and high-confidence savings opportunities."
+      />
+      <DeductionsOverview />
+    </DashboardShell>
   );
 }

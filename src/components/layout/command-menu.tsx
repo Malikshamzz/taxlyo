@@ -4,7 +4,7 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { Command } from "cmdk"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { Search, LayoutDashboard, FileText, Settings, Plus } from "@/config/icons"
+import { Search, LayoutDashboard, FileText, Settings, Plus, Calculator, Receipt, Map } from "@/config/icons"
 
 export function CommandMenu() {
   const [open, setOpen] = React.useState(false)
@@ -73,11 +73,32 @@ export function CommandMenu() {
                   <span>Dashboard</span>
                 </Command.Item>
                 <Command.Item
-                  onSelect={() => runCommand(() => router.push("/dashboard/tax-returns"))}
+                  onSelect={() => runCommand(() => router.push("/simulations"))}
+                  className="relative flex cursor-default select-none items-center rounded-xl px-3 py-2.5 text-sm font-medium outline-none aria-selected:bg-muted aria-selected:text-foreground text-muted-foreground transition-colors"
+                >
+                  <Calculator className="mr-3 h-4 w-4" />
+                  <span>Run Simulation</span>
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => runCommand(() => router.push("/deductions"))}
+                  className="relative flex cursor-default select-none items-center rounded-xl px-3 py-2.5 text-sm font-medium outline-none aria-selected:bg-muted aria-selected:text-foreground text-muted-foreground transition-colors"
+                >
+                  <Receipt className="mr-3 h-4 w-4" />
+                  <span>Find Deductions</span>
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => runCommand(() => router.push("/reports"))}
                   className="relative flex cursor-default select-none items-center rounded-xl px-3 py-2.5 text-sm font-medium outline-none aria-selected:bg-muted aria-selected:text-foreground text-muted-foreground transition-colors"
                 >
                   <FileText className="mr-3 h-4 w-4" />
-                  <span>Tax Returns</span>
+                  <span>Open Reports</span>
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => runCommand(() => router.push("/state-compare"))}
+                  className="relative flex cursor-default select-none items-center rounded-xl px-3 py-2.5 text-sm font-medium outline-none aria-selected:bg-muted aria-selected:text-foreground text-muted-foreground transition-colors"
+                >
+                  <Map className="mr-3 h-4 w-4" />
+                  <span>Compare States</span>
                 </Command.Item>
               </Command.Group>
 
@@ -85,15 +106,15 @@ export function CommandMenu() {
 
               <Command.Group heading="Quick Actions" className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted-foreground/60 [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:uppercase">
                 <Command.Item
-                  onSelect={() => runCommand(() => console.log("Create new..."))}
+                  onSelect={() => runCommand(() => router.push("/simulations"))}
                   className="relative flex cursor-default select-none items-center rounded-xl px-3 py-2.5 text-sm font-medium outline-none aria-selected:bg-primary/10 aria-selected:text-primary text-muted-foreground transition-colors"
                 >
                   <Plus className="mr-3 h-4 w-4" />
-                  <span>Create New Return</span>
+                  <span>Create Simulation</span>
                   <span className="ml-auto text-xs text-muted-foreground/60 tracking-widest font-mono">⌘N</span>
                 </Command.Item>
                 <Command.Item
-                  onSelect={() => runCommand(() => router.push("/dashboard/settings"))}
+                  onSelect={() => runCommand(() => router.push("/settings"))}
                   className="relative flex cursor-default select-none items-center rounded-xl px-3 py-2.5 text-sm font-medium outline-none aria-selected:bg-muted aria-selected:text-foreground text-muted-foreground transition-colors"
                 >
                   <Settings className="mr-3 h-4 w-4" />
