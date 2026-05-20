@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/services/supabase/server'
+import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap'
 import { AuthenticationError, DatabaseError, StateTransitionError } from '@/lib/errors'
 import type { Database, Json } from '@/types/database'
 import { onboardingSchema, type OnboardingFormData } from '../schemas'
@@ -71,6 +72,8 @@ export async function saveStepAction(
   if (authError || !user) {
     throw new AuthenticationError('Authentication required')
   }
+
+  await ensureUserProfile(supabase, user)
 
   const parsedMetadata = onboardingSchema.partial().safeParse(metadata ?? {})
   if (!parsedMetadata.success) {

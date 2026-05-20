@@ -4,21 +4,15 @@ import type { ReactNode } from 'react';
 import { ThemeProvider } from './theme-provider';
 import { AuthProvider } from './auth-provider';
 
-/**
- * Root provider composition.
- * Wrap the app once in the root layout — order matters.
- */
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <ThemeProvider 
-      attribute="class" 
-      defaultTheme="system" 
-      enableSystem
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="light"
+      enableSystem={false}
       disableTransitionOnChange
     >
-      <AuthProvider>
-        {children}
-      </AuthProvider>
+      <AuthProvider>{children}</AuthProvider>
     </ThemeProvider>
   );
 }

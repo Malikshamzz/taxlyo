@@ -1,3 +1,4 @@
+import { siteConfig } from "@/config/site";
 import { FAQItem } from "@/types/seo";
 
 /**
@@ -26,17 +27,17 @@ export const SchemaEngine = {
     return {
       "@context": "https://schema.org",
       "@type": "Organization",
-      "@id": "https://taxlayer.com/#organization",
-      "name": "TaxLayer",
-      "url": "https://taxlayer.com",
+      "@id": `${siteConfig.url}/#organization`,
+      "name": siteConfig.name,
+      "url": siteConfig.url,
       "logo": {
         "@type": "ImageObject",
-        "url": "https://taxlayer.com/logo.png",
-        "width": 112,
-        "height": 112
+        "url": new URL(siteConfig.logo, siteConfig.url).toString(),
+        "width": 1254,
+        "height": 1254
       },
       "sameAs": [
-        "https://twitter.com/taxlayer",
+        siteConfig.links.twitter,
         "https://linkedin.com/company/taxlayer"
       ]
     };

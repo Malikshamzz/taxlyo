@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BrandLogo } from '@/components/brand/brand-logo';
 import { LoginForm } from '@/features/auth/components/login-form';
 import { Suspense } from 'react';
 
@@ -10,6 +11,7 @@ export const metadata = {
 export default function SignInPage() {
   return (
     <div className="space-y-6">
+      <BrandLogo priority imageClassName="size-10" />
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Log in</h1>
         <p className="text-sm text-muted-foreground">

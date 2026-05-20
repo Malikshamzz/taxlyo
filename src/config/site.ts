@@ -1,20 +1,21 @@
 export const siteConfig = {
-  name: 'TaxLayer',
+  name: "TaxLayer",
   description:
-    'Enterprise tax management platform — file, track, and optimize your taxes with confidence.',
-  url: process.env.NEXT_PUBLIC_APP_URL ?? 'https://taxlayer.com',
-  ogImage: '/og-default.png',
-  creator: 'TaxLayer Inc.',
+    "Enterprise tax management platform - file, track, and optimize your taxes with confidence.",
+  url: process.env.NEXT_PUBLIC_APP_URL ?? "https://taxlayer.com",
+  logo: "/logo-gettaxlayer.png",
+  ogImage: "/og-default.png",
+  creator: "TaxLayer Inc.",
   keywords: [
-    'tax filing',
-    'tax returns',
-    'tax management',
-    'fintech',
-    'tax software',
+    "tax filing",
+    "tax returns",
+    "tax management",
+    "fintech",
+    "tax software",
   ],
   links: {
-    twitter: 'https://twitter.com/taxlayer',
-    github: 'https://github.com/taxlayer',
+    twitter: "https://twitter.com/taxlayer",
+    github: "https://github.com/taxlayer",
   },
 } as const;
 

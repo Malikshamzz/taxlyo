@@ -1,3 +1,4 @@
+import { BrandLogo } from '@/components/brand/brand-logo';
 import { ResetPasswordForm } from '@/features/auth/components/reset-password-form';
 import { Suspense } from 'react';
 
@@ -9,6 +10,7 @@ export const metadata = {
 export default function ResetPasswordPage() {
   return (
     <div className="space-y-6">
+      <BrandLogo priority imageClassName="size-10" />
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Choose a new password</h1>
         <p className="text-sm text-muted-foreground">

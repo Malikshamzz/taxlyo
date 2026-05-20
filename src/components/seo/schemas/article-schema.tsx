@@ -1,4 +1,5 @@
 import React from 'react';
+import { siteConfig } from '@/config/site';
 
 interface ArticleSchemaProps {
   title: string;
@@ -21,7 +22,7 @@ export const ArticleSchema: React.FC<ArticleSchemaProps> = ({
   authorName,
   authorUrl,
   publisherName = "TaxLayer",
-  publisherLogo
+  publisherLogo = new URL(siteConfig.logo, siteConfig.url).toString()
 }) => {
   const schema = {
     "@context": "https://schema.org",

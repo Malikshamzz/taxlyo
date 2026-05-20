@@ -17,10 +17,10 @@ export function Topbar() {
       </div>
       <div className="flex flex-1 items-center justify-end gap-4">
         {!isOnline && (
-          <div className="flex items-center gap-1.5 rounded-full bg-yellow-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-yellow-600 dark:text-yellow-500">
+          <div className="flex items-center gap-1.5 rounded-full bg-warning/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-warning-foreground dark:text-warning">
             <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-yellow-400 opacity-75"></span>
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-yellow-500"></span>
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning opacity-75"></span>
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-warning"></span>
             </span>
             Offline Mode
           </div>

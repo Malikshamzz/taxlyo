@@ -1,4 +1,3 @@
-import React from 'react';
 import { Loader2, CheckCircle } from 'lucide-react';
 
 interface Props {
@@ -7,31 +6,31 @@ interface Props {
 
 export function CompletionStep({ isSubmitting }: Props) {
   return (
-    <div className="flex flex-col items-center justify-center text-center h-full max-w-lg mx-auto py-12">
-      <div className="w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center mb-8 relative">
-        <CheckCircle className="w-10 h-10 text-emerald-600" />
+    <div className="flex h-full max-w-lg flex-col items-center justify-center py-12 text-center">
+      <div className="relative mb-8 flex size-20 items-center justify-center rounded-full bg-success/10">
+        <CheckCircle className="size-10 text-success" />
         {isSubmitting && (
-          <div className="absolute inset-0 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin" />
+          <div className="absolute inset-0 animate-spin rounded-full border-4 border-success/20 border-t-success" />
         )}
       </div>
-      
-      <h2 className="text-3xl sm:text-4xl font-semibold text-slate-900 tracking-tight mb-4">
+
+      <h2 className="mb-4 text-3xl font-semibold tracking-normal sm:text-4xl">
         You&apos;re all set!
       </h2>
-      
-      <p className="text-lg text-slate-500 mb-10 leading-relaxed">
+
+      <p className="mb-10 text-lg leading-relaxed text-muted-foreground">
         We&apos;ve personalized your TaxLayer experience based on your profile.
       </p>
 
       {isSubmitting ? (
-        <div className="flex items-center justify-center gap-3 text-slate-600 font-medium bg-slate-100 px-6 py-3 rounded-full">
-          <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+        <div className="flex items-center justify-center gap-3 rounded-full bg-secondary px-6 py-3 font-medium text-muted-foreground">
+          <Loader2 className="size-5 animate-spin text-primary" />
           Preparing your dashboard...
         </div>
       ) : (
         <button
           type="submit"
-          className="w-full sm:w-auto px-8 py-4 bg-emerald-600 text-white rounded-full font-medium text-lg hover:bg-emerald-700 transition-colors flex items-center justify-center shadow-sm"
+          className="flex w-full items-center justify-center rounded-full bg-primary px-8 py-4 text-lg font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 sm:w-auto"
         >
           Go to Dashboard
         </button>

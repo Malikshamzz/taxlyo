@@ -2,6 +2,10 @@
 
 import { createClient } from '@/services/supabase/server'
 import {
+  buildDefaultProfile,
+  ensureUserProfile,
+} from '@/features/auth/server/profile-bootstrap'
+import {
   AuthenticationError,
   DatabaseError,
   StateTransitionError,
@@ -11,22 +15,21 @@ import { onboardingSchema, type OnboardingFormData } from '../schemas'
 
 type OnboardingProgress = Database['public']['Tables']['onboarding_progress']['Row']
 type Profile = Database['public']['Tables']['profiles']['Row']
+type ProfileInsert = Database['public']['Tables']['profiles']['Insert']
 type ProfileUpdate = Database['public']['Tables']['profiles']['Update']
 type OnboardingProgressUpdate = Database['public']['Tables']['onboarding_progress']['Update']
 type BusinessType = NonNullable<Profile['business_type']>
 type JsonObject = { [key: string]: Json | undefined }
 type DatabaseErrorLike = { message: string }
-type ProfileUpdateQuery = {
-  eq(column: 'id', value: string): Promise<{ error: DatabaseErrorLike | null }>
-}
-type ProfileWriter = {
-  update(values: ProfileUpdate): ProfileUpdateQuery
-}
 type ProgressUpdateQuery = {
   eq(column: 'user_id', value: string): Promise<{ error: DatabaseErrorLike | null }>
 }
 type ProgressWriter = {
   update(values: OnboardingProgressUpdate): ProgressUpdateQuery
+}
+type ProfileUpsertQuery = PromiseLike<{ error: DatabaseErrorLike | null }>
+type ProfileWriter = {
+  upsert(values: ProfileInsert, options: { onConflict: string }): ProfileUpsertQuery
 }
 
 const BUSINESS_TYPES = new Set<BusinessType>([
@@ -68,6 +71,8 @@ export async function finalizeOnboardingAction(metadata: Partial<OnboardingFormD
     throw new AuthenticationError('Authentication required')
   }
 
+  const profile = await ensureUserProfile(supabase, user)
+
   const { data, error: fetchError } = await supabase
     .from('onboarding_progress')
     .select('*')
@@ -95,21 +100,10 @@ export async function finalizeOnboardingAction(metadata: Partial<OnboardingFormD
 
   const finalMetadata = serializeMetadata(parsedMetadata.data)
 
-  const { data: profileData, error: profileFetchError } = await supabase
-    .from('profiles')
-    .select('preferences')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  if (profileFetchError) {
-    throw new DatabaseError('Failed to load profile: ' + profileFetchError.message)
-  }
-
-  const profile = profileData as Pick<Profile, 'preferences'> | null
   const profileUpdate: ProfileUpdate = {
     onboarding_status: 'completed',
     preferences: {
-      ...asJsonObject(profile?.preferences),
+      ...asJsonObject(profile.preferences),
       onboarding: {
         taxOptimizationGoals: parsedMetadata.data.taxOptimizationGoals ?? [],
         aiPersonalizationEnabled: parsedMetadata.data.aiPersonalizationEnabled ?? true,
@@ -147,10 +141,15 @@ export async function finalizeOnboardingAction(metadata: Partial<OnboardingFormD
     throw new DatabaseError('Failed to mark onboarding as complete: ' + progressError.message)
   }
 
+  const completedProfile = {
+    ...buildDefaultProfile(user),
+    ...profileUpdate,
+  } as ProfileInsert
+
   const profileWriter = supabase.from('profiles') as unknown as ProfileWriter
-  const { error: profileError } = await profileWriter
-    .update(profileUpdate)
-    .eq('id', user.id)
+  const { error: profileError } = await profileWriter.upsert(completedProfile, {
+    onConflict: 'id',
+  })
 
   if (profileError) {
     throw new DatabaseError('Profile update failed: ' + profileError.message)

@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
+import { BrandLogo } from '@/components/brand/brand-logo';
 import { onboardingSchema, type OnboardingFormData } from '../schemas';
 import { STEP_ORDER, type OnboardingStep } from '../types';
 import { finalizeOnboardingAction } from '../actions/finalize';
@@ -116,21 +117,20 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
   const progress = ((stepIndex + 1) / STEP_ORDER.length) * 100;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-muted flex flex-col font-sans">
       {/* Progress Header */}
-      <header className="sticky top-0 z-10 bg-white/80 backdrop-blur-md border-b border-slate-200">
+      <header className="sticky top-0 z-10 bg-background/85 backdrop-blur-md border-b border-border">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
-              TL
-            </div>
-            <span className="font-semibold text-slate-900 tracking-tight hidden sm:inline-block">TaxLayer</span>
-          </div>
+          <BrandLogo
+            priority
+            imageClassName="size-8"
+            textClassName="hidden text-base sm:inline-block"
+          />
 
           <div className="flex-1 max-w-xs mx-4">
-            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+            <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
               <motion.div 
-                className="h-full bg-blue-600 rounded-full"
+                className="h-full bg-primary rounded-full"
                 initial={{ width: 0 }}
                 animate={{ width: `${progress}%` }}
                 transition={{ duration: 0.3, ease: 'easeInOut' }}
@@ -138,13 +138,13 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
             </div>
           </div>
 
-          <div className="text-sm font-medium text-slate-500 w-20 text-right">
+          <div className="text-sm font-medium text-muted-foreground w-20 text-right">
             {isSavingDraft ? (
-              <span className="flex items-center justify-end gap-1 text-slate-400">
+              <span className="flex items-center justify-end gap-1 text-muted-foreground">
                 <Loader2 className="w-3 h-3 animate-spin" /> Saving
               </span>
             ) : (
-              <span className="flex items-center justify-end gap-1 text-emerald-600">
+              <span className="flex items-center justify-end gap-1 text-success">
                 <CheckCircle2 className="w-3 h-3" /> Saved
               </span>
             )}
@@ -157,7 +157,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
         <FormProvider {...methods}>
           <form onSubmit={handleSubmit(onSubmit)} className="w-full flex flex-col min-h-[60vh]">
             {saveError && (
-              <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div className="mb-6 rounded-lg border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                 {saveError}
               </div>
             )}
@@ -177,18 +177,18 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
 
             {/* Navigation Footer */}
             {currentStep !== 'welcome' && currentStep !== 'complete' && (
-              <div className="mt-12 flex items-center justify-between pt-6 border-t border-slate-200">
+              <div className="mt-12 flex items-center justify-between pt-6 border-t border-border">
                 <button
                   type="button"
                   onClick={goToPreviousStep}
-                  className="px-6 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"
+                  className="px-6 py-3 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingDraft || isPending}
-                  className="px-8 py-3 bg-slate-900 text-white rounded-full font-medium text-sm hover:bg-slate-800 transition-colors flex items-center gap-2 shadow-sm"
+                  className="px-8 py-3 bg-primary text-primary-foreground rounded-full font-medium text-sm hover:bg-primary/90 transition-colors flex items-center gap-2 shadow-sm"
                 >
                   {isPending ? (
                     <>

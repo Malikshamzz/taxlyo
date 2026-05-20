@@ -1,4 +1,3 @@
-import React from 'react';
 import { useFormContext } from 'react-hook-form';
 import { type OnboardingFormData } from '../../schemas';
 
@@ -12,29 +11,33 @@ const BUSINESS_TYPES = [
 ];
 
 export function BusinessStep() {
-  const { register, watch, formState: { errors } } = useFormContext<OnboardingFormData>();
+  const {
+    register,
+    watch,
+    formState: { errors },
+  } = useFormContext<OnboardingFormData>();
   const selectedType = watch('businessType');
 
   return (
-    <div className="flex flex-col h-full py-8 sm:py-12">
+    <div className="flex h-full flex-col py-8 sm:py-12">
       <div className="mb-10">
-        <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight mb-3">
+        <h2 className="mb-3 text-2xl font-semibold tracking-normal sm:text-3xl">
           What is your business structure?
         </h2>
-        <p className="text-slate-500 text-lg">
+        <p className="text-lg text-muted-foreground">
           This helps us identify which tax forms you&apos;ll need and what deductions you qualify for.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {BUSINESS_TYPES.map((type) => (
           <label
             key={type.id}
             className={`
-              relative p-5 border rounded-2xl cursor-pointer transition-all duration-200
-              ${selectedType === type.id 
-                ? 'border-blue-600 bg-blue-50/50 shadow-sm ring-1 ring-blue-600' 
-                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}
+              relative cursor-pointer rounded-2xl border p-5 transition-all duration-200
+              ${selectedType === type.id
+                ? 'border-primary bg-primary/10 shadow-sm ring-1 ring-primary'
+                : 'border-border bg-background hover:border-primary/40 hover:bg-secondary'}
             `}
           >
             <input
@@ -44,22 +47,21 @@ export function BusinessStep() {
               className="sr-only"
             />
             <div className="flex flex-col gap-1">
-              <span className="text-base font-semibold text-slate-900">{type.label}</span>
-              <span className="text-sm text-slate-500">{type.desc}</span>
+              <span className="text-base font-semibold text-foreground">{type.label}</span>
+              <span className="text-sm text-muted-foreground">{type.desc}</span>
             </div>
-            
-            {/* Custom radio button visualization */}
-            <div className={`absolute top-5 right-5 w-5 h-5 rounded-full border flex items-center justify-center
-              ${selectedType === type.id ? 'border-blue-600' : 'border-slate-300'}
+
+            <div className={`absolute right-5 top-5 flex size-5 items-center justify-center rounded-full border
+              ${selectedType === type.id ? 'border-primary' : 'border-border'}
             `}>
-              {selectedType === type.id && <div className="w-2.5 h-2.5 bg-blue-600 rounded-full" />}
+              {selectedType === type.id && <div className="size-2.5 rounded-full bg-primary" />}
             </div>
           </label>
         ))}
       </div>
-      
+
       {errors.businessType && (
-        <p className="text-red-500 text-sm mt-4">{errors.businessType.message}</p>
+        <p className="mt-4 text-sm text-destructive">{errors.businessType.message}</p>
       )}
     </div>
   );

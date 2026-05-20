@@ -7,7 +7,7 @@ export function getOrganizationSchema() {
     '@type': 'Organization',
     name: siteConfig.name,
     url: siteConfig.url,
-    logo: `${siteConfig.url}/icons/icon-512.png`,
+    logo: new URL(siteConfig.logo, siteConfig.url).toString(),
     sameAs: [siteConfig.links.twitter],
   };
 }

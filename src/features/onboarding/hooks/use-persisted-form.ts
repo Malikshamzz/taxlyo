@@ -17,6 +17,7 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const versionRef = useRef(initialVersion);
+  const autoSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const applySavedResult = (result: SaveStepResult) => {
     versionRef.current = result.version;
@@ -27,6 +28,10 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
   // Auto-save draft effect
   useEffect(() => {
     const subscription = watch((value) => {
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+      }
+
       const saveData = async () => {
         setIsSavingDraft(true);
         try {
@@ -39,11 +44,17 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
           setIsSavingDraft(false);
         }
       };
+
       // Debounce saving draft by 1000ms
-      const timeoutId = setTimeout(saveData, 1000);
-      return () => clearTimeout(timeoutId);
+      autoSaveTimeoutRef.current = setTimeout(saveData, 1000);
     });
-    return () => subscription.unsubscribe();
+
+    return () => {
+      subscription.unsubscribe();
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+      }
+    };
   }, [watch, currentStep]);
 
   const saveStep = async (step: OnboardingStep, data: Partial<OnboardingFormData>) => {

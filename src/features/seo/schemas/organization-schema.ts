@@ -8,7 +8,7 @@ export function organizationSchema(): JsonLdNode {
     '@id': `${absoluteUrl('/')}#organization`,
     name: siteConfig.name,
     url: absoluteUrl('/'),
-    logo: absoluteUrl('/icons/icon-512.png'),
+    logo: absoluteUrl(siteConfig.logo),
     sameAs: [siteConfig.links.twitter, siteConfig.links.github],
   };
 }

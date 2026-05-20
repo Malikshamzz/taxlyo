@@ -1,4 +1,3 @@
-import React from 'react';
 import { useFormContext } from 'react-hook-form';
 import { Check } from 'lucide-react';
 import { type OnboardingFormData } from '../../schemas';
@@ -11,31 +10,35 @@ const GOALS = [
 ];
 
 export function GoalsStep() {
-  const { register, watch, formState: { errors } } = useFormContext<OnboardingFormData>();
+  const {
+    register,
+    watch,
+    formState: { errors },
+  } = useFormContext<OnboardingFormData>();
   const selectedGoals = watch('taxOptimizationGoals') || [];
 
   return (
-    <div className="flex flex-col h-full py-8 sm:py-12">
+    <div className="flex h-full flex-col py-8 sm:py-12">
       <div className="mb-10">
-        <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight mb-3">
+        <h2 className="mb-3 text-2xl font-semibold tracking-normal sm:text-3xl">
           What are your primary goals?
         </h2>
-        <p className="text-slate-500 text-lg">
+        <p className="text-lg text-muted-foreground">
           Select all that apply. We&apos;ll tailor your dashboard to focus on these areas.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10">
+      <div className="mb-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
         {GOALS.map((goal) => {
           const isSelected = selectedGoals.includes(goal.id);
           return (
             <label
               key={goal.id}
               className={`
-                relative p-5 border rounded-2xl cursor-pointer transition-all duration-200
-                ${isSelected 
-                  ? 'border-blue-600 bg-blue-50/50 shadow-sm ring-1 ring-blue-600' 
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}
+                relative cursor-pointer rounded-2xl border p-5 transition-all duration-200
+                ${isSelected
+                  ? 'border-primary bg-primary/10 shadow-sm ring-1 ring-primary'
+                  : 'border-border bg-background hover:border-primary/40 hover:bg-secondary'}
               `}
             >
               <input
@@ -45,39 +48,39 @@ export function GoalsStep() {
                 className="sr-only"
               />
               <div className="flex flex-col gap-1 pr-8">
-                <span className="text-base font-semibold text-slate-900">{goal.label}</span>
-                <span className="text-sm text-slate-500">{goal.desc}</span>
+                <span className="text-base font-semibold text-foreground">{goal.label}</span>
+                <span className="text-sm text-muted-foreground">{goal.desc}</span>
               </div>
-              
-              <div className={`absolute top-5 right-5 w-6 h-6 rounded border flex items-center justify-center transition-colors
-                ${isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 text-transparent'}
+
+              <div className={`absolute right-5 top-5 flex size-6 items-center justify-center rounded border transition-colors
+                ${isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-transparent'}
               `}>
-                <Check className="w-4 h-4" strokeWidth={3} />
+                <Check className="size-4" strokeWidth={3} />
               </div>
             </label>
           );
         })}
       </div>
 
-      <div className="bg-slate-100 p-5 rounded-2xl flex items-start gap-4">
+      <div className="flex items-start gap-4 rounded-2xl bg-secondary p-5">
         <input
           type="checkbox"
           id="ai-opt-in"
           {...register('aiPersonalizationEnabled')}
-          className="mt-1 w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+          className="mt-1 size-5 rounded border-border text-primary focus:ring-primary"
         />
         <div className="flex flex-col">
-          <label htmlFor="ai-opt-in" className="text-base font-medium text-slate-900 cursor-pointer">
+          <label htmlFor="ai-opt-in" className="cursor-pointer text-base font-medium text-foreground">
             Enable AI-Powered Personalization
           </label>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="mt-1 text-sm text-muted-foreground">
             Allow TaxLayer&apos;s AI to analyze your selections to proactively recommend strategies and deductions tailored specifically for your profile.
           </p>
         </div>
       </div>
-      
+
       {errors.taxOptimizationGoals && (
-        <p className="text-red-500 text-sm mt-4">{errors.taxOptimizationGoals.message}</p>
+        <p className="mt-4 text-sm text-destructive">{errors.taxOptimizationGoals.message}</p>
       )}
     </div>
   );

@@ -3,7 +3,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/providers";
 import { siteConfig } from "@/config/site";
 import { Toaster } from "@/components/ui/sonner";
-import { CommandMenu } from "@/components/layout/command-menu";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -19,12 +18,23 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: {
     default: siteConfig.name,
-    template: `%s — ${siteConfig.name}`,
+    template: `%s - ${siteConfig.name}`,
   },
   description: siteConfig.description,
   keywords: [...siteConfig.keywords],
   authors: [{ name: siteConfig.creator }],
   metadataBase: new URL(siteConfig.url),
+  icons: {
+    icon: siteConfig.logo,
+    apple: siteConfig.logo,
+  },
+  openGraph: {
+    title: siteConfig.name,
+    description: siteConfig.description,
+    url: siteConfig.url,
+    siteName: siteConfig.name,
+    images: [{ url: siteConfig.logo, width: 1254, height: 1254 }],
+  },
 };
 
 export default function RootLayout({
@@ -41,7 +51,6 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col font-sans">
         <Providers>
           {children}
-          <CommandMenu />
           <Toaster />
         </Providers>
       </body>

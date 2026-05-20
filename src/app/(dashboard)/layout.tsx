@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/services/supabase/server';
+import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Topbar } from '@/components/layout/topbar';
 
@@ -15,13 +16,13 @@ export default async function DashboardLayout({
     redirect('/sign-in');
   }
 
-  const { data } = await supabase
-    .from('profiles')
-    .select('onboarding_status')
-    .eq('id', user.id)
-    .single();
-
-  const profile = data as { onboarding_status: string } | null;
+  let profile;
+  try {
+    profile = await ensureUserProfile(supabase, user);
+  } catch (error) {
+    console.error('[Dashboard] Profile bootstrap failed:', error);
+    redirect('/onboarding');
+  }
 
   if (!profile || profile.onboarding_status !== 'completed') {
     redirect('/onboarding');

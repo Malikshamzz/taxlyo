@@ -1,14 +1,14 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { Button } from '@/components/ui/button';
-import { Icons } from '@/components/shared/icons';
-import { dashboardNav } from '@/config/navigation';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { cn } from '@/lib/utils';
-import { siteConfig } from '@/config/site';
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Icons } from "@/components/shared/icons";
+import { BrandLogo } from "@/components/brand/brand-logo";
+import { dashboardNav } from "@/config/navigation";
+import { cn } from "@/lib/utils";
 
 export function MobileNav() {
   const [open, setOpen] = useState(false);
@@ -26,13 +26,10 @@ export function MobileNav() {
         <div className="flex h-16 items-center border-b px-6">
           <Link
             href="/dashboard"
-            className="flex items-center gap-2 font-bold"
+            className="flex items-center gap-2"
             onClick={() => setOpen(false)}
           >
-            <div className="h-8 w-8 rounded-lg bg-primary p-1 text-primary-foreground">
-              <Icons.logo className="h-full w-full" />
-            </div>
-            <span className="text-xl tracking-tight">{siteConfig.name}</span>
+            <BrandLogo imageClassName="size-8" textClassName="text-xl" />
           </Link>
         </div>
         <nav className="space-y-1 p-4">
@@ -44,14 +41,17 @@ export function MobileNav() {
                 href={item.href}
                 onClick={() => setOpen(false)}
                 className={cn(
-                  'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                   isActive
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
                 <item.icon
-                  className={cn('h-5 w-5', isActive ? 'text-primary' : 'text-muted-foreground')}
+                  className={cn(
+                    "h-5 w-5",
+                    isActive ? "text-primary" : "text-muted-foreground"
+                  )}
                 />
                 {item.title}
               </Link>

@@ -1,4 +1,3 @@
-import React from 'react';
 import { useFormContext } from 'react-hook-form';
 import { type OnboardingFormData } from '../../schemas';
 
@@ -11,16 +10,20 @@ const INCOME_RANGES = [
 ];
 
 export function IncomeStep() {
-  const { register, watch, formState: { errors } } = useFormContext<OnboardingFormData>();
+  const {
+    register,
+    watch,
+    formState: { errors },
+  } = useFormContext<OnboardingFormData>();
   const selectedIncome = watch('estimatedIncome');
 
   return (
-    <div className="flex flex-col h-full py-8 sm:py-12">
+    <div className="flex h-full flex-col py-8 sm:py-12">
       <div className="mb-10">
-        <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight mb-3">
+        <h2 className="mb-3 text-2xl font-semibold tracking-normal sm:text-3xl">
           Estimated annual income
         </h2>
-        <p className="text-slate-500 text-lg">
+        <p className="text-lg text-muted-foreground">
           We use this to estimate your tax bracket and find targeted savings strategies.
         </p>
       </div>
@@ -30,10 +33,10 @@ export function IncomeStep() {
           <label
             key={range.id}
             className={`
-              relative flex items-center p-4 border rounded-xl cursor-pointer transition-all duration-200
-              ${selectedIncome === range.id 
-                ? 'border-blue-600 bg-blue-50/50 shadow-sm ring-1 ring-blue-600' 
-                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}
+              relative flex cursor-pointer items-center rounded-xl border p-4 transition-all duration-200
+              ${selectedIncome === range.id
+                ? 'border-primary bg-primary/10 shadow-sm ring-1 ring-primary'
+                : 'border-border bg-background hover:border-primary/40 hover:bg-secondary'}
             `}
           >
             <input
@@ -42,22 +45,22 @@ export function IncomeStep() {
               {...register('estimatedIncome')}
               className="sr-only"
             />
-            <div className="flex-1 flex items-center gap-4">
-              <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0
-                ${selectedIncome === range.id ? 'border-blue-600' : 'border-slate-300'}
+            <div className="flex flex-1 items-center gap-4">
+              <div className={`flex size-5 shrink-0 items-center justify-center rounded-full border
+                ${selectedIncome === range.id ? 'border-primary' : 'border-border'}
               `}>
-                {selectedIncome === range.id && <div className="w-2.5 h-2.5 bg-blue-600 rounded-full" />}
+                {selectedIncome === range.id && <div className="size-2.5 rounded-full bg-primary" />}
               </div>
-              <span className={`text-lg font-medium ${selectedIncome === range.id ? 'text-blue-900' : 'text-slate-700'}`}>
+              <span className={`text-lg font-medium ${selectedIncome === range.id ? 'text-primary' : 'text-foreground'}`}>
                 {range.label}
               </span>
             </div>
           </label>
         ))}
       </div>
-      
+
       {errors.estimatedIncome && (
-        <p className="text-red-500 text-sm mt-4">{errors.estimatedIncome.message}</p>
+        <p className="mt-4 text-sm text-destructive">{errors.estimatedIncome.message}</p>
       )}
     </div>
   );
