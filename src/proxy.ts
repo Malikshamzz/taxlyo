@@ -26,14 +26,22 @@ export async function proxy(request: NextRequest) {
     const { response, user } = await updateSession(request);
     const { pathname } = request.nextUrl;
 
+    let redirectUrl: URL | null = null;
+
     if (PROTECTED_ROUTES.some((route) => pathname.startsWith(route)) && !user) {
-      const loginUrl = new URL("/sign-in", request.url);
-      loginUrl.searchParams.set("redirect", pathname);
-      return NextResponse.redirect(loginUrl);
+      redirectUrl = new URL("/sign-in", request.url);
+      redirectUrl.searchParams.set("redirect", pathname);
+    } else if (AUTH_ROUTES.some((route) => pathname.startsWith(route)) && user) {
+      redirectUrl = new URL("/dashboard", request.url);
     }
 
-    if (AUTH_ROUTES.some((route) => pathname.startsWith(route)) && user) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
+    if (redirectUrl) {
+      const redirectResponse = NextResponse.redirect(redirectUrl);
+      // Ensure cookies set by updateSession (e.g., token refresh) are preserved during redirect
+      response.headers.getSetCookie().forEach((cookieStr) => {
+        redirectResponse.headers.append("Set-Cookie", cookieStr);
+      });
+      return redirectResponse;
     }
 
     return response;
