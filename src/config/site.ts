@@ -3,7 +3,7 @@ export const siteConfig = {
   description:
     "Enterprise tax management platform - file, track, and optimize your taxes with confidence.",
   url: process.env.NEXT_PUBLIC_APP_URL ?? "https://taxlayer.com",
-  logo: "/logo-gettaxlayer.png",
+  logo: "/logo-gettaxlayer.svg",
   ogImage: "/og-default.png",
   creator: "TaxLayer Inc.",
   keywords: [

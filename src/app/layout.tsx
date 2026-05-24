@@ -33,8 +33,8 @@ export const metadata: Metadata = {
   authors: [{ name: siteConfig.creator }],
   metadataBase: new URL(siteConfig.url),
   icons: {
-    icon: siteConfig.logo,
-    apple: siteConfig.logo,
+    icon: "/favicon-gettaxlayer.svg",
+    apple: "/logo-gettaxlayer.svg",
   },
   openGraph: {
     title: siteConfig.name,
