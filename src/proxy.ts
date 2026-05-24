@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { sanitizeRedirectPath } from "@/lib/env/site-url";
 import { updateSession } from "@/services/supabase/middleware";
 
 const PROTECTED_ROUTES = [
@@ -12,35 +13,59 @@ const PROTECTED_ROUTES = [
   "/payments",
   "/reports",
   "/support",
+  "/simulations",
+  "/state-compare",
+  "/onboarding",
 ];
 
-const AUTH_ROUTES = [
+const AUTH_REDIRECT_ROUTES = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/forgot-password",
+  "/auth/verify-email",
   "/sign-in",
   "/sign-up",
   "/forgot-password",
-  "/reset-password",
+  "/verify-email",
 ];
+
+const SESSION_CACHE_HEADERS = ["cache-control", "expires", "pragma"];
+
+function matchesRoute(pathname: string, route: string) {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+function copySessionResponse(source: NextResponse, target: NextResponse) {
+  source.cookies.getAll().forEach(({ name, value, ...options }) => {
+    target.cookies.set(name, value, options);
+  });
+
+  SESSION_CACHE_HEADERS.forEach((header) => {
+    const value = source.headers.get(header);
+    if (value) target.headers.set(header, value);
+  });
+}
 
 export async function proxy(request: NextRequest) {
   try {
     const { response, user } = await updateSession(request);
-    const { pathname } = request.nextUrl;
+    const { pathname, search } = request.nextUrl;
 
     let redirectUrl: URL | null = null;
+    const isProtectedRoute = PROTECTED_ROUTES.some((route) => matchesRoute(pathname, route));
+    const isAuthRedirectRoute = AUTH_REDIRECT_ROUTES.some((route) => matchesRoute(pathname, route));
 
-    if (PROTECTED_ROUTES.some((route) => pathname.startsWith(route)) && !user) {
-      redirectUrl = new URL("/sign-in", request.url);
-      redirectUrl.searchParams.set("redirect", pathname);
-    } else if (AUTH_ROUTES.some((route) => pathname.startsWith(route)) && user) {
-      redirectUrl = new URL("/dashboard", request.url);
+    if (isProtectedRoute && !user) {
+      redirectUrl = new URL("/auth/login", request.url);
+      redirectUrl.searchParams.set("redirect", sanitizeRedirectPath(`${pathname}${search}`));
+    } else if (isAuthRedirectRoute && user) {
+      const nextPath = sanitizeRedirectPath(request.nextUrl.searchParams.get("redirect"), "/dashboard");
+      redirectUrl = new URL(nextPath, request.url);
     }
 
     if (redirectUrl) {
       const redirectResponse = NextResponse.redirect(redirectUrl);
-      // Ensure cookies set by updateSession (e.g., token refresh) are preserved during redirect
-      response.headers.getSetCookie().forEach((cookieStr) => {
-        redirectResponse.headers.append("Set-Cookie", cookieStr);
-      });
+      copySessionResponse(response, redirectResponse);
       return redirectResponse;
     }
 

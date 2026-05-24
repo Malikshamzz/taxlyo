@@ -42,7 +42,7 @@ export default function MarketingPage() {
           </p>
           <div className="mt-10 flex flex-col gap-3 sm:flex-row">
             <Link
-              href="/sign-up"
+              href="/auth/register"
               className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
             >
               Start your setup <ArrowRight className="size-4" />

@@ -13,7 +13,7 @@ export default async function DashboardLayout({
   const { data: { user }, error: userError } = await supabase.auth.getUser();
 
   if (userError || !user) {
-    redirect('/sign-in');
+    redirect('/auth/login');
   }
 
   let profile;

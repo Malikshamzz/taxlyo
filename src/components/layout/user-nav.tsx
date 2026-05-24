@@ -45,15 +45,15 @@ export function UserNav() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => router.push('/dashboard/settings/profile')}>
+          <DropdownMenuItem onClick={() => router.push('/settings/profile')}>
             <Icons.user className="mr-2 h-4 w-4" />
             Profile
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => router.push('/dashboard/settings/billing')}>
+          <DropdownMenuItem onClick={() => router.push('/settings/billing')}>
             <Icons.creditCard className="mr-2 h-4 w-4" />
             Billing
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => router.push('/dashboard/settings/security')}>
+          <DropdownMenuItem onClick={() => router.push('/settings/security')}>
             <Icons.settings className="mr-2 h-4 w-4" />
             Settings
           </DropdownMenuItem>

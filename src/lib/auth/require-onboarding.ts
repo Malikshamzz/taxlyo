@@ -12,7 +12,7 @@ export async function requireOnboarding() {
   const { data: { user }, error } = await supabase.auth.getUser();
 
   if (error || !user) {
-    redirect('/sign-in');
+    redirect('/auth/login');
   }
 
   const { data, error: profileError } = await supabase

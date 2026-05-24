@@ -15,7 +15,7 @@ export async function resetPassword(formData: FormData) {
 
   const { error } = await supabase.auth.updateUser({ password: parsed.password });
   if (error) {
-    redirect(`/reset-password?error=${encodeURIComponent(error.message)}`);
+    redirect(`/auth/reset-password?error=${encodeURIComponent(error.message)}`);
   }
 
   redirect('/dashboard');

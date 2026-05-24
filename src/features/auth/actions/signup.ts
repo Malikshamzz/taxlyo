@@ -5,6 +5,7 @@ import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { registerSchema } from '@/schemas/auth.schema';
 import { redirect } from 'next/navigation';
 import { validateSupabaseEnv } from '@/services/supabase/validate';
+import { getAuthCallbackUrl } from '@/lib/env/site-url';
 
 export async function signup(formData: FormData) {
   // Ensure Supabase env vars are set
@@ -20,10 +21,13 @@ export async function signup(formData: FormData) {
   const { data, error } = await supabase.auth.signUp({
     email: parsed.email,
     password: parsed.password,
-    options: { data: { full_name: parsed.full_name } },
+    options: {
+      data: { full_name: parsed.full_name },
+      emailRedirectTo: getAuthCallbackUrl('/onboarding'),
+    },
   });
   if (error) {
-    redirect(`/sign-up?error=${encodeURIComponent(error.message)}`);
+    redirect(`/auth/register?error=${encodeURIComponent(error.message)}`);
   }
   if (data.session && data.user) {
     try {
@@ -31,7 +35,7 @@ export async function signup(formData: FormData) {
     } catch (profileError) {
       console.error('[Auth] Profile bootstrap after signup failed:', profileError);
     }
+    redirect('/onboarding');
   }
-  // After successful signup, direct user to onboarding flow
-  redirect('/onboarding');
+  redirect('/auth/verify-email');
 }

@@ -1,36 +1,22 @@
-import Link from 'next/link';
-import { BrandLogo } from '@/components/brand/brand-logo';
-import { LoginForm } from '@/features/auth/components/login-form';
-import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import { sanitizeRedirectPath } from '@/lib/env/site-url';
 
-export const metadata = {
-  title: 'Sign In | TaxLayer',
-  description: 'Sign in to your TaxLayer account',
+type RedirectPageProps = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default function SignInPage() {
-  return (
-    <div className="space-y-6">
-      <BrandLogo priority imageClassName="size-10" />
-      <div className="space-y-2">
-        <h1 className="text-2xl font-bold">Log in</h1>
-        <p className="text-sm text-muted-foreground">
-          Access your TaxLayer dashboard.
-        </p>
-      </div>
+function getParam(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
 
-      <Suspense fallback={<div className="h-40 flex items-center justify-center"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}>
-        <LoginForm />
-      </Suspense>
+export default async function SignInRedirectPage({ searchParams }: RedirectPageProps) {
+  const params = await searchParams;
+  const query = new URLSearchParams();
+  const redirectPath = sanitizeRedirectPath(getParam(params?.redirect), '');
+  const error = getParam(params?.error);
 
-      <div className="flex items-center justify-between text-sm">
-        <Link href="/sign-up" className="font-medium underline underline-offset-4">
-          Create account
-        </Link>
-        <Link href="/forgot-password" className="text-muted-foreground underline underline-offset-4">
-          Forgot password?
-        </Link>
-      </div>
-    </div>
-  );
+  if (redirectPath) query.set('redirect', redirectPath);
+  if (error) query.set('error', error);
+
+  redirect(`/auth/login${query.size ? `?${query.toString()}` : ''}`);
 }

@@ -35,7 +35,7 @@ function OnboardingSetupIssue() {
             Retry
           </Link>
           <Link
-            href="/sign-in?redirect=/onboarding"
+            href="/auth/login?redirect=/onboarding"
             className="rounded-md border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary"
           >
             Sign in
@@ -53,7 +53,7 @@ export default async function OnboardingPage() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect('/sign-in?redirect=/onboarding');
+    redirect('/auth/login?redirect=/onboarding');
   }
 
   let profile;

@@ -20,8 +20,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
+    let mounted = true;
+
+    async function hydrateSession() {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!mounted) return;
+      setUser(session?.user ?? null);
+      setRole(session?.user ? 'user' : null);
+      setLoading(false);
+    }
+
+    hydrateSession();
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, session) => {
+        if (!mounted) return;
         setUser(session?.user ?? null);
         // TODO: fetch role from profiles table or JWT claims
         setRole(session?.user ? 'user' : null);
@@ -29,7 +45,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
     );
 
-    return () => subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
   }, [supabase]);
 
   const signOut = async () => {

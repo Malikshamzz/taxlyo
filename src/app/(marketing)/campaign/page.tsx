@@ -50,7 +50,7 @@ export default function CampaignPage() {
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <Link
-              href="/sign-up"
+              href="/auth/register"
               className="inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-primary px-8 text-base font-medium text-primary-foreground shadow-lg transition-all hover:bg-primary/90 hover:shadow-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               Start for Free <ArrowRight className="size-5" />
@@ -120,7 +120,7 @@ export default function CampaignPage() {
           </p>
           <div className="mt-10 flex items-center justify-center gap-x-6">
             <Link
-              href="/sign-up"
+              href="/auth/register"
               className="rounded-lg bg-background px-8 py-4 text-base font-semibold text-primary shadow-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background"
             >
               Create Your Free Account

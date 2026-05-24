@@ -4,13 +4,7 @@ import { createClient } from '@/services/supabase/server';
 import { loginSchema } from '@/schemas/auth.schema';
 import { redirect } from 'next/navigation';
 import { validateSupabaseEnv } from '@/services/supabase/validate';
-
-function getSafeRedirect(value: FormDataEntryValue | null) {
-  if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')) {
-    return value;
-  }
-  return '/dashboard';
-}
+import { sanitizeRedirectPath } from '@/lib/env/site-url';
 
 export async function login(formData: FormData) {
   // Ensure Supabase env vars are set
@@ -20,10 +14,15 @@ export async function login(formData: FormData) {
     email: formData.get('email'),
     password: formData.get('password'),
   });
+  const nextPath = sanitizeRedirectPath(formData.get('redirect'));
 
   const { error } = await supabase.auth.signInWithPassword(parsed);
   if (error) {
-    redirect(`/sign-in?error=${encodeURIComponent(error.message)}`);
+    const params = new URLSearchParams({
+      error: error.message,
+      redirect: nextPath,
+    });
+    redirect(`/auth/login?${params.toString()}`);
   }
-  redirect(getSafeRedirect(formData.get('redirect')));
+  redirect(nextPath);
 }

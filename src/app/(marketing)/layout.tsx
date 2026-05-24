@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/brand/brand-logo';
+import { MarketingAuthNav } from '@/components/layout/marketing-auth-nav';
 import { siteConfig } from '@/config/site';
 
 export const metadata: Metadata = {
@@ -37,20 +38,7 @@ export default function MarketingLayout({
               Contact
             </Link>
           </nav>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/sign-in"
-              className="hidden text-sm font-medium text-muted-foreground hover:text-primary sm:inline-flex"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/sign-up"
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
-            >
-              Get started
-            </Link>
-          </div>
+          <MarketingAuthNav />
         </div>
       </header>
       <main className="flex-1">{children}</main>
