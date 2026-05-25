@@ -1,3 +1,2 @@
-// income feature — public API
-// Export components, hooks, types from this barrel file
-export {};
+export { getIncomeEntries } from './server/queries';
+export { addIncomeEntry, deleteIncomeEntry } from './server/mutations';

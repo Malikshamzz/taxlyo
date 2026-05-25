@@ -11,6 +11,9 @@ export async function updateProfile(formData: FormData) {
   const updates = {
     full_name: formData.get('full_name') as string,
     avatar_url: formData.get('avatar_url') as string | null,
+    state: formData.get('state') as string | null,
+    business_type: formData.get('business_type') as string | null,
+    income_range: formData.get('income_range') as string | null,
   };
 
   const { error } = await supabase

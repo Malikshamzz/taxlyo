@@ -14,9 +14,24 @@ import {
 } from "@/features/dashboard";
 import { InsightFeed } from "@/features/insights";
 
-export default function DashboardPage() {
-  const data = getDashboardViewModel();
+import { getProfile } from '@/features/settings';
+import { getTaxProfileFromDbProfile } from '@/features/dashboard';
 
+
+// Ensure fresh data on each request
+export const revalidate = 0;
+export const dynamic = "force-dynamic";
+
+export default async function DashboardPage() {
+  let profileData;
+  try {
+    profileData = await getProfile();
+  } catch (e) {
+    profileData = null;
+  }
+
+  const taxProfile = profileData ? getTaxProfileFromDbProfile(profileData) : "freelancer";
+  const data = getDashboardViewModel(taxProfile);
   return (
     <DashboardShell>
       <PageHeader

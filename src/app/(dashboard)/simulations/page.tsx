@@ -2,7 +2,16 @@ import { Suspense } from "react";
 import { DashboardShell, PageHeader } from "@/features/dashboard";
 import { SimulationForm, SimulationSkeleton } from "@/features/simulations";
 
-export default function SimulationsPage() {
+import { getProfile } from "@/features/settings";
+
+export default async function SimulationsPage() {
+  let profileData;
+  try {
+    profileData = await getProfile();
+  } catch (e) {
+    profileData = null;
+  }
+
   return (
     <DashboardShell>
       <PageHeader
@@ -11,7 +20,7 @@ export default function SimulationsPage() {
         description="Model income, filing status, entity type, deductions, state, projections, and recommendations in one focused flow."
       />
       <Suspense fallback={<SimulationSkeleton />}>
-        <SimulationForm />
+        <SimulationForm initialProfile={profileData} />
       </Suspense>
     </DashboardShell>
   );

@@ -55,7 +55,7 @@ export default function WhyTaxLayerPage() {
           </div>
         }
         author={{
-          name: 'SaaS Strategy Group',
+          name: 'Malikshamzz, Tax Intelligence Architect',
           role: 'Proactive Planning',
           updatedAt: 'May 2026',
         }}
@@ -139,7 +139,7 @@ export default function WhyTaxLayerPage() {
               <h3 className="text-lg font-bold text-blue-950">Make your first proactive decision.</h3>
               <p className="text-blue-700 text-sm">Analyze S-Corp potential and deduction confidence scores now.</p>
             </div>
-            <Link href="/auth/register" className="px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold shadow hover:bg-blue-700 transition">
+            <Link href="/settings/billing" className="px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold shadow hover:bg-blue-700 transition">
               Plan Your Tax Year
             </Link>
           </div>

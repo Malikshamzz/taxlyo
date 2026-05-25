@@ -1,3 +1,2 @@
-// documents feature — public API
-// Export components, hooks, types from this barrel file
-export {};
+export { getDocuments, getDocumentById } from './server/queries';
+export { deleteDocument, uploadDocumentAction } from './server/mutations';

@@ -7,10 +7,19 @@ import { FintechComparisonChart } from "@/components/charts";
 import { demoTaxProfiles, runTaxCalculationPipeline } from "@/services/tax-engine";
 import { trackProductEvent } from "@/lib/analytics/product-events";
 
-export function StateCompareView() {
-  const output = React.useMemo(() => runTaxCalculationPipeline(demoTaxProfiles.agencyOwner), []);
-  const [baseState, setBaseState] = React.useState("CA");
-  const [targetState, setTargetState] = React.useState("TX");
+import { getTaxProfileFromDbProfile } from "@/features/dashboard";
+
+export function StateCompareView({ initialProfile }: { initialProfile?: any }) {
+  const profile = React.useMemo(() => {
+    if (initialProfile) {
+      return getTaxProfileFromDbProfile(initialProfile);
+    }
+    return demoTaxProfiles.agencyOwner;
+  }, [initialProfile]);
+
+  const output = React.useMemo(() => runTaxCalculationPipeline(profile), [profile]);
+  const [baseState, setBaseState] = React.useState(profile.state);
+  const [targetState, setTargetState] = React.useState(profile.state === "TX" ? "CA" : "TX");
   const base = output.comparisonData.stateComparisons.find((item) => item.stateCode === baseState);
   const target = output.comparisonData.stateComparisons.find((item) => item.stateCode === targetState);
   const savingsDelta = Math.max(0, (base?.totalStateTaxes ?? 0) - (target?.totalStateTaxes ?? 0));

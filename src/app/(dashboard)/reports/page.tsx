@@ -2,8 +2,18 @@ import { DashboardShell, PageHeader } from "@/features/dashboard";
 import { ReportViewer } from "@/features/reports/components/report-viewer";
 import { demoTaxProfiles, generateTaxEngineReport, runTaxCalculationPipeline } from "@/services/tax-engine";
 
-export default function ReportsPage() {
-  const profile = demoTaxProfiles.freelancer;
+import { getProfile } from "@/features/settings";
+import { getTaxProfileFromDbProfile } from "@/features/dashboard";
+
+export default async function ReportsPage() {
+  let profileData;
+  try {
+    profileData = await getProfile();
+  } catch (e) {
+    profileData = null;
+  }
+
+  const profile = profileData ? getTaxProfileFromDbProfile(profileData) : demoTaxProfiles.freelancer;
   const output = runTaxCalculationPipeline(profile);
   const report = generateTaxEngineReport(profile, output);
 

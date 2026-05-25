@@ -59,7 +59,7 @@ export default function TrustPage() {
           </div>
         }
         author={{
-          name: 'Editorial Review Board',
+          name: 'Malikshamzz, Tax Intelligence Architect',
           role: 'Tax Vetting & Compliance',
           updatedAt: 'May 2026',
         }}
@@ -121,7 +121,7 @@ export default function TrustPage() {
               <h3 className="text-lg font-bold text-blue-950">Ready to optimize your taxes?</h3>
               <p className="text-blue-700 text-sm">Start simulating your federal and state tax liability today.</p>
             </div>
-            <Link href="/auth/register" className="px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold shadow hover:bg-blue-700 transition">
+            <Link href="/settings/billing" className="px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold shadow hover:bg-blue-700 transition">
               Create Free Account
             </Link>
           </div>

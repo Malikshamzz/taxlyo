@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { Providers } from "@/providers";
+import { Toaster } from "sonner";
 import { siteConfig } from "@/config/site";
-import { Toaster } from "@/components/ui/sonner";
+import { ErrorBoundary } from "./error-boundary";
 import "./globals.css";
 
 const inter = Inter({
@@ -58,8 +59,10 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col font-sans">
         <Providers>
-          {children}
-          <Toaster />
+          <ErrorBoundary>
+            {children}
+            <Toaster richColors position="top-right" />
+          </ErrorBoundary>
         </Providers>
       </body>
     </html>
