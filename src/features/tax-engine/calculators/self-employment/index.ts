@@ -1,10 +1,15 @@
-import { SELF_EMPLOYMENT_TAX_CONSTANTS } from '../../constants/deduction-limits';
+import { getFederalTaxRules } from '@/data/tax';
 import { FilingStatus } from '../../constants/federal-brackets';
 import { SelfEmploymentTaxResult } from '../../types/tax-result';
 
 export function calculateSelfEmploymentTax(
   netSelfEmploymentIncome: number,
-  filingStatus: FilingStatus
+  filingStatus: FilingStatus,
+  options: {
+    taxYear?: number;
+    w2SocialSecurityWages?: number;
+    w2MedicareWages?: number;
+  } = {}
 ): SelfEmploymentTaxResult {
   if (netSelfEmploymentIncome <= 0) {
     return {
@@ -14,46 +19,48 @@ export function calculateSelfEmploymentTax(
       medicareTax: 0,
       additionalMedicareTax: 0,
       totalSelfEmploymentTax: 0,
-      deductiblePortion: 0
+      deductiblePortion: 0,
+      socialSecurityWageBase: getFederalTaxRules(options.taxYear).payrollTax.socialSecurityWageBase,
+      additionalMedicareTaxableEarnings: 0,
+      deductibleSocialSecurityAndMedicareTax: 0
     };
   }
 
-  const {
-    netEarningsMultiplier,
-    socialSecurityRate,
-    medicareRate,
-    socialSecurityWageCeiling,
-    additionalMedicareThresholdSingle,
-    additionalMedicareThresholdMarried,
-    additionalMedicareRate
-  } = SELF_EMPLOYMENT_TAX_CONSTANTS;
+  const rules = getFederalTaxRules(options.taxYear).payrollTax;
+  const w2SocialSecurityWages = Math.max(0, options.w2SocialSecurityWages ?? 0);
+  const w2MedicareWages = Math.max(0, options.w2MedicareWages ?? w2SocialSecurityWages);
 
   // 1. Net earnings subject to SE tax
-  const netEarnings = Number((netSelfEmploymentIncome * netEarningsMultiplier).toFixed(2));
+  const netEarnings = Number((netSelfEmploymentIncome * rules.netEarningsMultiplier).toFixed(2));
 
-  // 2. Social Security Tax (capped at the wage base limit)
-  const taxableForSocialSecurity = Math.min(netEarnings, socialSecurityWageCeiling);
-  const socialSecurityTax = Number((taxableForSocialSecurity * socialSecurityRate).toFixed(2));
+  // 2. Social Security Tax (capped after W-2 Social Security wages)
+  const remainingSocialSecurityBase = Math.max(0, rules.socialSecurityWageBase - w2SocialSecurityWages);
+  const taxableForSocialSecurity = Math.min(netEarnings, remainingSocialSecurityBase);
+  const socialSecurityTax = Number(
+    (taxableForSocialSecurity * rules.socialSecuritySelfEmploymentRate).toFixed(2)
+  );
 
   // 3. Medicare Tax (uncapped)
-  const medicareTax = Number((netEarnings * medicareRate).toFixed(2));
+  const medicareTax = Number((netEarnings * rules.medicareSelfEmploymentRate).toFixed(2));
 
   // 4. Additional Medicare Tax (0.9% on income above thresholds)
-  const threshold = filingStatus === 'married_jointly'
-    ? additionalMedicareThresholdMarried
-    : additionalMedicareThresholdSingle;
-
-  let additionalMedicareTax = 0;
-  if (netEarnings > threshold) {
-    const excess = netEarnings - threshold;
-    additionalMedicareTax = Number((excess * additionalMedicareRate).toFixed(2));
-  }
+  const threshold = rules.additionalMedicareThresholds[filingStatus];
+  const combinedMedicareIncome = w2MedicareWages + netEarnings;
+  const excessAfterSelfEmployment = Math.max(0, combinedMedicareIncome - threshold);
+  const excessBeforeSelfEmployment = Math.max(0, w2MedicareWages - threshold);
+  const additionalMedicareTaxableEarnings = Number(
+    (excessAfterSelfEmployment - excessBeforeSelfEmployment).toFixed(2)
+  );
+  const additionalMedicareTax = Number(
+    (additionalMedicareTaxableEarnings * rules.additionalMedicareRate).toFixed(2)
+  );
 
   // 5. Totals
   const totalSelfEmploymentTax = Number(
     (socialSecurityTax + medicareTax + additionalMedicareTax).toFixed(2)
   );
-  const deductiblePortion = Math.round((totalSelfEmploymentTax * 0.5 + Number.EPSILON) * 100) / 100;
+  const deductibleSocialSecurityAndMedicareTax = Number((socialSecurityTax + medicareTax).toFixed(2));
+  const deductiblePortion = Math.round((deductibleSocialSecurityAndMedicareTax * 0.5 + Number.EPSILON) * 100) / 100;
 
   return {
     netEarnings,
@@ -62,6 +69,9 @@ export function calculateSelfEmploymentTax(
     medicareTax,
     additionalMedicareTax,
     totalSelfEmploymentTax,
-    deductiblePortion
+    deductiblePortion,
+    socialSecurityWageBase: rules.socialSecurityWageBase,
+    additionalMedicareTaxableEarnings,
+    deductibleSocialSecurityAndMedicareTax
   };
 }

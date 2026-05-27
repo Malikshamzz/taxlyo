@@ -1,4 +1,5 @@
-import { FEDERAL_INCOME_TAX_BRACKETS, FilingStatus } from '../../constants/federal-brackets';
+import { getFederalTaxRules } from '@/data/tax';
+import { FilingStatus } from '../../constants/federal-brackets';
 import { FederalTaxResult } from '../../types/tax-result';
 
 /**
@@ -6,7 +7,8 @@ import { FederalTaxResult } from '../../types/tax-result';
  */
 export function calculateFederalIncomeTax(
   taxableIncome: number,
-  filingStatus: FilingStatus
+  filingStatus: FilingStatus,
+  taxYear = 2026
 ): FederalTaxResult {
   if (taxableIncome <= 0) {
     return {
@@ -18,7 +20,7 @@ export function calculateFederalIncomeTax(
     };
   }
 
-  const brackets = FEDERAL_INCOME_TAX_BRACKETS[filingStatus];
+  const brackets = getFederalTaxRules(taxYear).ordinaryIncomeBrackets[filingStatus];
   let remainingIncome = taxableIncome;
   let grossTax = 0;
   let marginalRate = 0;

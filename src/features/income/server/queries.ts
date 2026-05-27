@@ -2,14 +2,28 @@
 
 import { createClient } from '@/services/supabase/server';
 import { getProfile } from '@/features/settings/server/queries';
+import type { IncomeEntry, SimulationInsert } from '../types';
 
-export async function getIncomeEntries() {
+function createPrimarySimulation(userId: string): SimulationInsert {
+  return {
+    user_id: userId,
+    name: 'Primary Simulation',
+    tax_year: 2026,
+    status: 'active',
+    is_primary: true,
+    filing_status: 'single',
+    calculation_snapshot: {},
+    ai_context: {},
+  };
+}
+
+export async function getIncomeEntries(): Promise<IncomeEntry[]> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
 
   // 1. Get primary simulation
-  let { data: primarySimulation, error: simError } = await supabase
+  const { data: existingPrimarySimulation, error: simError } = await supabase
     .from('simulations')
     .select('id')
     .eq('user_id', user.id)
@@ -17,21 +31,13 @@ export async function getIncomeEntries() {
     .maybeSingle();
 
   if (simError) return [];
+  let primarySimulation = existingPrimarySimulation;
 
   // 2. If no primary simulation, create one
   if (!primarySimulation) {
     const { data: newSim, error: newSimError } = await supabase
       .from('simulations')
-      .insert({
-        user_id: user.id,
-        name: 'Primary Simulation',
-        tax_year: 2026,
-        status: 'active',
-        is_primary: true,
-        filing_status: 'single',
-        calculation_snapshot: {},
-        ai_context: {}
-      } as any)
+      .insert(createPrimarySimulation(user.id))
       .select('id')
       .single();
 
@@ -40,7 +46,7 @@ export async function getIncomeEntries() {
   }
 
   // 3. Get income entries
-  let { data: income, error: fetchError } = await supabase
+  const { data: income, error: fetchError } = await supabase
     .from('simulation_income')
     .select('*')
     .eq('simulation_id', primarySimulation.id);
@@ -52,7 +58,7 @@ export async function getIncomeEntries() {
     let profile;
     try {
       profile = await getProfile();
-    } catch (e) {
+    } catch {
       profile = null;
     }
 
@@ -72,7 +78,7 @@ export async function getIncomeEntries() {
           amount,
           description: 'Projected Onboarding Income',
           metadata: {}
-        } as any)
+        })
         .select();
 
       if (!seedError && seededIncome) {

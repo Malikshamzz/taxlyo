@@ -1,9 +1,14 @@
 import { DashboardShell, PageHeader } from '@/features/dashboard';
-import { getIncomeEntries, deleteIncomeEntry, addIncomeEntry } from '@/features/income';
+import {
+  INCOME_TYPE_LABELS,
+  INCOME_TYPE_OPTIONS,
+  addIncomeEntry,
+  deleteIncomeEntry,
+  getIncomeEntries,
+} from '@/features/income';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { revalidatePath } from 'next/cache';
 import { formatCurrency } from '@/features/dashboard/utils/format';
 import { Trash2, Plus, Receipt } from 'lucide-react';
 
@@ -15,17 +20,6 @@ export const metadata = {
 export default async function IncomePage() {
   const entries = await getIncomeEntries();
   const totalIncome = entries.reduce((sum, item) => sum + item.amount, 0);
-
-  const INCOME_LABELS: Record<string, string> = {
-    w2: 'W-2 Salary',
-    '1099_misc': '1099-MISC (Royalties/Misc)',
-    '1099_nec': '1099-NEC (Non-Employee)',
-    dividend: 'Dividends',
-    interest: 'Interest Income',
-    capital_gains: 'Capital Gains',
-    rental: 'Rental Income',
-    other: 'Other Revenue',
-  };
 
   async function handleDelete(formData: FormData) {
     'use server';
@@ -89,7 +83,7 @@ export default async function IncomePage() {
                   <div className="space-y-1">
                     <p className="font-semibold text-slate-900">{item.description || 'Revenue Source'}</p>
                     <p className="text-xs text-muted-foreground">
-                      {INCOME_LABELS[item.income_type] || item.income_type}
+                      {INCOME_TYPE_LABELS[item.income_type]}
                     </p>
                   </div>
                   <div className="flex items-center space-x-6">
@@ -124,13 +118,11 @@ export default async function IncomePage() {
                 required
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                <option value="1099_nec">1099-NEC Non-Employee</option>
-                <option value="w2">W-2 Salary</option>
-                <option value="1099_misc">1099-MISC Royalties</option>
-                <option value="dividend">Dividends</option>
-                <option value="interest">Interest Income</option>
-                <option value="rental">Rental Income</option>
-                <option value="other">Other Income</option>
+                {INCOME_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </div>
 

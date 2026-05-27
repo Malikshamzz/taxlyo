@@ -1,11 +1,13 @@
 import Dexie, { type Table } from "dexie";
 import type { AIReadyTaxOutput, TaxProfile } from "@/services/tax-engine";
+import type { ScenarioMatrixResult } from "@/features/simulations/types";
 
 export interface CachedSimulation {
   id: string;
   updatedAt: string;
   profile: TaxProfile;
   output: AIReadyTaxOutput;
+  scenarioMatrix?: ScenarioMatrixResult;
 }
 
 class SimulationCacheDatabase extends Dexie {

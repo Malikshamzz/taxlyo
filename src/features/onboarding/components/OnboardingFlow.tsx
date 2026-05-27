@@ -8,7 +8,7 @@ import { CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { BrandLogo } from '@/components/brand/brand-logo';
-import { onboardingSchema, type OnboardingFormData } from '../schemas';
+import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData } from '../schemas';
 import { STEP_ORDER, type OnboardingStep } from '../types';
 import { finalizeOnboardingAction } from '../actions/finalize';
 
@@ -30,12 +30,18 @@ interface Props {
 export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, initialData = {} }: Props) {
   const router = useRouter();
 
-  const methods = useForm<OnboardingFormData>({
+  const methods = useForm<OnboardingFormRawData, unknown, OnboardingFormData>({
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
       state: initialData.state || '',
+      city: initialData.city || '',
+      filingStatus: initialData.filingStatus || 'single',
       businessType: initialData.businessType || undefined,
       estimatedIncome: initialData.estimatedIncome || '',
+      retirementPlanType: initialData.retirementPlanType || 'none',
+      annualRetirementContribution: initialData.annualRetirementContribution || 0,
+      healthcareDeductionEstimate: initialData.healthcareDeductionEstimate || 0,
+      quarterlyPaymentPreference: initialData.quarterlyPaymentPreference || 'safe_harbor',
       taxOptimizationGoals: initialData.taxOptimizationGoals || [],
       aiPersonalizationEnabled: initialData.aiPersonalizationEnabled ?? true,
     },

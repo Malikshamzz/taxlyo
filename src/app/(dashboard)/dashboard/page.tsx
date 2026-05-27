@@ -26,7 +26,7 @@ export default async function DashboardPage() {
   let profileData;
   try {
     profileData = await getProfile();
-  } catch (e) {
+  } catch {
     profileData = null;
   }
 

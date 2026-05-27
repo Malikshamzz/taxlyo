@@ -5,7 +5,11 @@ import posthog from "posthog-js";
 export type ProductAnalyticsEvent =
   | "simulation_started"
   | "simulation_completed"
+  | "simulation_snapshot_saved"
   | "report_generated"
+  | "report_exported"
+  | "report_shared"
+  | "billing_plan_selected"
   | "deduction_clicked"
   | "state_compared";
 

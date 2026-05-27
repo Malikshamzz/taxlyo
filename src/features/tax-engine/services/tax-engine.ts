@@ -24,11 +24,16 @@ export class TaxEngineService {
       netSeIncome = 0;
     }
 
-    const selfEmploymentTax = calculateSelfEmploymentTax(netSeIncome, simulation.filingStatus);
+    const selfEmploymentTax = calculateSelfEmploymentTax(netSeIncome, simulation.filingStatus, {
+      taxYear: simulation.taxYear,
+      w2SocialSecurityWages: w2Salary,
+      w2MedicareWages: w2Salary,
+    });
 
     // 2. Calculate deductions (includes standard vs itemized decision and QBI)
     const agiBeforeDeductions = grossIncome + w2Salary - selfEmploymentTax.deductiblePortion;
     const deductionsResult = calculateDeductions({
+      taxYear: simulation.taxYear,
       filingStatus: simulation.filingStatus,
       businessType: simulation.businessType,
       claimedDeductions,
@@ -43,8 +48,10 @@ export class TaxEngineService {
     const taxableIncome = Math.max(0, agiBeforeDeductions - totalDeductions);
 
     // 4. Calculate federal & state progressive income taxes
-    const federalResult = calculateFederalIncomeTax(taxableIncome, simulation.filingStatus);
-    const stateResult = calculateStateIncomeTax(taxableIncome, simulation.state, simulation.filingStatus);
+    const federalResult = calculateFederalIncomeTax(taxableIncome, simulation.filingStatus, simulation.taxYear);
+    const stateResult = calculateStateIncomeTax(taxableIncome, simulation.state, simulation.filingStatus, {
+      taxYear: simulation.taxYear,
+    });
 
     const totalTaxLiability = Number(
       (federalResult.grossTax + stateResult.grossTax + selfEmploymentTax.totalSelfEmploymentTax).toFixed(2)

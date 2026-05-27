@@ -4,7 +4,7 @@ import { createClient } from '@/services/supabase/server'
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap'
 import { AuthenticationError, DatabaseError, StateTransitionError } from '@/lib/errors'
 import type { Database, Json } from '@/types/database'
-import { onboardingSchema, type OnboardingFormData } from '../schemas'
+import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData } from '../schemas'
 import { STEP_ORDER, type OnboardingStep } from '../types'
 import { OnboardingStateMachine } from '../state-machine'
 
@@ -58,7 +58,7 @@ function serializeMetadata(metadata: Partial<OnboardingFormData>): JsonObject {
 
 export async function saveStepAction(
   targetStep: OnboardingStep,
-  metadata: Partial<OnboardingFormData>
+  metadata: Partial<OnboardingFormRawData> | Partial<OnboardingFormData>
 ): Promise<SaveStepResult> {
   assertOnboardingStep(targetStep)
 

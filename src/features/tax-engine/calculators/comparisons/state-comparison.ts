@@ -2,6 +2,7 @@ import { STATE_SPECIFIC_RULES } from '../state/state-rules';
 import { calculateStateIncomeTax } from '../state/calculate-state-tax';
 import { FilingStatus } from '../../constants/federal-brackets';
 import { StateComparisonItem } from '../state/state-comparison';
+import { ALL_STATE_CODES } from '@/data/tax/2026/states/income-tax';
 
 export type { StateComparisonItem };
 
@@ -13,7 +14,7 @@ export function runStateTaxComparison(
   taxableIncome: number,
   filingStatus: FilingStatus
 ): StateComparisonItem[] {
-  const states = ['CA', 'NY', 'TX', 'FL', 'WA'];
+  const states = ALL_STATE_CODES;
 
   const results: StateComparisonItem[] = states.map(state => {
     const rules = STATE_SPECIFIC_RULES[state];

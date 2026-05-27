@@ -1,4 +1,5 @@
 import { STATE_TAX_STRUCTURES } from "@/data/tax/2026/states/income-tax";
+import { SUPPORTED_FEDERAL_TAX_YEARS } from "@/data/tax";
 import {
   InvalidTaxInputError,
   MissingStateDataError,
@@ -7,7 +8,7 @@ import {
 } from "./tax-errors";
 import type { TaxProfile } from "./profile";
 
-const SUPPORTED_TAX_YEARS = new Set([2026]);
+const SUPPORTED_TAX_YEARS = new Set<number>(SUPPORTED_FEDERAL_TAX_YEARS);
 const SUPPORTED_ENTITIES = new Set([
   "sole_proprietorship",
   "llc",

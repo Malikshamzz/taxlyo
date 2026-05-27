@@ -1,15 +1,17 @@
-import { FEDERAL_INCOME_TAX_BRACKETS, FilingStatus } from '../../constants/federal-brackets';
+import { getFederalTaxRules } from '@/data/tax';
+import { FilingStatus } from '../../constants/federal-brackets';
 
 /**
  * Finds the highest marginal federal tax rate applied to a specific taxable income level.
  */
 export function calculateMarginalRate(
   taxableIncome: number,
-  filingStatus: FilingStatus
+  filingStatus: FilingStatus,
+  taxYear = 2026
 ): number {
   if (taxableIncome <= 0) return 0;
 
-  const brackets = FEDERAL_INCOME_TAX_BRACKETS[filingStatus];
+  const brackets = getFederalTaxRules(taxYear).ordinaryIncomeBrackets[filingStatus];
 
   for (const bracket of brackets) {
     const limit = bracket.limit;

@@ -5,4 +5,7 @@ export * from "./components/simulation-form";
 export * from "./components/simulation-results";
 export * from "./components/simulation-skeleton";
 export * from "./components/tax-breakdown-chart";
+export * from "./schemas/scenario-matrix.schema";
 export * from "./schemas/simulation-form.schema";
+export * from "./services/scenario-matrix-engine";
+export * from "./types";

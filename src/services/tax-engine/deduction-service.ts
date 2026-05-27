@@ -8,6 +8,7 @@ export class DeductionService {
   static evaluate(profile: TaxProfile): TraceableCalculation<DeductionCalculationResult> {
     const calculation = TaxEngineOrchestrator.calculate(profile).result;
     const result = calculateDeductions({
+      taxYear: profile.taxYear,
       filingStatus: profile.filingStatus,
       businessType: profile.entityType,
       claimedDeductions: profile.deductions,

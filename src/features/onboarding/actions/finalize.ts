@@ -11,7 +11,8 @@ import {
   StateTransitionError,
 } from '@/lib/errors'
 import type { Database, Json } from '@/types/database'
-import { onboardingSchema, type OnboardingFormData } from '../schemas'
+import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData } from '../schemas'
+import { syncOnboardingToTaxProfile } from '../server/tax-profile-sync'
 
 type OnboardingProgress = Database['public']['Tables']['onboarding_progress']['Row']
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -59,7 +60,7 @@ function isBusinessType(value: string | undefined): value is BusinessType {
   return !!value && BUSINESS_TYPES.has(value as BusinessType)
 }
 
-export async function finalizeOnboardingAction(metadata: Partial<OnboardingFormData>) {
+export async function finalizeOnboardingAction(metadata: Partial<OnboardingFormRawData> | Partial<OnboardingFormData>) {
   const supabase = await createClient()
 
   const {
@@ -107,6 +108,12 @@ export async function finalizeOnboardingAction(metadata: Partial<OnboardingFormD
       onboarding: {
         taxOptimizationGoals: parsedMetadata.data.taxOptimizationGoals ?? [],
         aiPersonalizationEnabled: parsedMetadata.data.aiPersonalizationEnabled ?? true,
+        city: parsedMetadata.data.city ?? null,
+        filingStatus: parsedMetadata.data.filingStatus ?? 'single',
+        retirementPlanType: parsedMetadata.data.retirementPlanType ?? 'none',
+        annualRetirementContribution: parsedMetadata.data.annualRetirementContribution ?? 0,
+        healthcareDeductionEstimate: parsedMetadata.data.healthcareDeductionEstimate ?? 0,
+        quarterlyPaymentPreference: parsedMetadata.data.quarterlyPaymentPreference ?? 'safe_harbor',
       },
     },
   }
@@ -154,6 +161,8 @@ export async function finalizeOnboardingAction(metadata: Partial<OnboardingFormD
   if (profileError) {
     throw new DatabaseError('Profile update failed: ' + profileError.message)
   }
+
+  await syncOnboardingToTaxProfile(supabase, user, parsedMetadata.data)
 
   return {
     success: true,

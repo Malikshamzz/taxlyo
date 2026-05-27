@@ -1,8 +1,9 @@
 'use server';
 
 import { createClient } from '@/services/supabase/server';
+import type { Profile, UserSettings, UserSettingsInsert } from '../types';
 
-export async function getProfile() {
+export async function getProfile(): Promise<Profile> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
@@ -17,7 +18,7 @@ export async function getProfile() {
   return data;
 }
 
-export async function getUserSettings() {
+export async function getUserSettings(): Promise<UserSettings> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
@@ -30,17 +31,19 @@ export async function getUserSettings() {
 
   if (error) {
     if (error.code === 'PGRST116') {
+      const initialSettings: UserSettingsInsert = {
+        user_id: user.id,
+        theme: 'system',
+        currency: 'USD',
+        notifications: { email: true, push: false },
+        preferred_state: null,
+        updated_at: new Date().toISOString(),
+      };
+
       // Lazy initialize user settings
       const { data: defaultSettings, error: insertError } = await supabase
         .from('user_settings')
-        .insert({
-          user_id: user.id,
-          theme: 'system',
-          currency: 'USD',
-          notifications: { email: true, push: false },
-          preferred_state: null,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any)
+        .insert(initialSettings)
         .select()
         .single();
 

@@ -1,3 +1,3 @@
-// reports feature — public API
-// Export components, hooks, types from this barrel file
-export {};
+export * from "./components/report-viewer";
+export * from "./services/report-engine";
+export type * from "./types";

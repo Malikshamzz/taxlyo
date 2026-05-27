@@ -56,7 +56,7 @@ export class SimulationEngine {
    * risk levels, estimated quarterly schedules, entity comparisons, and multi-year forecasts.
    */
   public static simulate(input: SimulationEngineInput): SimulationEngineResult {
-    const { incomeSources, deductions, state, businessType, filingStatus, lastYearTaxLiability = 0 } = input;
+    const { incomeSources, deductions, state, businessType, filingStatus, taxYear, lastYearTaxLiability = 0 } = input;
     const filingStatusEnum = filingStatus as FilingStatus;
 
     // 1. Calculate Gross Income and total claimed expenses
@@ -72,11 +72,16 @@ export class SimulationEngine {
       // 60/40 Split
       w2Salary = grossIncome * 0.60;
     }
-    const selfEmploymentTaxResult = calculateSelfEmploymentTax(netSeIncome, filingStatusEnum);
+    const selfEmploymentTaxResult = calculateSelfEmploymentTax(netSeIncome, filingStatusEnum, {
+      taxYear,
+      w2SocialSecurityWages: w2Salary,
+      w2MedicareWages: w2Salary,
+    });
 
     // 3. Deductions & QBI
     const agiBeforeDeductions = grossIncome + w2Salary - selfEmploymentTaxResult.deductiblePortion;
     const deductionsResult = calculateDeductions({
+      taxYear,
       filingStatus: filingStatusEnum,
       businessType,
       claimedDeductions: deductions,
@@ -89,8 +94,10 @@ export class SimulationEngine {
     const taxableIncome = Math.max(0, agiBeforeDeductions - deductionsResult.totalDeductionsValue);
 
     // 5. Federal & State progressive taxes
-    const federalResult = calculateFederalIncomeTax(taxableIncome, filingStatusEnum);
-    const stateResult = calculateStateIncomeTax(taxableIncome, state, filingStatusEnum);
+    const federalResult = calculateFederalIncomeTax(taxableIncome, filingStatusEnum, taxYear);
+    const stateResult = calculateStateIncomeTax(taxableIncome, state, filingStatusEnum, {
+      taxYear,
+    });
 
     const totalTaxLiability = Number(
       (federalResult.grossTax + stateResult.grossTax + selfEmploymentTaxResult.totalSelfEmploymentTax).toFixed(2)

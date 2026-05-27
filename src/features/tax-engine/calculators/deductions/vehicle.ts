@@ -18,8 +18,8 @@ export interface VehicleDeductionResult {
   explanation: string;
 }
 
-// 2026 Standard IRS mileage rate is estimated at $0.67 per mile
-const STANDARD_MILEAGE_RATE = 0.67;
+// 2026 IRS standard mileage rate for business use.
+const STANDARD_MILEAGE_RATE = 0.725;
 
 /**
  * Calculates vehicle deduction using Standard Mileage vs Actual Expenses.

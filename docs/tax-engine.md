@@ -37,6 +37,10 @@ Recommendations are structured objects. The engine does not return unstructured 
 
 Add new tax years under `src/data/tax/<year>`, then point calculators or service selection logic to the chosen year. Keep calculators pure: no database calls, no async work, and no UI imports.
 
+Phase 4/5 federal and state implementation details live in `docs/phase-4-5-tax-engine.md`.
+
+Phase 6 business, creator, payroll, S-Corp, quarterly, and sales-tax nexus implementation details live in `docs/phase-6-business-tax-systems.md`.
+
 ## Testing
 
 Vitest covers golden cases for federal tax, state tax, deductions, projections, simulations, invalid inputs, and cache behavior. Financial logic should ship with tests before it is exposed to dashboards, reports, AI insights, or SEO calculators.

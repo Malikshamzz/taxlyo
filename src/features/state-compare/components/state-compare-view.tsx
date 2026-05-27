@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { FintechComparisonChart } from "@/components/charts";
 import { demoTaxProfiles, runTaxCalculationPipeline } from "@/services/tax-engine";
 import { trackProductEvent } from "@/lib/analytics/product-events";
+import type { Profile } from "@/features/settings/types";
 
 import { getTaxProfileFromDbProfile } from "@/features/dashboard";
 
-export function StateCompareView({ initialProfile }: { initialProfile?: any }) {
+export function StateCompareView({ initialProfile }: { initialProfile?: Profile | null }) {
   const profile = React.useMemo(() => {
     if (initialProfile) {
       return getTaxProfileFromDbProfile(initialProfile);

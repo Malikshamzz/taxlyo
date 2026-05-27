@@ -3,12 +3,19 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfidenceIndicator, RiskBadge } from "@/components/status";
 import type { AIReadyTaxOutput } from "@/services/tax-engine";
+import type { ScenarioMatrixResult } from "../types";
 
 function money(value: number) {
   return `$${Math.round(value).toLocaleString()}`;
 }
 
-export function SimulationResults({ output }: { output: AIReadyTaxOutput }) {
+export function SimulationResults({
+  output,
+  matrix,
+}: {
+  output: AIReadyTaxOutput;
+  matrix?: ScenarioMatrixResult;
+}) {
   return (
     <div className="space-y-4">
       <Card className="rounded-lg">
@@ -28,6 +35,18 @@ export function SimulationResults({ output }: { output: AIReadyTaxOutput }) {
               level={output.confidence === "high" ? "high" : output.confidence === "medium" ? "moderate" : "limited"}
             />
           </div>
+          {matrix && (
+            <div className="grid gap-3 rounded-md border bg-secondary/40 p-3 sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-muted-foreground">Lowest tax scenario</p>
+                <p className="text-sm font-medium">{matrix.bestTaxOutcome.name}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Best net income</p>
+                <p className="text-sm font-medium">{matrix.bestNetIncomeOutcome.name}</p>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

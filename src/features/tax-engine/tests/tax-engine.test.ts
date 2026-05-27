@@ -37,14 +37,13 @@ export function runDiagnostics(): { passed: boolean; logs: string[] } {
     logs.push('Starting Tax Engine Diagnostics...\n');
 
     // 1. Test Federal Bracket Calculation
-    // For single filer in 2026, taxable income $50,000 should fall into 22% marginal tier:
-    // - 10% on first $11,925 = $1,192.50
-    // - 12% on next ($48,475 - $11,925) = $4,386.00
-    // - 22% on remaining ($50,000 - $48,475) = $335.50
-    // Total gross tax = $1,192.50 + $4,386.00 + $335.50 = $5,914.00
+    // For single filer in 2026, taxable income $50,000 remains inside the 12% marginal tier:
+    // - 10% on first $12,400 = $1,240.00
+    // - 12% on remaining ($50,000 - $12,400) = $4,512.00
+    // Total gross tax = $5,752.00
     const fedResult = calculateFederalIncomeTax(50000, 'single');
-    assert(fedResult.grossTax === 5914, `Federal tax for $50k single filer should be $5,914.00, got: $${fedResult.grossTax}`);
-    assert(fedResult.marginalRate === 0.22, `Federal marginal rate should be 22% (0.22), got: ${fedResult.marginalRate}`);
+    assert(fedResult.grossTax === 5752, `Federal tax for $50k single filer should be $5,752.00, got: $${fedResult.grossTax}`);
+    assert(fedResult.marginalRate === 0.12, `Federal marginal rate should be 12% (0.12), got: ${fedResult.marginalRate}`);
 
     // 2. Test State Tax Calculation
     // For single filer in California (CA) with $10,000 taxable income:
@@ -74,7 +73,7 @@ export function runDiagnostics(): { passed: boolean; logs: string[] } {
 
     // 4. Test State Comparison (STEP 8)
     const comparisons = compareStateTaxes(100000, 80000, 'single');
-    assert(comparisons.length === 5, `compareStateTaxes should return results for 5 states, got: ${comparisons.length}`);
+    assert(comparisons.length === 51, `compareStateTaxes should return results for 50 states plus DC, got: ${comparisons.length}`);
     const caComp = comparisons.find(c => c.stateCode === 'CA');
     assert((caComp?.stateIncomeTax ?? 0) > 0, 'CA should have state income tax liability.');
     const flComp = comparisons.find(c => c.stateCode === 'FL');
@@ -96,7 +95,7 @@ export function runDiagnostics(): { passed: boolean; logs: string[] } {
     assert(homeOffice.appliedDeductionAmount === 2880, `Applied amount should be $2,880, got: $${homeOffice.appliedDeductionAmount}`);
 
     // Vehicle: 5,000 business miles, 10,000 total miles. Total expenses (gas, repairs, insurance) = $6,000.
-    // Mileage deduction = 5,000 * 0.67 = $3,350. Actual = $6,000 * 50% = $3,000.
+    // Mileage deduction = 5,000 * 0.725 = $3,625. Actual = $6,000 * 50% = $3,000.
     const vehicle = calculateVehicleDeduction({
       businessMiles: 5000,
       totalMiles: 10000,
@@ -105,7 +104,7 @@ export function runDiagnostics(): { passed: boolean; logs: string[] } {
       insurance: 2000,
       leasePayments: 0
     });
-    assert(vehicle.standardMileageAmount === 3350, `Standard mileage amount should be $3,350, got: $${vehicle.standardMileageAmount}`);
+    assert(vehicle.standardMileageAmount === 3625, `Standard mileage amount should be $3,625, got: $${vehicle.standardMileageAmount}`);
     assert(vehicle.actualExpenseAmount === 3000, `Actual expense vehicle deduction should be $3,000, got: $${vehicle.actualExpenseAmount}`);
     assert(vehicle.optimalMethod === 'standard_mileage', 'Standard mileage method should be recommended.');
 

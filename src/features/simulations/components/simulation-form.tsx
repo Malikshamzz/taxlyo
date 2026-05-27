@@ -4,18 +4,24 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
+import { Save, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { runTaxCalculationPipeline } from "@/services/tax-engine";
+import type { Profile } from "@/features/settings/types";
+import type { TaxProfile } from "@/services/tax-engine";
+import { STATE_NAME_TO_CODE, normalizeStateCode } from "@/entities/tax-profile/defaults";
+import { useOptionalTaxProfileState } from "@/entities/tax-profile/provider";
 import { saveSimulationCache } from "@/lib/cache/simulation-cache";
 import { trackProductEvent } from "@/lib/analytics/product-events";
+import { saveScenarioMatrixAction } from "../server/actions";
 import {
   simulationFormSchema,
   type SimulationFormInput,
   type SimulationFormRawInput,
 } from "../schemas/simulation-form.schema";
+import { runScenarioMatrix } from "../services/scenario-matrix-engine";
 import { simulationFormToProfile } from "../utils/profile";
 import { SimulationResults } from "./simulation-results";
 
@@ -32,33 +38,51 @@ const SimulationComparisonChart = dynamic(() => import("./comparison-chart").the
   loading: () => <div className="h-[220px] animate-pulse rounded-lg bg-muted" />,
 });
 
-const STATE_NAME_TO_CODE: Record<string, string> = {
-  "Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA",
-  "Colorado": "CO", "Connecticut": "CT", "Delaware": "DE", "District of Columbia": "DC",
-  "Florida": "FL", "Georgia": "GA", "Hawaii": "HI", "Idaho": "ID", "Illinois": "IL",
-  "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA",
-  "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI",
-  "Minnesota": "MN", "Mississippi": "MS", "Missouri": "MO", "Montana": "MT",
-  "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH", "New Jersey": "NJ",
-  "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND",
-  "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA",
-  "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN",
-  "Texas": "TX", "Utah": "UT", "Vermont": "VT", "Virginia": "VA", "Washington": "WA",
-  "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY"
-};
+const STATE_OPTIONS = Array.from(new Set(Object.values(STATE_NAME_TO_CODE))).sort();
 
-function getInitialValues(initialProfile?: any): SimulationFormInput {
+function getTargetState(state: string) {
+  return state === "TX" ? "CA" : "TX";
+}
+
+function getInitialValues(
+  initialProfile?: Profile | null,
+  profile?: TaxProfile,
+  retirementContribution = 0
+): SimulationFormInput {
+  if (profile) {
+    const income = profile.incomeSources.reduce((sum, item) => sum + item.amount, 0);
+    const deductions = profile.deductions.reduce((sum, item) => sum + item.amount, 0);
+
+    return {
+      income,
+      state: normalizeStateCode(profile.state),
+      targetState: getTargetState(normalizeStateCode(profile.state)),
+      businessType: profile.entityType,
+      deductions,
+      filingStatus: profile.filingStatus,
+      growthRate: Math.round((profile.growthRate ?? 0.05) * 100),
+      deductionBoostPercent: 5,
+      retirementContribution,
+      comparisonMode: "full_matrix",
+    };
+  }
+
   if (!initialProfile) {
     return {
       income: 85000,
       state: "CA",
+      targetState: "TX",
       businessType: "sole_proprietorship",
       deductions: 5000,
       filingStatus: "single",
+      growthRate: 5,
+      deductionBoostPercent: 5,
+      retirementContribution: 0,
+      comparisonMode: "full_matrix",
     };
   }
 
-  const stateCode = STATE_NAME_TO_CODE[initialProfile.state || ''] || 'CA';
+  const stateCode = normalizeStateCode(initialProfile.state);
   const businessType = initialProfile.business_type || 'sole_proprietorship';
   
   let income = 85000;
@@ -71,15 +95,29 @@ function getInitialValues(initialProfile?: any): SimulationFormInput {
   return {
     income,
     state: stateCode,
-    businessType: businessType as any,
+    targetState: getTargetState(stateCode),
+    businessType: businessType as SimulationFormInput["businessType"],
     deductions: Math.round(income * 0.15),
     filingStatus: "single",
+    growthRate: 5,
+    deductionBoostPercent: 5,
+    retirementContribution: 0,
+    comparisonMode: "full_matrix",
   };
 }
 
-export function SimulationForm({ initialProfile }: { initialProfile?: any }) {
+export function SimulationForm({ initialProfile }: { initialProfile?: Profile | null }) {
   const [step, setStep] = React.useState(1);
-  const resolvedDefaultValues = React.useMemo(() => getInitialValues(initialProfile), [initialProfile]);
+  const [snapshotStatus, setSnapshotStatus] = React.useState<"idle" | "saving" | "saved" | "error">("idle");
+  const taxProfileContext = useOptionalTaxProfileState();
+  const resolvedDefaultValues = React.useMemo(
+    () => getInitialValues(
+      initialProfile,
+      taxProfileContext?.profile,
+      taxProfileContext?.planning.annualRetirementContribution ?? 0
+    ),
+    [initialProfile, taxProfileContext?.planning.annualRetirementContribution, taxProfileContext?.profile]
+  );
   const form = useForm<SimulationFormRawInput, unknown, SimulationFormInput>({
     resolver: zodResolver(simulationFormSchema),
     defaultValues: resolvedDefaultValues,
@@ -88,7 +126,41 @@ export function SimulationForm({ initialProfile }: { initialProfile?: any }) {
   const values = useWatch({ control: form.control });
   const normalizedValues = simulationFormSchema.parse({ ...resolvedDefaultValues, ...values });
   const profile = React.useMemo(() => simulationFormToProfile(normalizedValues), [normalizedValues]);
-  const output = React.useMemo(() => runTaxCalculationPipeline(profile), [profile]);
+  const scenarioMatrix = React.useMemo(() => {
+    const mode = normalizedValues.comparisonMode;
+    const relocationStates = mode === "entity" || mode === "retirement" || mode === "quarterly"
+      ? []
+      : [normalizedValues.targetState.toUpperCase()];
+    const businessStructures = mode === "relocation" || mode === "retirement" || mode === "quarterly"
+      ? [normalizedValues.businessType]
+      : ["sole_proprietorship", "llc", "s_corp", "c_corp"] as const;
+    const retirementContributions = mode === "relocation" || mode === "entity" || mode === "quarterly"
+      ? []
+      : normalizedValues.retirementContribution > 0
+        ? [normalizedValues.retirementContribution]
+        : [];
+    const deductionIncreaseRates = mode === "retirement" || mode === "quarterly"
+      ? []
+      : [normalizedValues.deductionBoostPercent / 100];
+    const incomeGrowthRates = mode === "relocation" || mode === "entity" || mode === "retirement"
+      ? []
+      : [normalizedValues.growthRate / 100];
+
+    return runScenarioMatrix({
+      baseProfile: profile,
+      options: {
+        incomeGrowthRates,
+        relocationStates,
+        deductionIncreaseRates,
+        retirementContributions,
+        businessStructures: [...businessStructures],
+        includeContractorVsEmployee: mode === "full_matrix" || mode === "entity",
+        includeQuarterlyForecast: mode === "full_matrix" || mode === "quarterly",
+        quarterlyPaymentPreference: taxProfileContext?.planning.quarterlyPaymentPreference ?? "safe_harbor",
+      },
+    });
+  }, [normalizedValues, profile, taxProfileContext?.planning.quarterlyPaymentPreference]);
+  const output = scenarioMatrix.baseline.output;
 
   React.useEffect(() => {
     trackProductEvent("simulation_started", { surface: "live_form" });
@@ -101,6 +173,18 @@ export function SimulationForm({ initialProfile }: { initialProfile?: any }) {
         updatedAt: new Date().toISOString(),
         profile,
         output,
+        scenarioMatrix,
+      });
+      taxProfileContext?.updateProfile({
+        state: profile.state,
+        entityType: profile.entityType,
+        filingStatus: profile.filingStatus,
+        incomeSources: profile.incomeSources,
+        deductions: profile.deductions,
+        growthRate: profile.growthRate,
+      });
+      taxProfileContext?.updatePlanning({
+        annualRetirementContribution: normalizedValues.retirementContribution,
       });
       trackProductEvent("simulation_completed", {
         state: profile.state,
@@ -109,7 +193,22 @@ export function SimulationForm({ initialProfile }: { initialProfile?: any }) {
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [profile, output]);
+  }, [normalizedValues.retirementContribution, output, profile, scenarioMatrix, taxProfileContext]);
+
+  const saveSnapshot = async () => {
+    setSnapshotStatus("saving");
+    try {
+      await saveScenarioMatrixAction(scenarioMatrix);
+      setSnapshotStatus("saved");
+      trackProductEvent("simulation_snapshot_saved", {
+        scenarios: scenarioMatrix.snapshots.length,
+        bestOutcome: scenarioMatrix.bestTaxOutcome.name,
+      });
+    } catch (error) {
+      console.error("Failed to save scenario snapshot:", error);
+      setSnapshotStatus("error");
+    }
+  };
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,420px)_1fr]">
@@ -140,6 +239,16 @@ export function SimulationForm({ initialProfile }: { initialProfile?: any }) {
                 <Label htmlFor="deductions">Known deductions</Label>
                 <Input id="deductions" type="number" {...form.register("deductions", { valueAsNumber: true })} />
               </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="growthRate">Income growth %</Label>
+                  <Input id="growthRate" type="number" {...form.register("growthRate", { valueAsNumber: true })} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="deductionBoostPercent">Deduction boost %</Label>
+                  <Input id="deductionBoostPercent" type="number" {...form.register("deductionBoostPercent", { valueAsNumber: true })} />
+                </div>
+              </div>
             </div>
           )}
 
@@ -148,7 +257,15 @@ export function SimulationForm({ initialProfile }: { initialProfile?: any }) {
               <div className="space-y-2">
                 <Label htmlFor="state">State</Label>
                 <select id="state" {...form.register("state")} className="h-9 w-full rounded-lg border bg-background px-3 text-sm">
-                  {["CA", "NY", "TX", "FL", "WA"].map((state) => (
+                  {STATE_OPTIONS.map((state) => (
+                    <option key={state} value={state}>{state}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="targetState">Relocation state</Label>
+                <select id="targetState" {...form.register("targetState")} className="h-9 w-full rounded-lg border bg-background px-3 text-sm">
+                  {STATE_OPTIONS.map((state) => (
                     <option key={state} value={state}>{state}</option>
                   ))}
                 </select>
@@ -166,16 +283,32 @@ export function SimulationForm({ initialProfile }: { initialProfile?: any }) {
           )}
 
           {step === 3 && (
-            <div className="space-y-2">
-              <Label htmlFor="businessType">Business type</Label>
-              <select id="businessType" {...form.register("businessType")} className="h-9 w-full rounded-lg border bg-background px-3 text-sm">
-                <option value="sole_proprietorship">Sole proprietor</option>
-                <option value="llc">LLC</option>
-                <option value="s_corp">S-Corp</option>
-                <option value="c_corp">C-Corp</option>
-                <option value="partnership">Partnership</option>
-                <option value="other">Other</option>
-              </select>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="businessType">Business type</Label>
+                <select id="businessType" {...form.register("businessType")} className="h-9 w-full rounded-lg border bg-background px-3 text-sm">
+                  <option value="sole_proprietorship">Sole proprietor</option>
+                  <option value="llc">LLC</option>
+                  <option value="s_corp">S-Corp</option>
+                  <option value="c_corp">C-Corp</option>
+                  <option value="partnership">Partnership</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="retirementContribution">Retirement contribution</Label>
+                <Input id="retirementContribution" type="number" {...form.register("retirementContribution", { valueAsNumber: true })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="comparisonMode">Comparison mode</Label>
+                <select id="comparisonMode" {...form.register("comparisonMode")} className="h-9 w-full rounded-lg border bg-background px-3 text-sm">
+                  <option value="full_matrix">Full matrix</option>
+                  <option value="relocation">Relocation</option>
+                  <option value="entity">Entity</option>
+                  <option value="retirement">Retirement</option>
+                  <option value="quarterly">Quarterly</option>
+                </select>
+              </div>
             </div>
           )}
 
@@ -186,12 +319,41 @@ export function SimulationForm({ initialProfile }: { initialProfile?: any }) {
             <Button type="button" onClick={() => setStep(Math.min(3, step + 1))}>
               {step === 3 ? "Live results ready" : "Next"}
             </Button>
+            <Button type="button" variant="outline" className="col-span-2 gap-2" onClick={saveSnapshot} disabled={snapshotStatus === "saving"}>
+              <Save className="size-4" />
+              {snapshotStatus === "saving" ? "Saving snapshot" : snapshotStatus === "saved" ? "Snapshot saved" : "Save scenario snapshot"}
+            </Button>
+            {snapshotStatus === "error" && (
+              <p className="col-span-2 text-xs text-destructive">Snapshot save failed. Live calculations are still cached offline.</p>
+            )}
           </div>
         </CardContent>
       </Card>
 
       <div className="space-y-4">
-        <SimulationResults output={output} />
+        <SimulationResults output={output} matrix={scenarioMatrix} />
+        <Card className="rounded-lg">
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <CardTitle>Scenario matrix</CardTitle>
+            <SlidersHorizontal className="size-5 text-muted-foreground" />
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {scenarioMatrix.comparisonRows.slice(0, 6).map((row) => (
+              <div key={row.id} className="rounded-md border px-3 py-2">
+                <p className="truncate text-sm font-medium">{row.scenario}</p>
+                <p className="text-xs text-muted-foreground">
+                  {row.state} - {row.entityType.replaceAll("_", " ")}
+                </p>
+                <div className="mt-2 flex items-center justify-between text-sm">
+                  <span>${Math.round(row.totalTax).toLocaleString()}</span>
+                  <span className={row.taxDelta <= 0 ? "text-success" : "text-destructive"}>
+                    {row.taxDelta === 0 ? "$0" : `${row.taxDelta > 0 ? "+" : "-"}$${Math.abs(Math.round(row.taxDelta)).toLocaleString()}`}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="rounded-lg">
             <CardHeader><CardTitle>Tax breakdown</CardTitle></CardHeader>

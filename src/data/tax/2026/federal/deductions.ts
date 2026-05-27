@@ -1,26 +1,25 @@
+import { getFederalTaxRules } from "../../federal-rules";
 import type { FilingStatus } from "../../types";
 
-export const STANDARD_DEDUCTION_LIMITS: Record<FilingStatus, number> = {
-  single: 15400,
-  married_jointly: 30800,
-  married_separately: 15400,
-  head_of_household: 23100,
-};
+const rules = getFederalTaxRules(2026);
+
+export const STANDARD_DEDUCTION_LIMITS: Record<FilingStatus, number> =
+  rules.standardDeductions;
 
 export const SELF_EMPLOYMENT_TAX_CONSTANTS = {
-  netEarningsMultiplier: 0.9235,
-  socialSecurityRate: 0.124,
-  medicareRate: 0.029,
-  socialSecurityWageCeiling: 174900,
-  additionalMedicareThresholdSingle: 200000,
-  additionalMedicareThresholdMarried: 250000,
-  additionalMedicareRate: 0.009,
+  netEarningsMultiplier: rules.payrollTax.netEarningsMultiplier,
+  socialSecurityRate: rules.payrollTax.socialSecuritySelfEmploymentRate,
+  medicareRate: rules.payrollTax.medicareSelfEmploymentRate,
+  socialSecurityWageCeiling: rules.payrollTax.socialSecurityWageBase,
+  additionalMedicareThresholdSingle: rules.payrollTax.additionalMedicareThresholds.single,
+  additionalMedicareThresholdMarried: rules.payrollTax.additionalMedicareThresholds.married_jointly,
+  additionalMedicareRate: rules.payrollTax.additionalMedicareRate,
 };
 
 export const QBI_DEDUCTION_CONSTANTS = {
-  standardRate: 0.2,
-  thresholdSingle: 191950,
-  thresholdMarried: 383900,
-  phaseOutRangeSingle: 50000,
-  phaseOutRangeMarried: 100000,
+  standardRate: rules.qbi.deductionRate,
+  thresholdSingle: rules.qbi.threshold.single,
+  thresholdMarried: rules.qbi.threshold.married_jointly,
+  phaseOutRangeSingle: rules.qbi.phaseInEnd.single - rules.qbi.threshold.single,
+  phaseOutRangeMarried: rules.qbi.phaseInEnd.married_jointly - rules.qbi.threshold.married_jointly,
 };

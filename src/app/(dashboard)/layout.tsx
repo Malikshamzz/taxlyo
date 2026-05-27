@@ -3,6 +3,8 @@ import { createClient } from '@/services/supabase/server';
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Topbar } from '@/components/layout/topbar';
+import { TaxProfileProvider } from '@/entities/tax-profile/provider';
+import { loadCentralTaxProfileState } from '@/entities/tax-profile/server';
 
 export default async function DashboardLayout({
   children,
@@ -28,6 +30,8 @@ export default async function DashboardLayout({
     redirect('/onboarding');
   }
 
+  const taxProfileState = await loadCentralTaxProfileState(supabase, user, profile);
+
   return (
     <div className="flex min-h-screen">
       <Sidebar />
@@ -35,7 +39,9 @@ export default async function DashboardLayout({
         <Topbar />
         <main className="flex-1 overflow-y-auto p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
-            {children}
+            <TaxProfileProvider initialState={taxProfileState}>
+              {children}
+            </TaxProfileProvider>
           </div>
         </main>
       </div>

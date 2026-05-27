@@ -1,5 +1,11 @@
 import { DashboardShell, PageHeader } from '@/features/dashboard';
-import { getTaxReturns, createTaxReturn, deleteTaxReturn } from '@/features/tax-returns';
+import {
+  TAX_RETURN_FILING_STATUS_LABELS,
+  TAX_RETURN_FILING_STATUS_OPTIONS,
+  createTaxReturn,
+  deleteTaxReturn,
+  getTaxReturns,
+} from '@/features/tax-returns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,14 +19,6 @@ export const metadata = {
 
 export default async function TaxReturnsPage() {
   const returns = await getTaxReturns();
-
-  const FILING_STATUS_LABELS: Record<string, string> = {
-    'single': 'Single',
-    'married-jointly': 'Married Jointly',
-    'married-separately': 'Married Separately',
-    'head-of-household': 'Head of Household',
-    'qualifying-surviving-spouse': 'Qualifying Surviving Spouse',
-  };
 
   async function handleDelete(formData: FormData) {
     'use server';
@@ -66,7 +64,7 @@ export default async function TaxReturnsPage() {
                     <div>
                       <p className="font-semibold text-slate-900">{item.tax_year} Federal Return</p>
                       <div className="flex items-center space-x-3 mt-1 text-xs text-muted-foreground">
-                        <span>Status: {FILING_STATUS_LABELS[item.filing_status] || item.filing_status}</span>
+                        <span>Status: {TAX_RETURN_FILING_STATUS_LABELS[item.filing_status]}</span>
                         <span>•</span>
                         <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-100 capitalize">
                           {item.status}
@@ -127,11 +125,11 @@ export default async function TaxReturnsPage() {
                 required
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                <option value="single">Single</option>
-                <option value="married-jointly">Married Jointly</option>
-                <option value="married-separately">Married Separately</option>
-                <option value="head-of-household">Head of Household</option>
-                <option value="qualifying-surviving-spouse">Qualifying Surviving Spouse</option>
+                {TAX_RETURN_FILING_STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </div>
 

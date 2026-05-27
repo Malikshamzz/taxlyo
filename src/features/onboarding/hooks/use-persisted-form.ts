@@ -2,12 +2,12 @@ import { useState, useEffect, useRef, useTransition } from 'react';
 import type { UseFormWatch } from 'react-hook-form';
 import { saveStepAction, type SaveStepResult } from '../actions/save-step';
 import type { OnboardingStep } from '../types';
-import type { OnboardingFormData } from '../schemas';
+import type { OnboardingFormData, OnboardingFormRawData } from '../schemas';
 
 interface UsePersistedFormOptions {
   initialStep: OnboardingStep;
   initialVersion: number;
-  watch: UseFormWatch<OnboardingFormData>;
+  watch: UseFormWatch<OnboardingFormRawData>;
 }
 
 export function usePersistedForm({ initialStep, initialVersion, watch }: UsePersistedFormOptions) {
@@ -57,7 +57,7 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     };
   }, [watch, currentStep]);
 
-  const saveStep = async (step: OnboardingStep, data: Partial<OnboardingFormData>) => {
+  const saveStep = async (step: OnboardingStep, data: Partial<OnboardingFormRawData> | Partial<OnboardingFormData>) => {
     setIsSavingDraft(true);
     try {
       const result = await saveStepAction(step, data);

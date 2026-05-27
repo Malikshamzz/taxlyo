@@ -1,13 +1,14 @@
 'use server';
 
 import { createClient } from '@/services/supabase/server';
+import type { TaxReturn } from '../types';
 
 /**
  * Server-side queries for tax returns.
  * Read-only data fetching — no mutations.
  */
 
-export async function getTaxReturns() {
+export async function getTaxReturns(): Promise<TaxReturn[]> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
@@ -22,7 +23,7 @@ export async function getTaxReturns() {
   return data;
 }
 
-export async function getTaxReturnById(id: string) {
+export async function getTaxReturnById(id: string): Promise<TaxReturn> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');

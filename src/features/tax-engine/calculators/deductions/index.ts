@@ -5,12 +5,13 @@ export * from './meals';
 export * from './internet';
 export * from './travel';
 
-import { STANDARD_DEDUCTION_LIMITS, QBI_DEDUCTION_CONSTANTS } from '../../constants/deduction-limits';
+import { getFederalTaxRules } from '@/data/tax';
 import { FilingStatus } from '../../constants/federal-brackets';
 import { DeductionCalculationResult, QbiCalculationResult, DeductionCategoryBreakdown } from '../../types/deduction-result';
 
 export function calculateDeductions(
   props: {
+    taxYear?: number;
     filingStatus: FilingStatus;
     businessType: 'sole_proprietorship' | 'llc' | 's_corp' | 'c_corp' | 'partnership' | 'other';
     claimedDeductions: { category: string; amount: number; description?: string | null }[];
@@ -28,7 +29,8 @@ export function calculateDeductions(
     agiBeforeDeduction
   } = props;
 
-  const standardDeductionAmount = STANDARD_DEDUCTION_LIMITS[filingStatus];
+  const federalRules = getFederalTaxRules(props.taxYear);
+  const standardDeductionAmount = federalRules.standardDeductions[filingStatus];
 
   // 1. Group and calculate itemized deductions
   // Standard itemizable categories include medical, charity, education, etc.
@@ -87,15 +89,11 @@ export function calculateDeductions(
   if (businessType !== 'c_corp' && netSelfEmploymentIncome > 0) {
     // QBI base is net income minus deductible portion of SE tax
     const qbiBase = Math.max(0, netSelfEmploymentIncome - seTaxDeductiblePortion);
-    const rawQbiDeduction = qbiBase * QBI_DEDUCTION_CONSTANTS.standardRate;
+    const rawQbiDeduction = qbiBase * federalRules.qbi.deductionRate;
 
-    const threshold = filingStatus === 'married_jointly'
-      ? QBI_DEDUCTION_CONSTANTS.thresholdMarried
-      : QBI_DEDUCTION_CONSTANTS.thresholdSingle;
+    const threshold = federalRules.qbi.threshold[filingStatus];
 
-    const range = filingStatus === 'married_jointly'
-      ? QBI_DEDUCTION_CONSTANTS.phaseOutRangeMarried
-      : QBI_DEDUCTION_CONSTANTS.phaseOutRangeSingle;
+    const range = federalRules.qbi.phaseInEnd[filingStatus] - federalRules.qbi.threshold[filingStatus];
 
     let finalQbiDeduction = rawQbiDeduction;
     let isPhaseOutRange = false;
@@ -115,7 +113,7 @@ export function calculateDeductions(
 
     // QBI is also limited to 20% of taxable income (AGI - standard/itemized deduction)
     const taxableIncomeBeforeQbi = Math.max(0, agiBeforeDeduction - appliedIncomeDeductionAmount);
-    const qbiTaxableIncomeLimit = taxableIncomeBeforeQbi * QBI_DEDUCTION_CONSTANTS.standardRate;
+    const qbiTaxableIncomeLimit = taxableIncomeBeforeQbi * federalRules.qbi.deductionRate;
 
     finalQbiDeduction = Math.min(finalQbiDeduction, qbiTaxableIncomeLimit);
 

@@ -5,9 +5,10 @@ import { Button } from '@/components/ui/button';
 import { uploadDocumentAction, deleteDocument } from '../server/mutations';
 import { FileText, Trash2, Upload, Loader2, FileDown, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
+import type { Document } from '@/types/database';
 
 interface DocumentVaultProps {
-  initialDocuments: any[];
+  initialDocuments: Document[];
 }
 
 export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
@@ -62,7 +63,7 @@ export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
         const newDoc = await uploadDocumentAction(file.name, file.type, file.size);
         setDocs(prev => [newDoc, ...prev]);
         toast.success(`Successfully uploaded and parsed ${file.name}`);
-      } catch (err) {
+      } catch {
         toast.error('Failed to upload document');
       }
     });
@@ -74,7 +75,7 @@ export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
         await deleteDocument(id);
         setDocs(prev => prev.filter(d => d.id !== id));
         toast.success(`Deleted ${name}`);
-      } catch (err) {
+      } catch {
         toast.error('Failed to delete document');
       }
     });
@@ -143,9 +144,9 @@ export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
                       <p className="font-semibold text-slate-900 truncate max-w-xs md:max-w-md">{doc.file_name}</p>
                       <div className="flex items-center space-x-3 mt-1 text-xs text-muted-foreground">
                         <span>{formatBytes(doc.file_size)}</span>
-                        <span>•</span>
+                        <span>|</span>
                         <span className="capitalize">{doc.file_type.split('/')[1] || 'pdf'}</span>
-                        <span>•</span>
+                        <span>|</span>
                         <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-green-50 text-green-700 border border-green-100">
                           {doc.status}
                         </span>

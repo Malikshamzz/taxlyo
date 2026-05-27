@@ -1,4 +1,5 @@
 import { useFormContext } from 'react-hook-form';
+import { ChevronDown } from 'lucide-react';
 import { type OnboardingFormData } from '../../schemas';
 
 const US_STATES = [
@@ -73,30 +74,56 @@ export function StateStep() {
       </div>
 
       <div className="space-y-4">
-        <label className="block text-sm font-medium text-foreground">
-          Primary State of Residence
-        </label>
-        <div className="relative">
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-foreground">
+            Primary State of Residence
+          </label>
+          <div className="relative">
+            <select
+              {...register('state')}
+              className="w-full cursor-pointer appearance-none rounded-xl border border-input bg-background px-4 py-4 text-lg text-foreground shadow-sm transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option value="">Select a state...</option>
+              {US_STATES.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </select>
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-muted-foreground">
+              <ChevronDown className="size-5" />
+            </div>
+          </div>
+          {errors.state && (
+            <p className="mt-2 text-sm text-destructive">{errors.state.message}</p>
+          )}
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="city" className="block text-sm font-medium text-foreground">
+            City or Locality
+          </label>
+          <input
+            id="city"
+            type="text"
+            {...register('city')}
+            className="w-full rounded-xl border border-input bg-background px-4 py-4 text-lg text-foreground shadow-sm transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="filingStatus" className="block text-sm font-medium text-foreground">
+            Filing Status
+          </label>
           <select
-            {...register('state')}
+            id="filingStatus"
+            {...register('filingStatus')}
             className="w-full cursor-pointer appearance-none rounded-xl border border-input bg-background px-4 py-4 text-lg text-foreground shadow-sm transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary"
           >
-            <option value="">Select a state...</option>
-            {US_STATES.map((state) => (
-              <option key={state} value={state}>
-                {state}
-              </option>
-            ))}
+            <option value="single">Single</option>
+            <option value="married_jointly">Married filing jointly</option>
+            <option value="married_separately">Married filing separately</option>
+            <option value="head_of_household">Head of household</option>
           </select>
-          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-muted-foreground">
-            <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </div>
         </div>
-        {errors.state && (
-          <p className="mt-2 text-sm text-destructive">{errors.state.message}</p>
-        )}
       </div>
     </div>
   );

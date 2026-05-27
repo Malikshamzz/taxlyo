@@ -33,7 +33,7 @@ describe("deduction golden cases", () => {
       leasePayments: 0,
     });
 
-    expect(result.standardMileageAmount).toBe(3350);
+    expect(result.standardMileageAmount).toBe(3625);
     expect(result.actualExpenseAmount).toBe(3000);
     expect(result.optimalMethod).toBe("standard_mileage");
   });
@@ -67,7 +67,7 @@ describe("deduction golden cases", () => {
     });
 
     expect(result.chosenDeductionType).toBe("standard");
-    expect(result.standardDeductionAmount).toBe(15400);
-    expect(result.totalDeductionsValue).toBeGreaterThan(15400);
+    expect(result.standardDeductionAmount).toBe(16100);
+    expect(result.totalDeductionsValue).toBeGreaterThan(16100);
   });
 });

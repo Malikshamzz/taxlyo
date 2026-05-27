@@ -30,6 +30,6 @@ export function simulationFormToProfile(input: SimulationFormInput): TaxProfile 
     quarterlyPayments: [],
     goals: [{ type: "reduce_liability" }],
     lastYearTaxLiability: Math.round(input.income * 0.18),
-    growthRate: 0.05,
+    growthRate: input.growthRate / 100,
   };
 }

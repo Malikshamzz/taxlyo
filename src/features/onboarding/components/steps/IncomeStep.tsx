@@ -62,6 +62,65 @@ export function IncomeStep() {
       {errors.estimatedIncome && (
         <p className="mt-4 text-sm text-destructive">{errors.estimatedIncome.message}</p>
       )}
+
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label htmlFor="retirementPlanType" className="block text-sm font-medium text-foreground">
+            Retirement Plan
+          </label>
+          <select
+            id="retirementPlanType"
+            {...register('retirementPlanType')}
+            className="w-full rounded-xl border border-input bg-background px-4 py-3 text-base text-foreground shadow-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            <option value="none">None yet</option>
+            <option value="traditional_ira">Traditional IRA</option>
+            <option value="sep_ira">SEP IRA</option>
+            <option value="solo_401k">Solo 401(k)</option>
+            <option value="employer_401k">Employer 401(k)</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="annualRetirementContribution" className="block text-sm font-medium text-foreground">
+            Annual Retirement Contribution
+          </label>
+          <input
+            id="annualRetirementContribution"
+            type="number"
+            min="0"
+            {...register('annualRetirementContribution', { valueAsNumber: true })}
+            className="w-full rounded-xl border border-input bg-background px-4 py-3 text-base text-foreground shadow-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="healthcareDeductionEstimate" className="block text-sm font-medium text-foreground">
+            Healthcare Deductions
+          </label>
+          <input
+            id="healthcareDeductionEstimate"
+            type="number"
+            min="0"
+            {...register('healthcareDeductionEstimate', { valueAsNumber: true })}
+            className="w-full rounded-xl border border-input bg-background px-4 py-3 text-base text-foreground shadow-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="quarterlyPaymentPreference" className="block text-sm font-medium text-foreground">
+            Quarterly Plan
+          </label>
+          <select
+            id="quarterlyPaymentPreference"
+            {...register('quarterlyPaymentPreference')}
+            className="w-full rounded-xl border border-input bg-background px-4 py-3 text-base text-foreground shadow-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            <option value="safe_harbor">Safe harbor</option>
+            <option value="current_year">Current year</option>
+            <option value="manual">Manual</option>
+            <option value="none">Not needed</option>
+          </select>
+        </div>
+      </div>
     </div>
   );
 }

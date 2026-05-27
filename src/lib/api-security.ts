@@ -17,17 +17,17 @@ const rateLimitCache = new Map<string, RateLimitBucket>();
 
 const LIMIT_WINDOW_MS = 60000; // 1 minute
 const MAX_REQUESTS = 60; // 60 requests per minute
-const REFILL_RATE = MAX_REQUESTS / LIMIT_WINDOW_MS; // tokens per ms
 
-function checkRateLimit(key: string): boolean {
+function checkRateLimit(key: string, maxRequests = MAX_REQUESTS, windowMs = LIMIT_WINDOW_MS): boolean {
   const now = Date.now();
   let bucket = rateLimitCache.get(key);
+  const refillRate = maxRequests / windowMs;
 
   if (!bucket) {
-    bucket = { tokens: MAX_REQUESTS, lastRefill: now };
+    bucket = { tokens: maxRequests, lastRefill: now };
   } else {
     const elapsed = now - bucket.lastRefill;
-    bucket.tokens = Math.min(MAX_REQUESTS, bucket.tokens + elapsed * REFILL_RATE);
+    bucket.tokens = Math.min(maxRequests, bucket.tokens + elapsed * refillRate);
     bucket.lastRefill = now;
   }
 
@@ -80,11 +80,16 @@ export function withApiSecurity<TSchema extends z.ZodTypeAny = z.ZodTypeAny>(
   ) => Promise<NextResponse>
 ) {
   return async (req: NextRequest, routeContext?: any) => {
+    const requestId =
+      req.headers.get('x-request-id') ??
+      (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}`);
+
     try {
       // 1. Rate Limiting
       const ip = req.headers.get('x-forwarded-for') || (req as any).ip || 'anonymous';
-      const rateLimitKey = `rl:${ip}`;
-      if (!checkRateLimit(rateLimitKey)) {
+      const routeKey = `${req.method}:${req.nextUrl.pathname}`;
+      const rateLimitKey = `rl:${routeKey}:${ip}`;
+      if (!checkRateLimit(rateLimitKey, options.rateLimit?.max, options.rateLimit?.windowMs)) {
         throw new RateLimitError('Too many requests. Please try again later.');
       }
 
@@ -141,23 +146,30 @@ export function withApiSecurity<TSchema extends z.ZodTypeAny = z.ZodTypeAny>(
       const params = routeContext?.params ? await routeContext.params : undefined;
 
       // Execute actual handler
-      return await handler(req as any, { payload, supabase, params });
+      const response = await handler(req as any, { payload, supabase, params });
+      response.headers.set('x-request-id', requestId);
+      response.headers.set('x-content-type-options', 'nosniff');
+      return response;
     } catch (error: any) {
-      console.error('[API Security Error]:', error);
+      console.error('[API Security Error]:', { requestId, error });
 
       const status = error.statusCode || 500;
       const code = error.code || 'INTERNAL_SERVER_ERROR';
 
-      return NextResponse.json(
+      const response = NextResponse.json(
         {
           error: {
             message: error.message || 'An unexpected error occurred.',
             code,
             details: error.details || undefined,
+            requestId,
           },
         },
         { status }
       );
+      response.headers.set('x-request-id', requestId);
+      response.headers.set('x-content-type-options', 'nosniff');
+      return response;
     }
   };
 }

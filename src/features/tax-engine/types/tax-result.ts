@@ -21,6 +21,13 @@ export interface StateTaxResult {
     taxableAmountInBracket: number;
     taxCharged: number;
   }[];
+  stateIncomeTax?: number;
+  localIncomeTax?: number;
+  payrollTax?: number;
+  capitalGainsTax?: number;
+  creditsApplied?: number;
+  allocationPercent?: number;
+  warnings?: string[];
 }
 
 export interface SelfEmploymentTaxResult {
@@ -31,6 +38,9 @@ export interface SelfEmploymentTaxResult {
   additionalMedicareTax: number;
   totalSelfEmploymentTax: number;
   deductiblePortion: number; // 50% of SE tax, deductible on Form 1040 Schedule 1
+  socialSecurityWageBase?: number;
+  additionalMedicareTaxableEarnings?: number;
+  deductibleSocialSecurityAndMedicareTax?: number;
 }
 
 export interface TaxCalculationResult {

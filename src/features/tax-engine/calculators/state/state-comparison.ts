@@ -1,6 +1,7 @@
 import { STATE_SPECIFIC_RULES } from './state-rules';
 import { calculateStateIncomeTax } from './calculate-state-tax';
 import { FilingStatus } from '../../constants/federal-brackets';
+import { ALL_STATE_CODES } from '@/data/tax/2026/states/income-tax';
 
 export interface StateComparisonItem {
   stateCode: string;
@@ -14,14 +15,14 @@ export interface StateComparisonItem {
 
 /**
  * Compares the total state-level tax burden (income tax + entity franchise fee + gross receipts tax)
- * across the initial states (CA, NY, TX, FL, WA) for a given scenario.
+ * across every US state plus DC for a given scenario.
  */
 export function compareStateTaxes(
   grossIncome: number,
   taxableIncome: number,
   filingStatus: FilingStatus
 ): StateComparisonItem[] {
-  const states = ['CA', 'NY', 'TX', 'FL', 'WA'];
+  const states = ALL_STATE_CODES;
 
   const results: StateComparisonItem[] = states.map(state => {
     const rules = STATE_SPECIFIC_RULES[state];

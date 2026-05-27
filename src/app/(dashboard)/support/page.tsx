@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { HelpCircle, Mail, MessageSquare, BookOpen, ShieldAlert } from 'lucide-react';
-import Link from 'next/link';
 
 export const metadata = {
   title: 'Support Center | TaxLayer',
@@ -15,7 +14,7 @@ export default async function SupportPage() {
   let profile;
   try {
     profile = await getProfile();
-  } catch (e) {
+  } catch {
     profile = null;
   }
 
@@ -111,13 +110,8 @@ export default async function SupportPage() {
             </div>
 
             <Button
-              type="button"
+              type="submit"
               className="px-6"
-              onClick={() => {
-                // Since this is a support mock, we display a nice toast notification
-                // client-side inside standard onClick helper
-                alert('Support request submitted! We will reach out to you within 24 hours.');
-              }}
             >
               Submit Ticket
             </Button>

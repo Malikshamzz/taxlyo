@@ -3,6 +3,7 @@
 import { createClient } from '@/services/supabase/server';
 import { taxReturnSchema, taxReturnUpdateSchema } from '@/schemas';
 import { revalidatePath } from 'next/cache';
+import type { TaxReturnInsert, TaxReturnUpdate } from '../types';
 
 /**
  * Server-side mutations for tax returns.
@@ -22,12 +23,14 @@ export async function createTaxReturn(formData: FormData) {
     total_deductions: Number(raw.total_deductions ?? 0),
   });
 
+  const taxReturn: TaxReturnInsert = { ...parsed, user_id: user.id, status: 'draft' };
+
   const { error } = await supabase
     .from('tax_returns')
-    .insert({ ...parsed, user_id: user.id, status: 'draft' as const } as never);
+    .insert(taxReturn);
 
   if (error) throw error;
-  revalidatePath('/dashboard/tax-returns');
+  revalidatePath('/tax-returns');
 }
 
 export async function updateTaxReturn(id: string, formData: FormData) {
@@ -36,16 +39,16 @@ export async function updateTaxReturn(id: string, formData: FormData) {
   if (!user) throw new Error('Unauthorized');
 
   const raw = Object.fromEntries(formData);
-  const parsed = taxReturnUpdateSchema.parse(raw);
+  const parsed: TaxReturnUpdate = taxReturnUpdateSchema.parse(raw);
 
   const { error } = await supabase
     .from('tax_returns')
-    .update(parsed as never)
+    .update(parsed)
     .eq('id', id)
     .eq('user_id', user.id);
 
   if (error) throw error;
-  revalidatePath(`/dashboard/tax-returns/${id}`);
+  revalidatePath(`/tax-returns/${id}`);
 }
 
 export async function deleteTaxReturn(id: string) {
@@ -60,5 +63,5 @@ export async function deleteTaxReturn(id: string) {
     .eq('user_id', user.id);
 
   if (error) throw error;
-  revalidatePath('/dashboard/tax-returns');
+  revalidatePath('/tax-returns');
 }

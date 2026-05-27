@@ -2,13 +2,44 @@
 
 import { createClient } from '@/services/supabase/server';
 import { revalidatePath } from 'next/cache';
+import type { IncomeEntryInsert, IncomeType, SimulationInsert } from '../types';
+
+const INCOME_TYPES = new Set<IncomeType>([
+  'w2',
+  '1099_misc',
+  '1099_nec',
+  'dividend',
+  'interest',
+  'capital_gains',
+  'rental',
+  'other',
+]);
+
+function parseIncomeType(value: FormDataEntryValue | null): IncomeType {
+  return typeof value === 'string' && INCOME_TYPES.has(value as IncomeType)
+    ? (value as IncomeType)
+    : 'other';
+}
+
+function createPrimarySimulation(userId: string): SimulationInsert {
+  return {
+    user_id: userId,
+    name: 'Primary Simulation',
+    tax_year: 2026,
+    status: 'active',
+    is_primary: true,
+    filing_status: 'single',
+    calculation_snapshot: {},
+    ai_context: {},
+  };
+}
 
 export async function addIncomeEntry(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
 
-  const type = formData.get('income_type') as string;
+  const type = parseIncomeType(formData.get('income_type'));
   const amount = parseFloat(formData.get('amount') as string);
   const description = formData.get('description') as string;
 
@@ -23,16 +54,7 @@ export async function addIncomeEntry(formData: FormData) {
   if (!primarySimulation) {
     const { data: newSim, error: newSimError } = await supabase
       .from('simulations')
-      .insert({
-        user_id: user.id,
-        name: 'Primary Simulation',
-        tax_year: 2026,
-        status: 'active',
-        is_primary: true,
-        filing_status: 'single',
-        calculation_snapshot: {},
-        ai_context: {}
-      } as any)
+      .insert(createPrimarySimulation(user.id))
       .select('id')
       .single();
 
@@ -41,15 +63,15 @@ export async function addIncomeEntry(formData: FormData) {
   }
 
   // 2. Insert income entry
-  const { error } = await supabase
-    .from('simulation_income')
-    .insert({
-      simulation_id: primarySimulation.id,
-      income_type: type as any,
-      amount,
-      description,
-      metadata: {}
-    } as any);
+  const incomeInsert: IncomeEntryInsert = {
+    simulation_id: primarySimulation.id,
+    income_type: type,
+    amount: Number.isFinite(amount) ? amount : 0,
+    description,
+    metadata: {},
+  };
+
+  const { error } = await supabase.from('simulation_income').insert(incomeInsert);
 
   if (error) throw error;
   revalidatePath('/income');

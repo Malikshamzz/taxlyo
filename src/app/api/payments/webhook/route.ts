@@ -1,74 +1,91 @@
-import { NextResponse } from 'next/server';
-import { headers } from 'next/headers';
-import { createClient } from '@/services/supabase/server';
-import { Database } from '@/types/database';
+import { headers } from "next/headers";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { billingPlanIdSchema } from "@/billing/plans";
+import { createAdminClient } from "@/services/supabase/admin";
+import type { Database, Json } from "@/types/database";
 
-/**
- * Payments webhook endpoint.
- * Expected request:
- *   - Method: POST
- *   - Header `x-webhook-secret` must match env var `PAYMENTS_WEBHOOK_SECRET`.
- *   - JSON body with payment data.
- *
- * This endpoint stores the received payment record in the `payments` table.
- * It includes basic CSRF (shared secret) verification to protect against
- * unauthorized calls.
- */
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const paymentWebhookSchema = z.object({
+  user_id: z.string().uuid(),
+  amount: z.coerce.number().nonnegative(),
+  currency: z.string().length(3).transform((value) => value.toUpperCase()),
+  status: z.enum(["pending", "paid", "failed", "refunded"]),
+  provider: z.string().min(1).max(40).default("stripe"),
+  provider_payment_id: z.string().min(1).max(160).nullable().optional(),
+  organization_id: z.string().uuid().nullable().optional(),
+  plan_id: billingPlanIdSchema.nullable().optional(),
+  billing_status: z.enum(["trialing", "active", "past_due", "canceled", "internal"]).optional(),
+});
+
+function asJsonRecord(value: Json | null | undefined): Record<string, Json> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return value as Record<string, Json>;
+}
+
 export async function POST(req: Request) {
-  // Verify shared secret header
-  const secretHeader = headers().get('x-webhook-secret');
+  const secretHeader = (await headers()).get("x-webhook-secret");
   const expectedSecret = process.env.PAYMENTS_WEBHOOK_SECRET;
 
   if (!expectedSecret || secretHeader !== expectedSecret) {
-    return new NextResponse(JSON.stringify({ error: 'Invalid webhook secret' }), {
-      status: 403,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return NextResponse.json({ error: "Invalid webhook secret" }, { status: 403 });
   }
 
-  let payload: unknown;
-  try {
-    payload = await req.json();
-  } catch (e) {
-    return new NextResponse(JSON.stringify({ error: 'Invalid JSON payload' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  const rawPayload = await req.json().catch(() => null);
+  const parsed = paymentWebhookSchema.safeParse(rawPayload);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid payload structure", details: parsed.error.flatten().fieldErrors },
+      { status: 422 }
+    );
   }
 
-  // Basic shape validation – you can replace with Zod schema if needed
-  if (
-    typeof payload !== 'object' ||
-    payload === null ||
-    !('user_id' in payload) ||
-    !('amount' in payload) ||
-    !('currency' in payload) ||
-    !('status' in payload)
-  ) {
-    return new NextResponse(JSON.stringify({ error: 'Invalid payload structure' }), {
-      status: 422,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
+  const payload = parsed.data;
+  const supabase = createAdminClient();
+  const paymentInsert: Database["public"]["Tables"]["payments"]["Insert"] = {
+    user_id: payload.user_id,
+    amount: payload.amount,
+    currency: payload.currency,
+    status: payload.status,
+    provider: payload.provider,
+    provider_payment_id: payload.provider_payment_id ?? null,
+  };
 
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from('payments')
-    .insert(payload as Database['public']['Tables']['payments']['Insert'])
-    .select()
-    .single();
+  const { data, error } = await supabase.from("payments").insert(paymentInsert).select().single();
 
   if (error) {
-    console.error('Failed to store payment webhook:', error);
-    return new NextResponse(JSON.stringify({ error: 'Database error' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    console.error("Failed to store payment webhook:", error);
+    return NextResponse.json({ error: "Database error" }, { status: 500 });
   }
 
-  return new NextResponse(JSON.stringify({ success: true, record: data }), {
-    status: 201,
-    headers: { 'Content-Type': 'application/json' },
-  });
+  if (payload.organization_id && payload.plan_id) {
+    const { data: organization } = await supabase
+      .from("organizations")
+      .select("metadata")
+      .eq("id", payload.organization_id)
+      .maybeSingle();
+    const metadata = asJsonRecord(organization?.metadata ?? {});
+
+    await supabase
+      .from("organizations")
+      .update({
+        billing_status: payload.billing_status ?? (payload.status === "paid" ? "active" : "past_due"),
+        metadata: {
+          ...metadata,
+          billing: {
+            ...asJsonRecord(metadata.billing),
+            plan_id: payload.plan_id,
+            provider: payload.provider,
+            provider_payment_id: payload.provider_payment_id ?? null,
+            updated_at: new Date().toISOString(),
+          },
+        },
+      })
+      .eq("id", payload.organization_id);
+  }
+
+  return NextResponse.json({ success: true, record: data }, { status: 201 });
 }
