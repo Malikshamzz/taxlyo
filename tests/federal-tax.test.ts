@@ -34,6 +34,21 @@ describe("federal tax golden cases", () => {
     expect(result.deductiblePortion).toBe(7064.78);
   });
 
+  it("coordinates self-employment tax with W-2 Social Security cap and Additional Medicare", () => {
+    const result = calculateSelfEmploymentTax(100000, "single", {
+      taxYear: 2026,
+      w2SocialSecurityWages: 184500,
+      w2MedicareWages: 184500,
+    });
+
+    expect(result.socialSecurityTax).toBe(0);
+    expect(result.medicareTax).toBe(2678.15);
+    expect(result.additionalMedicareTaxableEarnings).toBe(76850);
+    expect(result.additionalMedicareTax).toBe(691.65);
+    expect(result.totalSelfEmploymentTax).toBe(3369.8);
+    expect(result.deductiblePortion).toBe(1339.08);
+  });
+
   it("runs comprehensive federal liability with credits, capital gains, and payroll", () => {
     const result = calculateComprehensiveFederalTax({
       taxYear: 2026,

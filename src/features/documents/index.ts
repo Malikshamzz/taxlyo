@@ -1,2 +1,2 @@
-export { getDocuments, getDocumentById } from './server/queries';
-export { deleteDocument, uploadDocumentAction } from './server/mutations';
+export { getDocuments, getDocumentsForPage, getDocumentById } from './server/queries';
+export { deleteDocument } from './server/mutations';

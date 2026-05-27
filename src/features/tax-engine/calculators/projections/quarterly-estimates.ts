@@ -4,6 +4,7 @@ export interface QuarterlyEstimatesInput {
   projectedTaxLiability: number;
   lastYearTaxLiability: number;
   grossIncome: number;
+  priorYearAdjustedGrossIncome?: number;
 }
 
 /**
@@ -25,8 +26,9 @@ export function calculateQuarterlyEstimates(
   // 1. Safe Harbor: 90% of current year
   const currentYearSafeHarborLimit = projectedTaxLiability * 0.90;
 
-  // 2. Safe Harbor: 100% of last year (110% if gross income > $150,000)
-  const isHighIncome = grossIncome > 150000;
+  // 2. Safe Harbor: 100% of last year (110% if prior-year AGI was > $150,000)
+  const safeHarborAgi = input.priorYearAdjustedGrossIncome ?? grossIncome;
+  const isHighIncome = safeHarborAgi > 150000;
   const lastYearMultiplier = isHighIncome ? 1.10 : 1.00;
   const lastYearSafeHarborLimit = lastYearTaxLiability * lastYearMultiplier;
 
@@ -34,6 +36,9 @@ export function calculateQuarterlyEstimates(
   const safeHarborTotal = Number(
     Math.min(currentYearSafeHarborLimit, lastYearSafeHarborLimit).toFixed(2)
   );
+  const safeHarborMethod = currentYearSafeHarborLimit <= lastYearSafeHarborLimit
+    ? "90% of projected current-year tax liability"
+    : `${isHighIncome ? '110%' : '100%'} of last year's tax liability`;
 
   // If safe harbor is negative/zero (e.g. no tax liability last year and this year), payment is 0
   const annualTarget = safeHarborTotal > 0 ? safeHarborTotal : projectedTaxLiability;
@@ -45,7 +50,7 @@ export function calculateQuarterlyEstimates(
       dueDate: `${currentYear}-04-15`,
       projectedIncomeForQuarter: Number((grossIncome / 4).toFixed(2)),
       recommendedPayment: quarterlyPaymentAmount,
-      paymentExplanation: `Q1 estimated payment. Based on ${isHighIncome ? '110%' : '100%'} of last year's tax liability Safe Harbor rule.`,
+      paymentExplanation: `Q1 estimated payment. Based on ${safeHarborMethod} safe harbor.`,
       isPaid: false
     },
     {
@@ -53,7 +58,7 @@ export function calculateQuarterlyEstimates(
       dueDate: `${currentYear}-06-15`,
       projectedIncomeForQuarter: Number((grossIncome / 4).toFixed(2)),
       recommendedPayment: quarterlyPaymentAmount,
-      paymentExplanation: `Q2 estimated payment. Based on ${isHighIncome ? '110%' : '100%'} of last year's tax liability Safe Harbor rule.`,
+      paymentExplanation: `Q2 estimated payment. Based on ${safeHarborMethod} safe harbor.`,
       isPaid: false
     },
     {
@@ -61,7 +66,7 @@ export function calculateQuarterlyEstimates(
       dueDate: `${currentYear}-09-15`,
       projectedIncomeForQuarter: Number((grossIncome / 4).toFixed(2)),
       recommendedPayment: quarterlyPaymentAmount,
-      paymentExplanation: `Q3 estimated payment. Based on ${isHighIncome ? '110%' : '100%'} of last year's tax liability Safe Harbor rule.`,
+      paymentExplanation: `Q3 estimated payment. Based on ${safeHarborMethod} safe harbor.`,
       isPaid: false
     },
     {
@@ -69,7 +74,7 @@ export function calculateQuarterlyEstimates(
       dueDate: `${currentYear + 1}-01-15`,
       projectedIncomeForQuarter: Number((grossIncome / 4).toFixed(2)),
       recommendedPayment: quarterlyPaymentAmount,
-      paymentExplanation: `Q4 estimated payment. Based on ${isHighIncome ? '110%' : '100%'} of last year's tax liability Safe Harbor rule.`,
+      paymentExplanation: `Q4 estimated payment. Based on ${safeHarborMethod} safe harbor.`,
       isPaid: false
     }
   ];

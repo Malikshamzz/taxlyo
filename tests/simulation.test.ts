@@ -6,6 +6,8 @@ import {
   generateTaxEngineReport,
   runTaxCalculationPipeline,
 } from "../src/services/tax-engine";
+import { TaxSimulation } from "../src/features/tax-engine/models/simulation";
+import { TaxEngineService } from "../src/features/tax-engine/services";
 
 describe("simulation pipeline golden cases", () => {
   it("returns the AI-ready structured output shape", () => {
@@ -63,5 +65,42 @@ describe("simulation pipeline golden cases", () => {
         state: "ZZ",
       })
     ).toThrow(MissingStateDataError);
+  });
+
+  it("reduces self-employment tax by business expenses before applying standard and QBI deductions", () => {
+    const result = TaxEngineService.calculate(new TaxSimulation({
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "Business expense regression",
+      taxYear: 2026,
+      filingStatus: "single",
+      businessType: "sole_proprietorship",
+      state: "TX",
+      incomeSources: [{ type: "1099_nec", amount: 100000, description: "Consulting" }],
+      deductions: [{ category: "business", amount: 20000, description: "Subcontractors" }],
+      isPrimary: true,
+    }));
+
+    expect(result.selfEmploymentTax.netEarnings).toBe(73880);
+    expect(result.totalDeductions).toBeGreaterThan(16100);
+    expect(result.netAfterTaxIncome).toBeLessThan(80000);
+    expect(result.netAfterTaxIncome).toBeGreaterThan(50000);
+  });
+
+  it("does not double count S-Corp owner salary on top of net business profit", () => {
+    const result = TaxEngineService.calculate(new TaxSimulation({
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "S-Corp salary regression",
+      taxYear: 2026,
+      filingStatus: "single",
+      businessType: "s_corp",
+      state: "TX",
+      incomeSources: [{ type: "1099_nec", amount: 100000, description: "Agency revenue" }],
+      deductions: [{ category: "business", amount: 20000, description: "Operating costs" }],
+      isPrimary: true,
+    }));
+
+    expect(result.selfEmploymentTax.totalSelfEmploymentTax).toBe(0);
+    expect(result.taxableIncome).toBeLessThan(80000);
+    expect(result.effectiveTaxRate).toBeLessThan(0.2);
   });
 });

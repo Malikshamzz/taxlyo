@@ -101,7 +101,7 @@ export default function SecurityPage() {
             We implement RLS at the database layer (PostgreSQL). Every single query executed on behalf of the client includes a cryptographic validation token matching the authenticated session. This ensures that:
           </p>
           <ul className="list-disc pl-6 space-y-3">
-            <li>Users can never access other users' data rows.</li>
+            <li>Users can never access other users&apos; data rows.</li>
             <li>System administration tasks cannot bypass isolation rules.</li>
             <li>All access requests are tracked in secure audit logs.</li>
           </ul>

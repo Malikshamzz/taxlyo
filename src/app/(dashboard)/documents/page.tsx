@@ -1,6 +1,7 @@
 import { DashboardShell, PageHeader } from '@/features/dashboard';
-import { getDocuments } from '@/features/documents';
+import { getDocumentsForPage } from '@/features/documents';
 import { DocumentVault } from '@/features/documents/components/document-vault';
+import { AlertTriangle } from 'lucide-react';
 import { Suspense } from 'react';
 
 export const metadata = {
@@ -8,10 +9,22 @@ export const metadata = {
   description: 'Upload and parse your tax forms and business expense receipts.',
 };
 
-async function DocumentsContent() {
-  const documents = await getDocuments();
+export const dynamic = 'force-dynamic';
 
-  return <DocumentVault initialDocuments={documents} />;
+async function DocumentsContent() {
+  const { documents, error } = await getDocumentsForPage();
+
+  return (
+    <>
+      {error && (
+        <div className="mt-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>{error}</p>
+        </div>
+      )}
+      <DocumentVault initialDocuments={documents} uploadsDisabled={Boolean(error)} />
+    </>
+  );
 }
 
 export default function DocumentsPage() {

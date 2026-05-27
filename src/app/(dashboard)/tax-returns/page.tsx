@@ -4,12 +4,12 @@ import {
   TAX_RETURN_FILING_STATUS_OPTIONS,
   createTaxReturn,
   deleteTaxReturn,
-  getTaxReturns,
+  getTaxReturnsForPage,
 } from '@/features/tax-returns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Trash2, Plus, Calendar, FolderHeart } from 'lucide-react';
+import { Trash2, Plus, Calendar, FolderHeart, AlertTriangle } from 'lucide-react';
 import { formatCurrency } from '@/features/dashboard/utils/format';
 
 export const metadata = {
@@ -17,8 +17,10 @@ export const metadata = {
   description: 'Log and review past tax returns and annual compliance filings.',
 };
 
+export const dynamic = 'force-dynamic';
+
 export default async function TaxReturnsPage() {
-  const returns = await getTaxReturns();
+  const { taxReturns: returns, error } = await getTaxReturnsForPage();
 
   async function handleDelete(formData: FormData) {
     'use server';
@@ -38,6 +40,13 @@ export default async function TaxReturnsPage() {
         title="Filing History & Archive"
         description="Log previous years' federal filings to verify safe-harbor targets and build historical tax profile insights."
       />
+
+      {error && (
+        <div className="mt-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>{error}</p>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px] mt-6">
         {/* Returns List */}
@@ -65,7 +74,7 @@ export default async function TaxReturnsPage() {
                       <p className="font-semibold text-slate-900">{item.tax_year} Federal Return</p>
                       <div className="flex items-center space-x-3 mt-1 text-xs text-muted-foreground">
                         <span>Status: {TAX_RETURN_FILING_STATUS_LABELS[item.filing_status]}</span>
-                        <span>•</span>
+                        <span>|</span>
                         <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-100 capitalize">
                           {item.status}
                         </span>

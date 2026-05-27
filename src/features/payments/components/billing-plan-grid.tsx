@@ -57,7 +57,7 @@ export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
         </div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-4">
+      <div className="grid gap-4 lg:grid-cols-3">
         {BILLING_PLANS.map((plan) => {
           const isCurrent = plan.id === overview.currentPlanId;
           const isPending = pendingPlanId === plan.id;
@@ -85,7 +85,7 @@ export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
 
               <div className="mt-4">
                 <span className="text-3xl font-semibold">{formatPlanPrice(plan)}</span>
-                {plan.monthlyPrice !== null && <span className="text-sm text-muted-foreground"> / month</span>}
+                <span className="text-sm text-muted-foreground"> / month</span>
               </div>
 
               <p className="mt-2 text-xs text-muted-foreground">{plan.recommendedFor}</p>
@@ -100,9 +100,16 @@ export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
               </ul>
 
               <div className="mt-5 rounded-md border bg-background px-3 py-2 text-xs text-muted-foreground">
-                {plan.limits.reportExports === "unlimited"
-                  ? "Unlimited report exports"
-                  : `${plan.limits.reportExports} report exports per month`}
+                <p>
+                  {plan.limits.reportExports === "unlimited"
+                    ? "Unlimited report exports"
+                    : `${plan.limits.reportExports} report exports per month`}
+                </p>
+                <p className="mt-1">
+                  {plan.limits.aiRecommendationCredits === "unlimited"
+                    ? "Unlimited AI recommendation credits"
+                    : `${plan.limits.aiRecommendationCredits} AI recommendation credits per month`}
+                </p>
               </div>
 
               <Button
@@ -113,7 +120,7 @@ export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
                 onClick={() => selectPlan(plan.id)}
               >
                 {isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-                {isCurrent ? "Current plan" : plan.monthlyPrice === null ? "Contact sales" : "Choose plan"}
+                {isCurrent ? "Current plan" : "Choose plan"}
               </Button>
             </section>
           );

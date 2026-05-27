@@ -2,16 +2,17 @@
 
 import React, { useTransition, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { uploadDocumentAction, deleteDocument } from '../server/mutations';
+import { deleteDocument } from '../server/mutations';
 import { FileText, Trash2, Upload, Loader2, FileDown, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Document } from '@/types/database';
 
 interface DocumentVaultProps {
   initialDocuments: Document[];
+  uploadsDisabled?: boolean;
 }
 
-export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
+export function DocumentVault({ initialDocuments, uploadsDisabled = false }: DocumentVaultProps) {
   const [isPending, startTransition] = useTransition();
   const [docs, setDocs] = useState(initialDocuments);
   const [dragActive, setDragActive] = useState(false);
@@ -53,6 +54,11 @@ export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
   };
 
   const uploadFile = (file: File) => {
+    if (uploadsDisabled) {
+      toast.error('Document uploads are temporarily unavailable.');
+      return;
+    }
+
     if (file.size > 10 * 1024 * 1024) {
       toast.error('File size exceeds the 10MB limit.');
       return;
@@ -60,9 +66,22 @@ export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
 
     startTransition(async () => {
       try {
-        const newDoc = await uploadDocumentAction(file.name, file.type, file.size);
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const response = await fetch('/api/documents/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        const payload = (await response.json()) as { document?: Document; error?: string };
+
+        if (!response.ok || !payload.document) {
+          throw new Error(payload.error ?? 'Upload failed');
+        }
+
+        const newDoc = payload.document;
         setDocs(prev => [newDoc, ...prev]);
-        toast.success(`Successfully uploaded and parsed ${file.name}`);
+        toast.success(`Successfully uploaded ${file.name}`);
       } catch {
         toast.error('Failed to upload document');
       }
@@ -104,9 +123,13 @@ export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
             onChange={handleChange}
             className="hidden"
             accept=".pdf,.png,.jpg,.jpeg"
+            disabled={uploadsDisabled}
           />
           
-          <label htmlFor="file-upload" className="cursor-pointer flex flex-col items-center gap-3">
+          <label
+            htmlFor="file-upload"
+            className={`flex flex-col items-center gap-3 ${uploadsDisabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+          >
             <div className="p-3 rounded-full bg-primary/10 text-primary">
               {isPending ? (
                 <Loader2 className="h-6 w-6 animate-spin" />
@@ -115,7 +138,10 @@ export function DocumentVault({ initialDocuments }: DocumentVaultProps) {
               )}
             </div>
             <div>
-              <span className="font-semibold text-slate-800">Click to upload</span> or drag and drop
+              <span className="font-semibold text-slate-800">
+                {uploadsDisabled ? 'Uploads unavailable' : 'Click to upload'}
+              </span>
+              {!uploadsDisabled && ' or drag and drop'}
             </div>
             <div className="text-xs text-muted-foreground">
               PDF, PNG, or JPG up to 10MB (e.g. 1099-NEC, expense invoices)

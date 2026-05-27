@@ -9,6 +9,12 @@ import { getFederalTaxRules } from '@/data/tax';
 import { FilingStatus } from '../../constants/federal-brackets';
 import { DeductionCalculationResult, QbiCalculationResult, DeductionCategoryBreakdown } from '../../types/deduction-result';
 
+const BUSINESS_DEDUCTION_CATEGORIES = new Set(['business', 'home_office', 'travel', 'equipment']);
+
+export function isBusinessDeductionCategory(category: string): boolean {
+  return BUSINESS_DEDUCTION_CATEGORIES.has(category);
+}
+
 export function calculateDeductions(
   props: {
     taxYear?: number;
@@ -16,6 +22,7 @@ export function calculateDeductions(
     businessType: 'sole_proprietorship' | 'llc' | 's_corp' | 'c_corp' | 'partnership' | 'other';
     claimedDeductions: { category: string; amount: number; description?: string | null }[];
     netSelfEmploymentIncome: number;
+    qualifiedBusinessIncome?: number;
     seTaxDeductiblePortion: number;
     agiBeforeDeduction: number;
   }
@@ -40,14 +47,32 @@ export function calculateDeductions(
   const categoryBreakdowns: DeductionCategoryBreakdown[] = [];
 
   const categoryMap = new Map<string, number>();
+  let businessExpenseDeductionAmount = 0;
   for (const ded of claimedDeductions) {
-    categoryMap.set(ded.category, (categoryMap.get(ded.category) || 0) + ded.amount);
-    totalItemizedDeductionsClaimed += ded.amount;
+    const amount = Math.max(0, ded.amount);
+    categoryMap.set(ded.category, (categoryMap.get(ded.category) || 0) + amount);
+
+    if (isBusinessDeductionCategory(ded.category)) {
+      businessExpenseDeductionAmount += amount;
+    } else {
+      totalItemizedDeductionsClaimed += amount;
+    }
   }
 
   // Calculate eligible amounts (e.g. medical deduction has a threshold, but for simplified dashboard we take 100%)
   let totalItemizedDeductionsEligible = 0;
   categoryMap.forEach((amount, category) => {
+    if (isBusinessDeductionCategory(category)) {
+      categoryBreakdowns.push({
+        category,
+        totalClaimed: amount,
+        eligibleAmount: amount,
+        disallowedAmount: 0,
+        reason: 'Business expense deducted against business gross income before AGI.',
+      });
+      return;
+    }
+
     let eligible = amount;
     let reason = 'Fully eligible.';
 
@@ -86,9 +111,11 @@ export function calculateDeductions(
     wageLimitReduction: 0
   };
 
-  if (businessType !== 'c_corp' && netSelfEmploymentIncome > 0) {
+  const qualifiedBusinessIncome = Math.max(0, props.qualifiedBusinessIncome ?? netSelfEmploymentIncome);
+
+  if (businessType !== 'c_corp' && qualifiedBusinessIncome > 0) {
     // QBI base is net income minus deductible portion of SE tax
-    const qbiBase = Math.max(0, netSelfEmploymentIncome - seTaxDeductiblePortion);
+    const qbiBase = Math.max(0, qualifiedBusinessIncome - seTaxDeductiblePortion);
     const rawQbiDeduction = qbiBase * federalRules.qbi.deductionRate;
 
     const threshold = federalRules.qbi.threshold[filingStatus];
@@ -129,6 +156,7 @@ export function calculateDeductions(
 
   return {
     standardDeductionAmount,
+    businessExpenseDeductionAmount: Number(businessExpenseDeductionAmount.toFixed(2)),
     totalItemizedDeductionsClaimed: Number(totalItemizedDeductionsClaimed.toFixed(2)),
     totalItemizedDeductionsEligible: Number(totalItemizedDeductionsEligible.toFixed(2)),
     chosenDeductionType,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Json } from "@/types/database";
 
-export const billingPlanIdSchema = z.enum(["starter", "pro", "business", "enterprise"]);
+export const billingPlanIdSchema = z.enum(["starter", "pro", "business"]);
 
 export type BillingPlanId = z.infer<typeof billingPlanIdSchema>;
 
@@ -10,12 +10,14 @@ export interface BillingPlan {
   name: string;
   badge: string;
   description: string;
-  monthlyPrice: number | null;
-  annualPrice: number | null;
+  monthlyPrice: number;
+  annualPrice: number;
   stripePriceEnvKey?: string;
   limits: {
     simulations: number | "unlimited";
     reportExports: number | "unlimited";
+    aiRecommendationCredits: number | "unlimited";
+    smartExpenseInsights: number | "unlimited";
     organizations: number;
     users: number;
   };
@@ -34,6 +36,8 @@ export const BILLING_PLANS: BillingPlan[] = [
     limits: {
       simulations: 3,
       reportExports: 2,
+      aiRecommendationCredits: 5,
+      smartExpenseInsights: 10,
       organizations: 1,
       users: 1,
     },
@@ -56,6 +60,8 @@ export const BILLING_PLANS: BillingPlan[] = [
     limits: {
       simulations: "unlimited",
       reportExports: "unlimited",
+      aiRecommendationCredits: 150,
+      smartExpenseInsights: 300,
       organizations: 1,
       users: 1,
     },
@@ -70,46 +76,28 @@ export const BILLING_PLANS: BillingPlan[] = [
   {
     id: "business",
     name: "Business",
-    badge: "Team",
-    description: "Business entity modeling, S-Corp planning, team workflows, and enhanced reporting.",
+    badge: "Growth",
+    description: "Business entity modeling, S-Corp planning, limited AI deduction intelligence, and enhanced reporting.",
     monthlyPrice: 49,
     annualPrice: 490,
     stripePriceEnvKey: "STRIPE_PRICE_TAXLAYER_BUSINESS",
     limits: {
       simulations: "unlimited",
       reportExports: "unlimited",
-      organizations: 3,
-      users: 5,
+      aiRecommendationCredits: 500,
+      smartExpenseInsights: 1000,
+      organizations: 1,
+      users: 1,
     },
     features: [
       "LLC vs S-Corp comparisons",
       "Business health reports",
-      "Team and advisor access",
+      "AI Write-Off Recommendations",
+      "AI Deduction Intelligence",
+      "Smart Expense Insights",
       "Priority support queue",
     ],
     recommendedFor: "Agencies, ecommerce sellers, and growing SMBs",
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    badge: "Custom",
-    description: "Advanced controls for firms, multi-entity organizations, and high-volume reporting.",
-    monthlyPrice: null,
-    annualPrice: null,
-    stripePriceEnvKey: "STRIPE_PRICE_TAXLAYER_ENTERPRISE",
-    limits: {
-      simulations: "unlimited",
-      reportExports: "unlimited",
-      organizations: 25,
-      users: 50,
-    },
-    features: [
-      "Custom billing and usage limits",
-      "Enterprise audit logs",
-      "Dedicated compliance workflow",
-      "Security review support",
-    ],
-    recommendedFor: "Tax teams, finance teams, and advisory firms",
   },
 ];
 
@@ -140,7 +128,6 @@ export function getStripePriceId(plan: BillingPlan): string | null {
 }
 
 export function formatPlanPrice(plan: BillingPlan) {
-  if (plan.monthlyPrice === null) return "Custom";
   if (plan.monthlyPrice === 0) return "$0";
   return `$${plan.monthlyPrice}`;
 }

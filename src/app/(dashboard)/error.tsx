@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect } from 'react';
+
 export default function DashboardError({
   error,
   unstable_retry,
@@ -7,6 +9,13 @@ export default function DashboardError({
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
+  useEffect(() => {
+    console.error('[DashboardErrorBoundary]', {
+      message: error.message,
+      digest: error.digest,
+    });
+  }, [error]);
+
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center">
       <h2 className="text-xl font-semibold">Something went wrong</h2>

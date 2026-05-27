@@ -15,6 +15,7 @@ export interface QbiCalculationResult {
 
 export interface DeductionCalculationResult {
   standardDeductionAmount: number;
+  businessExpenseDeductionAmount: number;
   totalItemizedDeductionsClaimed: number;
   totalItemizedDeductionsEligible: number;
   chosenDeductionType: 'standard' | 'itemized';

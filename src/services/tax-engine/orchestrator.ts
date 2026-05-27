@@ -14,7 +14,7 @@ export class TaxEngineOrchestrator {
       result,
       trace: createCalculationTrace(profile, {
         formulas: [
-          "S-Corp simulations model 60% of gross income as W-2 salary.",
+          "S-Corp simulations model 60% of net business profit as owner W-2 salary.",
           "QBI deduction is limited by taxable income and modeled phase-out rules.",
         ],
       }),
