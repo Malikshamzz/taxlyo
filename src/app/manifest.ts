@@ -14,26 +14,22 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["finance", "productivity"],
     icons: [
       {
-        src: "/icons/icon-192.png",
-        sizes: "192x192",
-        type: "image/png",
-      },
-      {
-        src: "/icons/icon-512.png",
-        sizes: "512x512",
-        type: "image/png",
+        src: siteConfig.logo,
+        sizes: "any",
+        type: "image/svg+xml",
+        purpose: "maskable",
       },
     ],
     shortcuts: [
       {
         name: "Dashboard",
         url: "/dashboard",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
+        icons: [{ src: siteConfig.logo, sizes: "any", type: "image/svg+xml" }],
       },
       {
         name: "New Return",
         url: "/dashboard/tax-returns/new",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
+        icons: [{ src: siteConfig.logo, sizes: "any", type: "image/svg+xml" }],
       },
     ],
   };

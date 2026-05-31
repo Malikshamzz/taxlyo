@@ -28,7 +28,12 @@ export function Topbar() {
         <div className="hidden sm:block">
           <CommandMenu />
         </div>
-        <Button variant="ghost" size="icon" className="h-9 w-9">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9"
+          aria-label="View notifications"
+        >
           <Icons.bell className="h-4 w-4" />
         </Button>
         <UserNav />

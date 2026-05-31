@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">TaxLayer</title>
+  <rect width="64" height="64" rx="14" fill="#0A66C2"/>
+  <path fill="#FFFFFF" d="M16 18h32v7H35v25h-7V25H16z"/>
+  <path fill="#A7F3D0" d="M39 32h9v6h-9zM39 42h9v6h-9z"/>
+  <path fill="#D7EAFE" d="M16 52h32v4H16z"/>
+</svg>

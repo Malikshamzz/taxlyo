@@ -34,15 +34,15 @@ export const metadata: Metadata = {
   authors: [{ name: siteConfig.creator }],
   metadataBase: new URL(siteConfig.url),
   icons: {
-    icon: "/favicon-gettaxlayer.svg",
-    apple: "/logo-gettaxlayer.svg",
+    icon: siteConfig.logo,
+    apple: siteConfig.logo,
   },
   openGraph: {
     title: siteConfig.name,
     description: siteConfig.description,
     url: siteConfig.url,
     siteName: siteConfig.name,
-    images: [{ url: siteConfig.logo, width: 1254, height: 1254 }],
+    images: [{ url: siteConfig.logo, width: 512, height: 512 }],
   },
 };
 

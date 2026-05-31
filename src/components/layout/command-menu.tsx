@@ -32,33 +32,36 @@ export function CommandMenu() {
       <button
         onClick={() => setOpen(true)}
         className="flex items-center gap-2 rounded-xl border border-border/50 bg-muted/40 px-3 py-2 text-sm text-muted-foreground transition-all duration-200 hover:bg-muted/80 hover:text-foreground hover:shadow-sm w-full md:w-64 focus:outline-none focus:ring-2 focus:ring-primary/20"
-        aria-label="Open command menu"
+        aria-label="Search"
       >
         <Search className="h-4 w-4 shrink-0" />
-        <span className="flex-1 text-left font-medium">Search...</span>
-        <kbd className="pointer-events-none hidden h-5 select-none items-center gap-1 rounded bg-background px-1.5 font-mono text-[10px] font-medium text-muted-foreground ring-1 ring-border sm:flex">
-          <span className="text-xs">⌘</span>K
+        <span className="flex-1 text-left font-medium">Search</span>
+        <kbd
+          className="pointer-events-none hidden h-5 select-none items-center gap-1 rounded bg-background px-1.5 font-mono text-[10px] font-medium text-muted-foreground ring-1 ring-border sm:flex"
+          aria-hidden="true"
+        >
+          Ctrl K
         </kbd>
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent 
-          className="overflow-hidden p-0 sm:max-w-2xl bg-background/95 backdrop-blur-xl border-border/50 shadow-2xl" 
+        <DialogContent
+          className="overflow-hidden p-0 sm:max-w-2xl bg-background/95 backdrop-blur-xl border-border/50 shadow-2xl"
           showCloseButton={false}
         >
           <DialogTitle className="sr-only">Command Menu</DialogTitle>
           <Command className="flex h-[80vh] sm:h-[auto] sm:max-h-[60vh] w-full flex-col bg-transparent text-popover-foreground outline-none" label="Global Command Menu">
             <div className="flex items-center border-b border-border/50 px-4">
               <Search className="mr-3 h-5 w-5 shrink-0 text-muted-foreground" />
-              <Command.Input 
-                placeholder="Type a command or search..." 
+              <Command.Input
+                placeholder="Type a command or search..."
                 className="flex h-14 w-full rounded-md bg-transparent py-3 text-sm font-medium outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
               />
               <kbd className="pointer-events-none hidden h-5 select-none items-center gap-1 rounded bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground sm:flex">
                 ESC
               </kbd>
             </div>
-            
+
             <Command.List className="overflow-y-auto overflow-x-hidden p-2">
               <Command.Empty className="py-10 text-center text-sm text-muted-foreground">
                 No results found.
@@ -111,7 +114,7 @@ export function CommandMenu() {
                 >
                   <Plus className="mr-3 h-4 w-4" />
                   <span>Create Simulation</span>
-                  <span className="ml-auto text-xs text-muted-foreground/60 tracking-widest font-mono">⌘N</span>
+                  <span className="ml-auto text-xs text-muted-foreground/60 tracking-widest font-mono">Ctrl N</span>
                 </Command.Item>
                 <Command.Item
                   onSelect={() => runCommand(() => router.push("/settings"))}
@@ -119,7 +122,7 @@ export function CommandMenu() {
                 >
                   <Settings className="mr-3 h-4 w-4" />
                   <span>Settings</span>
-                  <span className="ml-auto text-xs text-muted-foreground/60 tracking-widest font-mono">⌘,</span>
+                  <span className="ml-auto text-xs text-muted-foreground/60 tracking-widest font-mono">Ctrl ,</span>
                 </Command.Item>
               </Command.Group>
             </Command.List>

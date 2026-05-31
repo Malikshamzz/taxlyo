@@ -10,8 +10,8 @@ const riskBadgeVariants = cva(
   {
     variants: {
       level: {
-        low: "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400 ring-1 ring-inset ring-emerald-500/20",
-        medium: "bg-amber-500/10 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400 ring-1 ring-inset ring-amber-500/20",
+        low: "bg-emerald-500/10 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200 ring-1 ring-inset ring-emerald-500/20",
+        medium: "bg-amber-500/10 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200 ring-1 ring-inset ring-amber-500/20",
         high: "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-red-400 ring-1 ring-inset ring-destructive/20",
         unknown: "bg-muted text-muted-foreground ring-1 ring-inset ring-border/50",
       },

@@ -1,7 +1,5 @@
 "use client"
 
-import * as React from "react"
-import { motion } from "framer-motion"
 import { cn } from "@/lib/utils"
 
 type ConfidenceLevel = "high" | "moderate" | "limited"
@@ -24,16 +22,13 @@ export function ConfidenceIndicator({ level, className }: ConfidenceIndicatorPro
     <div className={cn("flex flex-col gap-1.5", className)}>
       <div className="flex items-center gap-1">
         {[1, 2, 3].map((index) => (
-          <motion.div
+          <div
             key={index}
-            initial={{ opacity: 0.3 }}
-            animate={{ 
-              opacity: index <= config.bars ? 1 : 0.2,
-            }}
             className={cn(
-              "h-1.5 w-6 rounded-full transition-colors",
+              "h-1.5 w-6 rounded-full transition-all duration-300",
               index <= config.bars ? config.color : "bg-muted"
             )}
+            style={{ opacity: index <= config.bars ? 1 : 0.2 }}
           />
         ))}
       </div>

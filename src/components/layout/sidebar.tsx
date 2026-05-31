@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { cn } from "@/lib/utils";
 import { dashboardNav } from "@/config/navigation";
@@ -42,11 +41,7 @@ export function Sidebar() {
               />
               {item.title}
               {isActive && (
-                <motion.div
-                  layoutId="sidebar-active"
-                  className="absolute inset-y-0 left-0 w-1 rounded-r-full bg-primary"
-                  transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                />
+                <span className="absolute inset-y-0 left-0 w-1 rounded-r-full bg-primary" />
               )}
             </Link>
           );

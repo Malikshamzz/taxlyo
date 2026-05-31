@@ -17,7 +17,12 @@ export function MobileNav() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="md:hidden">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="md:hidden"
+          aria-label={open ? "Close navigation menu" : "Open navigation menu"}
+        >
           <Icons.menu className="h-5 w-5" />
           <span className="sr-only">Toggle menu</span>
         </Button>

@@ -1,7 +1,5 @@
 "use client"
 
-import * as React from "react"
-import { motion } from "framer-motion"
 import { WalletIcon } from "@/config/icons"
 import { FintechCardBase, type BaseFintechCardProps } from "./base-card"
 
@@ -37,11 +35,12 @@ export function SavingsCard({ savedAmount, goalAmount, progress, icon, ...props 
         </div>
 
         <div className="relative h-2 w-full overflow-hidden rounded-full bg-muted/60">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: `${safeProgress}%` }}
-            transition={{ duration: 1, delay: props.delay ? props.delay + 0.2 : 0.2, ease: "easeOut" }}
+          <div
             className="absolute inset-y-0 left-0 rounded-full bg-primary"
+            style={{
+              width: `${safeProgress}%`,
+              transition: `width 1000ms ease-out ${(props.delay ?? 0) + 0.2}s`,
+            }}
           />
         </div>
       </div>

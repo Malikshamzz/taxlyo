@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { motion } from "framer-motion"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { Card } from "@/components/ui/card"
@@ -15,8 +14,8 @@ const badgeVariants = cva(
         default: "bg-primary/10 text-primary hover:bg-primary/20",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         destructive: "bg-destructive/10 text-destructive hover:bg-destructive/20",
-        warning: "bg-amber-500/10 text-amber-600 hover:bg-amber-500/20",
-        success: "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20",
+        warning: "bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-200",
+        success: "bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200",
         outline: "text-foreground border border-border",
       },
     },
@@ -71,12 +70,9 @@ export const FintechCardBase = React.forwardRef<HTMLDivElement, BaseFintechCardP
     const isTrendPositive = trend?.isPositive ?? (trend?.value ? trend.value > 0 : true)
 
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        whileHover={{ y: -4, transition: { duration: 0.2 } }}
-        transition={{ duration: 0.4, delay, ease: [0.23, 1, 0.32, 1] }}
-        className="h-full"
+      <div
+        className="h-full transition-transform duration-200 hover:-translate-y-1"
+        style={{ transitionDelay: delay ? `${delay * 1000}ms` : undefined }}
       >
         <Card
           ref={ref}
@@ -103,9 +99,9 @@ export const FintechCardBase = React.forwardRef<HTMLDivElement, BaseFintechCardP
                   )}
                   <div className="space-y-1">
                     {title && (
-                      <h3 className="font-heading text-base font-semibold leading-none tracking-tight text-foreground">
+                      <p className="font-heading text-base font-semibold leading-none tracking-tight text-foreground">
                         {title}
-                      </h3>
+                      </p>
                     )}
                     {description && (
                       <p className="text-sm text-muted-foreground leading-snug">
@@ -154,7 +150,7 @@ export const FintechCardBase = React.forwardRef<HTMLDivElement, BaseFintechCardP
                   <span
                     className={cn(
                       "flex items-center font-medium",
-                      isTrendPositive ? "text-emerald-600 dark:text-emerald-500" : "text-destructive"
+                      isTrendPositive ? "text-emerald-700 dark:text-emerald-300" : "text-destructive"
                     )}
                   >
                     {isTrendPositive ? (
@@ -172,7 +168,7 @@ export const FintechCardBase = React.forwardRef<HTMLDivElement, BaseFintechCardP
             </>
           )}
         </Card>
-      </motion.div>
+      </div>
     )
   }
 )
