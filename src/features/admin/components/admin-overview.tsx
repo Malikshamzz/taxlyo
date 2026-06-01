@@ -11,6 +11,7 @@ import {
 import { adminNav } from "@/config/navigation";
 import {
   adminOverviewMetrics,
+  adminOverviewSections,
   adminOverviewOperations,
   adminRoles,
   launchGateMetrics,
@@ -45,6 +46,18 @@ export function AdminOverview() {
 
       <AdminMetricGrid metrics={adminOverviewMetrics} />
 
+      <div className="space-y-6">
+        {adminOverviewSections.map((section) => (
+          <section key={section.title} className="space-y-3">
+            <div className="max-w-4xl">
+              <h2 className="text-xl font-semibold tracking-normal">{section.title}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{section.description}</p>
+            </div>
+            <AdminMetricGrid metrics={section.metrics} />
+          </section>
+        ))}
+      </div>
+
       <div className="grid gap-4 xl:grid-cols-[1fr_0.9fr]">
         <AdminOperationsTable operations={adminOverviewOperations} />
 
@@ -71,15 +84,15 @@ export function AdminOverview() {
         </Card>
       </div>
 
-      <Card className="rounded-lg">
-        <CardHeader>
-          <CardTitle>Launch Gate Evidence</CardTitle>
-          <CardDescription>Local automation verifies code and calculation gates; external operational gates remain marked for live audit evidence.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <AdminMetricGrid metrics={launchGateMetrics} />
-        </CardContent>
-      </Card>
+      <section className="space-y-3">
+        <div className="max-w-4xl">
+          <h2 className="text-xl font-semibold tracking-normal">Launch Gate Evidence</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Local automation verifies code and calculation gates; external operational gates remain marked for live audit evidence.
+          </p>
+        </div>
+        <AdminMetricGrid metrics={launchGateMetrics} />
+      </section>
 
       <Card className="rounded-lg">
         <CardHeader>

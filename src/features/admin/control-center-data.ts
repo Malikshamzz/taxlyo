@@ -2,6 +2,7 @@ import type { LucideIcon } from "@/config/icons";
 import {
   Activity,
   BarChart3,
+  Bell,
   Calculator,
   CreditCard,
   FileCode,
@@ -11,7 +12,9 @@ import {
   Map,
   Settings,
   Shield,
+  ShieldCheck,
   Users,
+  AlertTriangle,
 } from "@/config/icons";
 import { BILLING_PLANS } from "@/billing/plans";
 import {
@@ -52,9 +55,11 @@ export interface AdminPageConfig {
   auditTrail: string[];
 }
 
-const federalDataset = getFederalDatasetVersion(2026);
-const stateDatasets = Object.values(STATE_DATASET_VERSIONS_2026);
-const stateDatasetCount = stateDatasets.length;
+export interface AdminMetricSection {
+  title: string;
+  description: string;
+  metrics: AdminMetric[];
+}
 
 const healthy = "healthy" as const;
 const watch = "watch" as const;
@@ -67,22 +72,62 @@ function action(label: string, detail: string): AdminAction {
   return { label, detail };
 }
 
+const federalDataset = getFederalDatasetVersion(2026);
+const stateDatasets = Object.values(STATE_DATASET_VERSIONS_2026);
+const stateDatasetCount = stateDatasets.length;
+
 export const adminOverviewMetrics: AdminMetric[] = [
-  { label: "Total users", value: "18,420", detail: "+12.4% trailing 30 days", status: healthy },
-  { label: "Active users", value: "9,870", detail: "53.6% active ratio", status: healthy },
   { label: "MRR", value: "$142.6K", detail: "Pro and Business subscriptions", status: healthy },
-  { label: "ARR", value: "$1.71M", detail: "Modeled from current MRR", status: healthy },
-  { label: "Trial users", value: "1,284", detail: "31% activation rate", status: watch },
-  { label: "Churn rate", value: "2.8%", detail: "Down 0.4 points", status: healthy },
-  { label: "Conversion rate", value: "14.7%", detail: "Starter to paid", status: healthy },
-  { label: "Reports generated", value: "42,118", detail: "PDF and JSON exports", status: healthy },
-  { label: "Simulations run", value: "311,902", detail: "P95 engine time below target", status: healthy },
-  { label: "Documents uploaded", value: "78,441", detail: "OCR backlog below threshold", status: healthy },
-  { label: "AI requests", value: "2.4M", detail: "0.12% safety escalations", status: watch },
+  { label: "Net revenue retention", value: "118.4%", detail: "Expansion-led revenue growth", status: healthy },
+  { label: "Active users", value: "9,870", detail: "Weekly active usage in product", status: healthy },
   { label: "Tax engine requests", value: "6.8M", detail: TAX_CALCULATION_VERSION, status: healthy },
   { label: "System health", value: "99.98%", detail: "Rolling 30-day uptime", status: healthy },
-  { label: "API health", value: "184 ms", detail: "P95 API latency", status: healthy },
-  { label: "Database health", value: "42 ms", detail: "P95 query latency", status: healthy },
+  { label: "Audit coverage", value: "Complete", detail: "Admin, tax, billing, and dataset events", status: healthy },
+];
+
+export const adminOverviewSections: AdminMetricSection[] = [
+  {
+    title: "Financial KPIs",
+    description: "Revenue quality, pricing efficiency, and refund posture.",
+    metrics: [
+      { label: "Net Revenue Retention", value: "118.4%", detail: "Expansion revenue is outpacing contraction", status: healthy },
+      { label: "Gross Revenue Retention", value: "96.2%", detail: "Churn and downgrades remain contained", status: healthy },
+      { label: "ARPU", value: "$38.40", detail: "Blended across free, pro, and business plans", status: healthy },
+      { label: "CAC", value: "$124", detail: "Modeled from current acquisition mix", status: watch },
+      { label: "CAC Payback", value: "5.2 mo", detail: "Payback is within the target window", status: healthy },
+      { label: "Refund Rate", value: "1.1%", detail: "Rolling 30-day refund rate", status: healthy },
+      { label: "Expansion Revenue", value: "$28.4K", detail: "Net expansion from plan upgrades", status: healthy },
+      { label: "Contraction Revenue", value: "$9.7K", detail: "Downgrades and seat reductions", status: healthy },
+    ],
+  },
+  {
+    title: "Product KPIs",
+    description: "Activation, usage depth, and onboarding completion.",
+    metrics: [
+      { label: "DAU", value: "9,870", detail: "Daily active users across product surfaces", status: healthy },
+      { label: "WAU", value: "24,114", detail: "Seven day active users", status: healthy },
+      { label: "MAU", value: "31,620", detail: "Monthly active users", status: healthy },
+      { label: "Stickiness Ratio", value: "31.2%", detail: "DAU divided by MAU", status: healthy },
+      { label: "Activation Rate", value: "62.8%", detail: "Users reaching first value moment", status: healthy },
+      { label: "Onboarding Completion", value: "71.4%", detail: "Profile, state, income, and goal steps completed", status: watch },
+      { label: "Reports Generated", value: "42,118", detail: "PDF and JSON exports", status: healthy },
+      { label: "Simulations Run", value: "311,902", detail: "Scenario engine executions", status: healthy },
+    ],
+  },
+  {
+    title: "Infrastructure KPIs",
+    description: "Latency, cache efficiency, queue health, and error budget.",
+    metrics: [
+      { label: "Edge Cache Hit Rate", value: "93.8%", detail: "Static and cached app routes", status: healthy },
+      { label: "Redis Hit Rate", value: "98.1%", detail: "Cached calculations and dashboards", status: healthy },
+      { label: "Database Connections", value: "42 / 100", detail: "Current active connection pool", status: healthy },
+      { label: "Queue Backlog", value: "18", detail: "Background jobs waiting to run", status: watch },
+      { label: "Error Budget Remaining", value: "99.4%", detail: "Rolling availability budget", status: healthy },
+      { label: "API P95", value: "184 ms", detail: "Production API latency target", status: healthy },
+      { label: "DB P95", value: "42 ms", detail: "Production query latency target", status: healthy },
+      { label: "Monitoring", value: "99.98%", detail: "Uptime and alerting posture", status: healthy },
+    ],
+  },
 ];
 
 export const adminOverviewOperations: AdminOperation[] = [
@@ -151,6 +196,246 @@ export const adminPages: Record<string, AdminPageConfig> = {
     ],
     actions: [action("Open user search", "Filter by email, plan, status, and risk score."), action("Review high-risk users", "Prioritize suspicious auth and payment patterns."), action("Export user activity", "Generate a support-safe escalation timeline.")],
     auditTrail: ["USER_SUSPEND", "USER_RESTORE", "PASSWORD_RESET_REQUESTED", "PLAN_CHANGED"],
+  }),
+  access: page({
+    title: "Access & RBAC Center",
+    eyebrow: "Identity & Access",
+    description: "Manage admin accounts, roles, permissions, service accounts, API keys, session posture, and emergency access.",
+    icon: Users,
+    metrics: [
+      { label: "Admin accounts", value: "12", detail: "Privileged operators with audited access", status: healthy },
+      { label: "Roles", value: "5", detail: "Super admin, admin, finance, analyst, support", status: healthy },
+      { label: "Permissions", value: "34", detail: "Explicit action-level grants", status: healthy },
+      { label: "Session overrides", value: "3", detail: "Time-bound emergency sessions", status: watch },
+    ],
+    operations: [
+      { name: "Role matrix", owner: "Security", status: healthy, detail: "Role, permission, and approval mapping" },
+      { name: "Session management", owner: "Security", status: healthy, detail: "Active sessions, revocations, expiries, and lockouts" },
+      { name: "API keys", owner: "Platform", status: watch, detail: "Service account credentials and rotation schedules" },
+      { name: "Emergency access", owner: "Security", status: watch, detail: "Temporary elevated access with reason capture" },
+    ],
+    actions: [action("Create role", "Define a new permission bundle."), action("Clone role", "Copy permissions for a new operator profile."), action("Grant emergency access", "Issue time-bound access with audit trail.")],
+    auditTrail: ["ROLE_CREATED", "ROLE_CLONED", "EMERGENCY_ACCESS_GRANTED", "SESSION_REVOKED"],
+  }),
+  datasets: page({
+    title: "Dataset Governance Center",
+    eyebrow: "Dataset Control",
+    description: "Track IRS, state, deduction, and simulation datasets through draft, validation, approval, publish, and deprecation states.",
+    icon: FileCode,
+    metrics: [
+      { label: "IRS datasets", value: federalDataset.version, detail: `${federalDataset.sourceCount} source records staged`, status: healthy },
+      { label: "State datasets", value: `${stateDatasetCount}/51`, detail: "Registered jurisdiction versions", status: stateDatasetCount === 51 ? healthy : "blocked" },
+      { label: "Deduction datasets", value: "2026.1", detail: "Published deduction tables", status: healthy },
+      { label: "Simulation datasets", value: "2026.1", detail: "Scenario defaults and assumptions", status: healthy },
+    ],
+    operations: [
+      { name: "Draft review", owner: "Tax Ops", status: healthy, detail: "Seed, diff, and annotate rule changes" },
+      { name: "Validation pipeline", owner: "Tax Ops", status: healthy, detail: "Formula checks, jurisdiction checks, and regression gates" },
+      { name: "Approval workflow", owner: "Compliance", status: watch, detail: "Two-person review before publish" },
+      { name: "Release states", owner: "Platform", status: healthy, detail: "Draft, validation, approved, published, deprecated" },
+    ],
+    actions: [action("Compare versions", "Diff current and staged datasets."), action("Promote dataset", "Advance approved data to published."), action("Rollback version", "Restore the previous trusted manifest.")],
+    auditTrail: ["DATASET_COMPARE", "DATASET_PROMOTED", "DATASET_ROLLED_BACK", "DATASET_ARCHIVED"],
+  }),
+  accuracy: page({
+    title: "Tax Accuracy Center",
+    eyebrow: "Accuracy Command",
+    description: "Monitor federal, state, deduction, and simulation accuracy with regression coverage, drift detection, and validation evidence.",
+    icon: ShieldCheck,
+    metrics: [
+      { label: "Federal coverage", value: "99.6%", detail: "Golden cases and bracket edges", status: healthy },
+      { label: "State validation", value: "51/51", detail: "All jurisdictions registered", status: healthy },
+      { label: "Deduction drift", value: "0.4%", detail: "Variance against expected rule output", status: healthy },
+      { label: "Regression failures", value: "0", detail: "Current launch gate matrix", status: healthy },
+    ],
+    operations: [
+      { name: "Federal accuracy", owner: "Tax Ops", status: healthy, detail: "Standard deduction, bracket, and marginal tests" },
+      { name: "State accuracy", owner: "State Ops", status: healthy, detail: "Brackets, credits, exemptions, and local rules" },
+      { name: "Deduction accuracy", owner: "Tax Ops", status: watch, detail: "Eligibility, limit, phase-out, and documentation rules" },
+      { name: "Simulation traceability", owner: "Product", status: healthy, detail: "Inputs, formulas, assumptions, confidence, and version stamps" },
+    ],
+    actions: [action("Run regression suite", "Execute all goldens and edge cases."), action("Run accuracy audit", "Compare outputs against source datasets."), action("Generate validation report", "Package evidence for launch review.")],
+    auditTrail: ["ACCURACY_AUDIT_STARTED", "REGRESSION_SUITE_RUN", "VALIDATION_REPORT_GENERATED", "RULE_DRIFT_DETECTED"],
+  }),
+  "ai-governance": page({
+    title: "AI Governance Center",
+    eyebrow: "AI Governance",
+    description: "Monitor latency, cost, error rate, hallucination risk, prompt versions, and safety review workflows.",
+    icon: Activity,
+    metrics: [
+      { label: "Latency", value: "1.8s", detail: "Median completion latency", status: healthy },
+      { label: "Cost", value: "$8.7K", detail: "Monthly model spend", status: watch },
+      { label: "Error rate", value: "0.18%", detail: "Request and tool failures", status: healthy },
+      { label: "Hallucination rate", value: "0.12%", detail: "Reviewed escalations", status: watch },
+    ],
+    operations: [
+      { name: "Model routing", owner: "AI Ops", status: healthy, detail: "Primary and fallback model selection" },
+      { name: "Prompt versioning", owner: "AI Ops", status: healthy, detail: "Versioned prompts with rollback support" },
+      { name: "Safety review", owner: "Compliance", status: watch, detail: "Unsafe response, disclaimer, and tax-risk review" },
+      { name: "Feedback loop", owner: "Product", status: healthy, detail: "Prompt feedback and correction intake" },
+    ],
+    actions: [action("Roll back prompt", "Restore the previous prompt version."), action("Switch model", "Move traffic to a backup model."), action("Run safety sampling", "Inspect a curated response batch.")],
+    auditTrail: ["MODEL_ROUTED", "PROMPT_ROLLED_BACK", "MODEL_SWITCHED", "SAFETY_SAMPLE_REVIEWED"],
+  }),
+  "data-quality": page({
+    title: "Data Quality Center",
+    eyebrow: "Data Integrity",
+    description: "Detect missing tax rules, invalid brackets, duplicate records, broken relationships, and incomplete jurisdiction data.",
+    icon: AlertTriangle,
+    metrics: [
+      { label: "Missing rules", value: "2", detail: "Open data gaps requiring source review", status: watch },
+      { label: "Invalid brackets", value: "0", detail: "Bracket tables pass validation", status: healthy },
+      { label: "Duplicate records", value: "1", detail: "Potential duplicate source entry", status: watch },
+      { label: "Broken relationships", value: "0", detail: "Linked entities remain consistent", status: healthy },
+    ],
+    operations: [
+      { name: "IRS integrity", owner: "Tax Ops", status: healthy, detail: "Source, version, and jurisdiction checks" },
+      { name: "State integrity", owner: "State Ops", status: healthy, detail: "Brackets, credits, exemptions, and no-tax states" },
+      { name: "Deduction integrity", owner: "Tax Ops", status: watch, detail: "Eligibility, limit, phase-out, and documentation completeness" },
+      { name: "Relationship health", owner: "Platform", status: healthy, detail: "Foreign key and entity mapping stability" },
+    ],
+    actions: [action("Run integrity scan", "Scan all dataset families for anomalies."), action("Quarantine record", "Isolate a suspect record until review."), action("Publish fix", "Apply corrected values after approval.")],
+    auditTrail: ["DATA_SCAN_RUN", "RECORD_QUARANTINED", "FIX_PUBLISHED", "RELATIONSHIP_VALIDATED"],
+  }),
+  revenue: page({
+    title: "Revenue Operations Center",
+    eyebrow: "Revenue Ops",
+    description: "Track subscription trends, expansion, refunds, coupon usage, and revenue forecasting in one operational view.",
+    icon: BarChart3,
+    metrics: [
+      { label: "MRR", value: "$142.6K", detail: "Current recurring revenue", status: healthy },
+      { label: "ARR", value: "$1.71M", detail: "Annualized from current MRR", status: healthy },
+      { label: "Expansion revenue", value: "$28.4K", detail: "Net expansion this month", status: healthy },
+      { label: "Refund rate", value: "1.1%", detail: "Rolling 30-day refunds", status: healthy },
+    ],
+    operations: [
+      { name: "Cohorts", owner: "Finance", status: healthy, detail: "Plan, acquisition, and retention slices" },
+      { name: "Forecasting", owner: "Finance", status: healthy, detail: "MRR and ARR projection models" },
+      { name: "Refund analysis", owner: "Finance", status: watch, detail: "Refund reasons and exposure trends" },
+      { name: "Coupon usage", owner: "Growth", status: healthy, detail: "Promotion performance and abuse checks" },
+    ],
+    actions: [action("Review cohort", "Open revenue retention curve."), action("Forecast MRR", "Run the monthly revenue forecast."), action("Audit refunds", "Inspect refund reasons and approvals.")],
+    auditTrail: ["COHORT_REVIEWED", "MRR_FORECASTED", "REFUND_AUDITED", "COUPON_RECORDED"],
+  }),
+  "customer-success": page({
+    title: "Customer Success Center",
+    eyebrow: "Customer Success",
+    description: "Monitor account health, churn risk, satisfaction, onboarding, and support burden for every customer segment.",
+    icon: Users,
+    metrics: [
+      { label: "Health score", value: "82", detail: "Composite usage and retention score", status: healthy },
+      { label: "Churn risk", value: "12", detail: "Accounts requiring follow-up", status: watch },
+      { label: "NPS", value: "61", detail: "Latest satisfaction survey", status: healthy },
+      { label: "Support burden", value: "214", detail: "Open support-linked issues", status: watch },
+    ],
+    operations: [
+      { name: "Onboarding", owner: "Support", status: healthy, detail: "Completion, adoption, and activation tracking" },
+      { name: "Retention", owner: "Customer Success", status: healthy, detail: "Renewal risk and expansion opportunities" },
+      { name: "Escalations", owner: "Support", status: watch, detail: "High-risk tax, billing, and access issues" },
+      { name: "Feedback", owner: "Product", status: healthy, detail: "Customer feedback and feature requests" },
+    ],
+    actions: [action("Review at-risk accounts", "Prioritize the churn watchlist."), action("Send success outreach", "Trigger a proactive customer message."), action("Escalate onboarding", "Hand a stalled account to support.")],
+    auditTrail: ["ACCOUNT_REVIEWED", "OUTREACH_SENT", "ESCALATION_CREATED", "SUCCESS_SCORE_UPDATED"],
+  }),
+  observability: page({
+    title: "Observability Center",
+    eyebrow: "Observability",
+    description: "Track frontend errors, web vitals, backend faults, queue backlog, and infrastructure health across the stack.",
+    icon: Activity,
+    metrics: [
+      { label: "JS errors", value: "0", detail: "Captured from client telemetry", status: healthy },
+      { label: "LCP", value: "1.9s", detail: "Core Web Vitals target", status: healthy },
+      { label: "API errors", value: "0.04%", detail: "Backend error rate", status: healthy },
+      { label: "Queue backlog", value: "18", detail: "Pending async jobs", status: watch },
+    ],
+    operations: [
+      { name: "Frontend", owner: "Platform", status: healthy, detail: "Browser errors, hydration, and web vitals" },
+      { name: "Backend", owner: "Platform", status: healthy, detail: "API faults, DB latency, and edge function errors" },
+      { name: "Infrastructure", owner: "Platform", status: healthy, detail: "Vercel, Supabase, storage, and cache health" },
+      { name: "Alerting", owner: "Security", status: watch, detail: "Incident routing and escalation coverage" },
+    ],
+    actions: [action("Inspect incident", "Open the active incident record."), action("Review trace", "Drill into request and job traces."), action("Open dashboard", "Jump to the source monitoring system.")],
+    auditTrail: ["INCIDENT_INSPECTED", "TRACE_REVIEWED", "DASHBOARD_OPENED", "ALERT_ESCALATED"],
+  }),
+  releases: page({
+    title: "Release Management Center",
+    eyebrow: "Release Control",
+    description: "Track deployments, migrations, feature rollouts, canaries, and rollback readiness.",
+    icon: Settings,
+    metrics: [
+      { label: "Active release", value: "v2026.06.02", detail: "Current production deploy", status: healthy },
+      { label: "Canary status", value: "Healthy", detail: "Rollout checks passing", status: healthy },
+      { label: "Pending migrations", value: "2", detail: "Database work queued", status: watch },
+      { label: "Rollback readiness", value: "Ready", detail: "Rollback playbook available", status: healthy },
+    ],
+    operations: [
+      { name: "Deployments", owner: "Platform", status: healthy, detail: "Promote, pause, and compare releases" },
+      { name: "Migrations", owner: "Platform", status: watch, detail: "Schema changes and compatibility checks" },
+      { name: "Feature rollouts", owner: "Product", status: healthy, detail: "Percentage and allow-list releases" },
+      { name: "Rollback plan", owner: "Platform", status: healthy, detail: "Rollback path and release notes" },
+    ],
+    actions: [action("Promote release", "Advance the current deploy."), action("Roll back release", "Restore the prior production version."), action("Compare deployment", "Diff two release manifests.")],
+    auditTrail: ["RELEASE_PROMOTED", "RELEASE_ROLLED_BACK", "MIGRATION_QUEUED", "DEPLOYMENT_COMPARED"],
+  }),
+  compliance: page({
+    title: "Legal & Compliance Center",
+    eyebrow: "Legal Controls",
+    description: "Track privacy requests, terms, disclaimer versions, and consent logs with timestamped acceptance evidence.",
+    icon: Shield,
+    metrics: [
+      { label: "Privacy requests", value: "14", detail: "Open DSAR and privacy workflows", status: watch },
+      { label: "Consent logs", value: "100%", detail: "Acceptance timestamp captured", status: healthy },
+      { label: "Terms versions", value: "6", detail: "Versioned terms of service history", status: healthy },
+      { label: "Disclaimer versions", value: "4", detail: "Tax and AI disclosure history", status: healthy },
+    ],
+    operations: [
+      { name: "Privacy review", owner: "Compliance", status: watch, detail: "DSAR, deletion, and export requests" },
+      { name: "Terms management", owner: "Legal", status: healthy, detail: "Versioned legal terms and acceptance flow" },
+      { name: "Consent logs", owner: "Compliance", status: healthy, detail: "Who accepted what and when" },
+      { name: "Disclosures", owner: "Legal", status: healthy, detail: "Tax, AI, and product disclaimers" },
+    ],
+    actions: [action("Review request", "Open a privacy or consent ticket."), action("Export consent", "Generate acceptance evidence."), action("Publish disclaimer", "Promote a new disclosure version.")],
+    auditTrail: ["PRIVACY_REQUEST_REVIEWED", "CONSENT_EXPORTED", "DISCLAIMER_PUBLISHED", "TERMS_VERSIONED"],
+  }),
+  notifications: page({
+    title: "Notification Center",
+    eyebrow: "Messaging Operations",
+    description: "Manage email templates, in-app notifications, and system announcements with delivery and failure monitoring.",
+    icon: Bell,
+    metrics: [
+      { label: "Templates", value: "24", detail: "Email and in-app templates", status: healthy },
+      { label: "Delivery rate", value: "99.1%", detail: "Successful message delivery", status: healthy },
+      { label: "Open rate", value: "41.8%", detail: "Campaign and system opens", status: healthy },
+      { label: "Failures", value: "6", detail: "Messages awaiting retry", status: watch },
+    ],
+    operations: [
+      { name: "Email templates", owner: "Support", status: healthy, detail: "Versioned transactional templates" },
+      { name: "In-app notifications", owner: "Product", status: healthy, detail: "Announcements and contextual nudges" },
+      { name: "System announcements", owner: "Platform", status: watch, detail: "Maintenance and incident messaging" },
+      { name: "Delivery health", owner: "Platform", status: healthy, detail: "Send, open, and failure visibility" },
+    ],
+    actions: [action("Create template", "Draft a new message template."), action("Send announcement", "Broadcast a system update."), action("Retry delivery", "Replay failed messages.")],
+    auditTrail: ["TEMPLATE_CREATED", "ANNOUNCEMENT_SENT", "DELIVERY_RETRIED", "MESSAGE_FAILED"],
+  }),
+  audit: page({
+    title: "Enterprise Audit Vault",
+    eyebrow: "Immutable Audit",
+    description: "Store immutable records for users, admins, datasets, tax engine events, AI actions, security events, and billing mutations.",
+    icon: FileText,
+    metrics: [
+      { label: "Immutable policy", value: "Never delete", detail: "Audit logs are append-only", status: healthy },
+      { label: "Tracked domains", value: "7", detail: "User, admin, dataset, tax, AI, security, billing", status: healthy },
+      { label: "Open reviews", value: "9", detail: "Compliance queue", status: watch },
+      { label: "Export ready", value: "Yes", detail: "Who, what, when, where, why, before, after", status: healthy },
+    ],
+    operations: [
+      { name: "Admin actions", owner: "Compliance", status: healthy, detail: "Every privileged mutation" },
+      { name: "Dataset changes", owner: "Tax Ops", status: healthy, detail: "Before and after manifests" },
+      { name: "Tax engine events", owner: "Tax Ops", status: healthy, detail: "Formula changes and validation events" },
+      { name: "Billing events", owner: "Finance", status: healthy, detail: "Plan, refund, cancel, and access changes" },
+    ],
+    actions: [action("Filter ledger", "Search by actor, action, entity, and date."), action("Export evidence", "Generate an audit packet."), action("Open diff", "Inspect before and after state.")],
+    auditTrail: ["AUDIT_FILTERED", "AUDIT_EXPORTED", "AUDIT_DIFF_VIEWED", "AUDIT_LOCKED"],
   }),
   billing: page({
     title: "Subscription Management",

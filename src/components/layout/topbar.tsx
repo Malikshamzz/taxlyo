@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Icons } from '@/components/shared/icons';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { CommandMenu } from './command-menu';
+import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 
 export function Topbar() {
   const isOnline = useOnlineStatus();
@@ -16,6 +17,7 @@ export function Topbar() {
         <MobileNav />
       </div>
       <div className="flex flex-1 items-center justify-end gap-4">
+        <ThemeSwitcher />
         {!isOnline && (
           <div className="flex items-center gap-1.5 rounded-full bg-warning/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-warning-foreground dark:text-warning">
             <span className="relative flex h-1.5 w-1.5">

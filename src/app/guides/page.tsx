@@ -14,9 +14,10 @@ export const metadata: Metadata = {
 
 export default function GuidesPage() {
   return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
+    <main className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
       <div className="space-y-4">
-        <h1 className="text-4xl font-bold tracking-tight">Taxlyo Guides</h1>
+        <p className="text-sm font-medium uppercase tracking-[0.18em] text-primary">Taxlyo Guides</p>
+        <h1 className="text-4xl font-bold tracking-tight text-foreground">Taxlyo Guides</h1>
         <p className="max-w-2xl text-muted-foreground">
           Deep expertise pages connected to Taxlyo&apos;s semantic authority graph.
         </p>
@@ -27,9 +28,9 @@ export default function GuidesPage() {
           <Link
             key={page.path}
             href={page.path}
-            className="rounded-lg border border-slate-200 p-5 transition-colors hover:border-blue-300"
+            className="taxlyo-panel rounded-2xl p-5 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg"
           >
-            <h2 className="text-lg font-semibold text-slate-900">{page.title}</h2>
+            <h2 className="text-lg font-semibold text-foreground">{page.title}</h2>
             <p className="mt-2 text-sm text-muted-foreground">{page.description}</p>
           </Link>
         ))}

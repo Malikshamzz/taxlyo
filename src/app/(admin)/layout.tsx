@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { adminNav } from "@/config/navigation";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 
 export default function AdminLayout({
   children,
@@ -12,8 +13,11 @@ export default function AdminLayout({
       <div className="border-b bg-card">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3 lg:px-6">
           <BrandLogo priority imageClassName="size-8" textClassName="text-lg" />
-          <div className="rounded-full border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
-            Internal operations
+          <div className="flex items-center gap-3">
+            <ThemeSwitcher variant="outline" />
+            <div className="rounded-full border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+              Internal operations
+            </div>
           </div>
         </div>
       </div>

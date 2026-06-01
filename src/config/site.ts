@@ -3,6 +3,7 @@ export const siteConfig = {
   description:
     "Enterprise tax management platform - file, track, and optimize your taxes with confidence.",
   url: process.env.NEXT_PUBLIC_APP_URL ?? "https://taxlyo.com",
+  supportEmail: "support@taxlyo.com",
   logo: "/taxlyo-logo.svg",
   logoDark: "/taxlyo-logo-dark.svg",
   favicon: "/taxlyo-favicon.svg",

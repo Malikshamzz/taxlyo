@@ -1,8 +1,9 @@
 'use client';
 
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useTransition, useState } from 'react';
+import { useTheme } from 'next-themes';
 import { settingsSchema, SettingsInput } from '../schemas/settings.schema';
 import { updateUserSettings } from '../server/mutations';
 import { Button } from '@/components/ui/button';
@@ -76,6 +77,8 @@ const US_STATES = [
 export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
   const [isPending, startTransition] = useTransition();
   const [success, setSuccess] = useState(false);
+  const { setTheme } = useTheme();
+  const initializedThemeRef = useRef(false);
 
   const notificationsObj = (typeof initialSettings.notifications === 'object' && initialSettings.notifications !== null
     ? initialSettings.notifications
@@ -113,6 +116,17 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
     name: 'theme',
   });
 
+  useEffect(() => {
+    if (initializedThemeRef.current) {
+      return;
+    }
+
+    initializedThemeRef.current = true;
+    if (initialSettings.theme) {
+      setTheme(initialSettings.theme as 'light' | 'dark' | 'system');
+    }
+  }, [initialSettings.theme, setTheme]);
+
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
       <div className="space-y-6">
@@ -127,7 +141,11 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
               <button
                 key={t}
                 type="button"
-                onClick={() => form.setValue('theme', t as 'light' | 'dark' | 'system')}
+                onClick={() => {
+                  const nextTheme = t as 'light' | 'dark' | 'system';
+                  form.setValue('theme', nextTheme, { shouldDirty: true });
+                  setTheme(nextTheme);
+                }}
                 className={`relative flex flex-col items-center justify-center rounded-xl border p-4 text-center transition-all hover:bg-accent/40 ${
                   selectedTheme === t
                     ? 'border-primary bg-primary/5 text-primary shadow-sm font-semibold'
