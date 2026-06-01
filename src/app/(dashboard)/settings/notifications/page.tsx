@@ -3,7 +3,7 @@ import { PreferencesForm } from '@/features/settings/components/preferences-form
 import { Suspense } from 'react';
 
 export const metadata = {
-  title: 'Notifications Settings | TaxLayer',
+  title: 'Notifications Settings | Taxlyo',
   description: 'Manage your notification channels and email digest preferences',
 };
 

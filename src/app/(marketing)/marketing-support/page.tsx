@@ -5,8 +5,8 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Support — TaxLayer',
-  description: 'Help center and support resources for TaxLayer users.',
+  title: 'Support — Taxlyo',
+  description: 'Help center and support resources for Taxlyo users.',
   path: '/support',
 });
 
@@ -19,8 +19,8 @@ export default function SupportPage() {
     <>
       <BreadcrumbSchema
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Support', item: 'https://taxlayer.com/support' },
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Support', item: 'https://taxlyo.com/support' },
         ]}
       />
       <ArticleLayout
@@ -28,7 +28,7 @@ export default function SupportPage() {
         hero={
           <div className="space-y-6">
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl">Support</h1>
-            <p className="text-xl text-slate-600 max-w-3xl">Help center and resources for TaxLayer users.</p>
+            <p className="text-xl text-slate-600 max-w-3xl">Help center and resources for Taxlyo users.</p>
           </div>
         }
         author={{
@@ -39,7 +39,7 @@ export default function SupportPage() {
       >
         <section className="space-y-8">
           {/* Dynamic content will be injected via onboarding data */}
-          <p className="text-xl text-slate-600 max-w-3xl">Welcome to the TaxLayer Support Center. Here you will find FAQs, contact options, and resources to help you make the most of the platform.</p>
+          <p className="text-xl text-slate-600 max-w-3xl">Welcome to the Taxlyo Support Center. Here you will find FAQs, contact options, and resources to help you make the most of the platform.</p>
           <div className="p-8 bg-blue-50 rounded-[32px] border border-blue-100 flex flex-col md:flex-row justify-between items-center gap-6">
             <div>
               <h3 className="text-lg font-bold text-blue-950">Ready to get premium help?</h3>

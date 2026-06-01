@@ -104,7 +104,7 @@ export default function ArticleLayout({
                   <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-xs font-bold border border-blue-400">
                     TL
                   </div>
-                  <span className="text-xs font-bold uppercase tracking-widest">TaxLayer Quality Guarantee</span>
+                  <span className="text-xs font-bold uppercase tracking-widest">Taxlyo Quality Guarantee</span>
                 </div>
               </div>
             </div>

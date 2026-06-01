@@ -7,22 +7,22 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Trust Center — TaxLayer',
+  title: 'Trust Center — Taxlyo',
   description: 'Our commitment to precision, data security, calculation accuracy, and explainable AI tax intelligence.',
   path: '/trust',
 });
 
 const FAQS = [
   {
-    question: 'How does TaxLayer guarantee calculation accuracy?',
+    question: 'How does Taxlyo guarantee calculation accuracy?',
     answer: 'Every calculation in our platform runs through our deterministic Tax Engine. We validate our algorithms against thousands of edge cases, cross-checking with state and federal guidelines daily.',
   },
   {
-    question: 'Is TaxLayer a replacement for my CPA?',
-    answer: 'No. TaxLayer is a tax decision and simulation platform. We help you understand and optimize your taxes BEFORE you file, allowing you to have smarter, data-backed conversations with your CPA.',
+    question: 'Is Taxlyo a replacement for my CPA?',
+    answer: 'No. Taxlyo is a tax decision and simulation platform. We help you understand and optimize your taxes BEFORE you file, allowing you to have smarter, data-backed conversations with your CPA.',
   },
   {
-    question: 'Does TaxLayer sell my financial data?',
+    question: 'Does Taxlyo sell my financial data?',
     answer: 'Never. We operate on a subscription-only SaaS business model. Your financial data is encrypted at rest and in transit and is only used to build your private simulations.',
   },
 ];
@@ -37,8 +37,8 @@ export default function TrustPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Trust Center', item: 'https://taxlayer.com/trust' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Trust Center', item: 'https://taxlyo.com/trust' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -51,7 +51,7 @@ export default function TrustPage() {
               Confidence & Precision
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              TaxLayer Trust Center
+              Taxlyo Trust Center
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
               We understand that tax intelligence requires absolute precision. Here is how we safeguard your data, verify calculations, and maintain transparent AI standards.
@@ -85,12 +85,12 @@ export default function TrustPage() {
       >
         <section className="space-y-8">
           <p>
-            At TaxLayer, trust is not an afterthought—it is the foundation of our engineering architecture. Proactive tax optimization requires a safe environment where solopreneurs, creators, and freelancers can simulate complex multi-state scenarios without fear of inaccuracy or security leaks.
+            At Taxlyo, trust is not an afterthought—it is the foundation of our engineering architecture. Proactive tax optimization requires a safe environment where solopreneurs, creators, and freelancers can simulate complex multi-state scenarios without fear of inaccuracy or security leaks.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">1. Verification Over Guesswork</h2>
           <p>
-            Unlike open-ended generative AI wrappers that hallucinate facts or values, TaxLayer runs all simulations on a <strong>deterministic tax engine</strong>. The AI layer acts purely as a translator—simplifying complex tax codes, explaining optimization paths, and highlighting deductions. The underlying math is hardcoded to correspond exactly with state and federal tax rules.
+            Unlike open-ended generative AI wrappers that hallucinate facts or values, Taxlyo runs all simulations on a <strong>deterministic tax engine</strong>. The AI layer acts purely as a translator—simplifying complex tax codes, explaining optimization paths, and highlighting deductions. The underlying math is hardcoded to correspond exactly with state and federal tax rules.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">2. Financial-Grade Security Shield</h2>
@@ -105,7 +105,7 @@ export default function TrustPage() {
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">3. AI Limitation & Assurance Policy</h2>
           <p>
-            We are transparent about what our AI can and cannot do. TaxLayer is designed as an optimization and decision model:
+            We are transparent about what our AI can and cannot do. Taxlyo is designed as an optimization and decision model:
           </p>
           <div className="my-6 p-6 bg-slate-50 border-l-4 border-blue-600 rounded-r-2xl">
             <p className="font-semibold text-slate-900 mb-1">Calculation Assurance Vow</p>

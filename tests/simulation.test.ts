@@ -75,8 +75,14 @@ describe("simulation pipeline golden cases", () => {
       filingStatus: "single",
       businessType: "sole_proprietorship",
       state: "TX",
-      incomeSources: [{ type: "1099_nec", amount: 100000, description: "Consulting" }],
-      deductions: [{ category: "business", amount: 20000, description: "Subcontractors" }],
+      incomeSources: [{ id: "income-business-expense", type: "1099_nec", amount: 100000, description: "Consulting" }],
+      deductions: [{
+        id: "deduction-business-expense",
+        category: "business",
+        amount: 20000,
+        description: "Subcontractors",
+        isAiGenerated: false,
+      }],
       isPrimary: true,
     }));
 
@@ -94,8 +100,14 @@ describe("simulation pipeline golden cases", () => {
       filingStatus: "single",
       businessType: "s_corp",
       state: "TX",
-      incomeSources: [{ type: "1099_nec", amount: 100000, description: "Agency revenue" }],
-      deductions: [{ category: "business", amount: 20000, description: "Operating costs" }],
+      incomeSources: [{ id: "income-scorp-salary", type: "1099_nec", amount: 100000, description: "Agency revenue" }],
+      deductions: [{
+        id: "deduction-scorp-salary",
+        category: "business",
+        amount: 20000,
+        description: "Operating costs",
+        isAiGenerated: false,
+      }],
       isPrimary: true,
     }));
 

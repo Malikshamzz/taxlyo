@@ -1,6 +1,6 @@
 # Tax Engine Architecture
 
-TaxLayer separates the product app from the marketing and SEO surface. The product app consumes the tax engine through `src/services/tax-engine`, while marketing calculators and retrieval snippets use the SEO adapter in `seo-calculator-support.ts`.
+Taxlyo separates the product app from the marketing and SEO surface. The product app consumes the tax engine through `src/services/tax-engine`, while marketing calculators and retrieval snippets use the SEO adapter in `seo-calculator-support.ts`.
 
 ## Flow
 

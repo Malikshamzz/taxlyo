@@ -6,7 +6,7 @@ import { BreadcrumbSchema } from '@/components/seo/schemas/breadcrumb-schema';
 import { generatePageMetadata } from '@/seo/generators/metadata';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Security Infrastructure — TaxLayer Safeguards',
+  title: 'Security Infrastructure — Taxlyo Safeguards',
   description: 'How we secure your tax documents, financial records, and private simulation data using bank-grade encryption and RLS.',
   path: '/security',
 });
@@ -21,7 +21,7 @@ const FAQS = [
     answer: 'Yes. All uploaded files are stored in our secure document storage bucket and encrypted using AES-256 at the storage level. Temporary links are generated only when you actively view them.',
   },
   {
-    question: 'Does TaxLayer store my banking passwords?',
+    question: 'Does Taxlyo store my banking passwords?',
     answer: 'No. We do not store banking passwords. All integrations use secure tokenized OAuth connections to verify financial indicators.',
   },
 ];
@@ -36,8 +36,8 @@ export default function SecurityPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Security', item: 'https://taxlayer.com/security' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Security', item: 'https://taxlyo.com/security' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -50,7 +50,7 @@ export default function SecurityPage() {
               Bank-Grade Encryption
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              TaxLayer Security Infrastructure
+              Taxlyo Security Infrastructure
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
               We apply zero-trust architecture to protect your financial files, data points, and simulations.

@@ -6,9 +6,22 @@ import {
   type TaxRecommendation,
 } from "@/services/tax-engine";
 import { inferIncomeFromRange, normalizeStateCode } from "@/entities/tax-profile/defaults";
+import { normalizeFilingStatus } from "@/features/tax-engine/constants/filing-status";
 import type { Profile } from "@/features/settings/types";
+import type { Json } from "@/types/database";
 import type { DashboardViewModel, SavingsInsight } from "../types";
 import { formatCurrency, formatPercent } from "../utils/format";
+
+type JsonObject = { [key: string]: Json | undefined };
+
+function asJsonObject(value: Json | null | undefined): JsonObject {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return value as JsonObject;
+}
+
+function stringValue(value: Json | undefined): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
 
 export const STATE_NAME_TO_CODE: Record<string, string> = {
   "Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA",
@@ -30,13 +43,22 @@ export function getTaxProfileFromDbProfile(dbProfile: Profile): TaxProfile {
   const entityType: BusinessEntity = dbProfile.business_type || "sole_proprietorship";
   const amount = inferIncomeFromRange(dbProfile.income_range);
 
+  const prefs = asJsonObject(dbProfile.preferences);
+  const onboardingPrefs = asJsonObject(prefs.onboarding);
+  const filingStatus = normalizeFilingStatus(
+    stringValue(prefs.filing_status) ??
+      stringValue(prefs.filingStatus) ??
+      stringValue(onboardingPrefs.filing_status) ??
+      stringValue(onboardingPrefs.filingStatus)
+  );
+
   return {
     id: dbProfile.id,
     name: dbProfile.full_name || "My Profile",
     taxYear: 2026,
     state: stateCode,
     entityType,
-    filingStatus: "single",
+    filingStatus,
     incomeSources: [
       { type: "1099_nec", amount, description: "Business Revenue Projections" },
     ],

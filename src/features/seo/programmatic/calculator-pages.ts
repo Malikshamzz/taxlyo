@@ -44,7 +44,7 @@ export const calculatorPages: AuthorityPage[] = [
     publishedAt: '2026-05-01T00:00:00.000Z',
     updatedAt: '2026-05-20T00:00:00.000Z',
     author: {
-      name: 'TaxLayer Product Intelligence',
+      name: 'Taxlyo Product Intelligence',
       role: 'Calculator methodology',
     },
   },

@@ -25,7 +25,7 @@ export const defaultMetadata = {
     title: siteConfig.name,
     description: siteConfig.description,
     images: [siteConfig.ogImage],
-    creator: '@taxlayer',
+    creator: '@taxlyo',
   },
   robots: {
     index: true,

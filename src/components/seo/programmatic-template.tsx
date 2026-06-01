@@ -22,7 +22,7 @@ export default async function ProgrammaticSEOPage({
         </h1>
       }
       author={{
-        name: "TaxLayer Financial Intelligence",
+        name: "Taxlyo Financial Intelligence",
         role: "Editorial Team",
         updatedAt: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
       }}

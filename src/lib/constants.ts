@@ -1,4 +1,4 @@
-export const APP_NAME = 'TaxLayer' as const;
+export const APP_NAME = 'Taxlyo' as const;
 
 /** API response pagination defaults */
 export const PAGINATION = {
@@ -27,8 +27,8 @@ export const ROUTES = {
   LOGIN: '/auth/login',
   REGISTER: '/auth/register',
   DASHBOARD: '/dashboard',
-  TAX_RETURNS: '/dashboard/tax-returns',
-  DOCUMENTS: '/dashboard/documents',
-  SETTINGS: '/dashboard/settings',
-  ADMIN: '/admin/admin',
+  TAX_RETURNS: '/tax-returns',
+  DOCUMENTS: '/documents',
+  SETTINGS: '/settings',
+  ADMIN: '/admin',
 } as const;

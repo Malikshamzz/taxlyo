@@ -21,7 +21,7 @@ export const ArticleSchema: React.FC<ArticleSchemaProps> = ({
   dateModified,
   authorName,
   authorUrl,
-  publisherName = "TaxLayer",
+  publisherName = "Taxlyo",
   publisherLogo = new URL(siteConfig.logo, siteConfig.url).toString()
 }) => {
   const schema = {

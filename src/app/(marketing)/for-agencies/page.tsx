@@ -7,14 +7,14 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Tax Optimization for Creative Agencies & Solopreneurs — TaxLayer',
+  title: 'Tax Optimization for Creative Agencies & Solopreneurs — Taxlyo',
   description: 'Simulate corporate tax structures, contractor expense deductions, state apportionment, and payroll allocations for digital agency owners.',
   path: '/for-agencies',
 });
 
 const FAQS = [
   {
-    question: 'How does TaxLayer help agency owners model payroll vs distributions?',
+    question: 'How does Taxlyo help agency owners model payroll vs distributions?',
     answer: 'Our simulator models your S-Corp salary allocation, calculating the self-employment FICA tax savings and projecting payroll compliance costs.',
   },
   {
@@ -33,8 +33,8 @@ export default function ForAgenciesPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'For Agencies', item: 'https://taxlayer.com/for-agencies' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'For Agencies', item: 'https://taxlyo.com/for-agencies' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -81,7 +81,7 @@ export default function ForAgenciesPage() {
       >
         <section className="space-y-8">
           <p>
-            Running a boutique agency involves managing clients, payroll, state apportionment, and subcontractor payouts. TaxLayer provides a clear space to model these details.
+            Running a boutique agency involves managing clients, payroll, state apportionment, and subcontractor payouts. Taxlyo provides a clear space to model these details.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">1. S-Corp Structure Projections</h2>

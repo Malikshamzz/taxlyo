@@ -1,7 +1,7 @@
 import { SecurityForm } from '@/features/settings/components/security-form';
 
 export const metadata = {
-  title: 'Security Settings | TaxLayer',
+  title: 'Security Settings | Taxlyo',
   description: 'Manage your password and security credentials',
 };
 

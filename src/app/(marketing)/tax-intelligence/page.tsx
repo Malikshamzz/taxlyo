@@ -7,7 +7,7 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Tax Simulations & Optimization — TaxLayer',
+  title: 'Tax Simulations & Optimization — Taxlyo',
   description: 'Simulate business expense scenarios, S-Corp transitions, and quarterly estimates in real-time.',
   path: '/tax-intelligence',
 });
@@ -33,8 +33,8 @@ export default function TaxIntelligencePage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Tax Intelligence', item: 'https://taxlayer.com/tax-intelligence' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Tax Intelligence', item: 'https://taxlyo.com/tax-intelligence' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -81,7 +81,7 @@ export default function TaxIntelligencePage() {
       >
         <section className="space-y-8">
           <p>
-            Self-employed professionals often miss out on optimization opportunities because they lack the tools to model different scenarios. TaxLayer provides a clear, real-time simulation space to test financial adjustments.
+            Self-employed professionals often miss out on optimization opportunities because they lack the tools to model different scenarios. Taxlyo provides a clear, real-time simulation space to test financial adjustments.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">1. S-Corp Optimization Engine</h2>

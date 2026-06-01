@@ -34,15 +34,15 @@ export const metadata: Metadata = {
   authors: [{ name: siteConfig.creator }],
   metadataBase: new URL(siteConfig.url),
   icons: {
-    icon: siteConfig.logo,
-    apple: siteConfig.logo,
+    icon: siteConfig.favicon,
+    apple: siteConfig.favicon,
   },
   openGraph: {
     title: siteConfig.name,
     description: siteConfig.description,
     url: siteConfig.url,
     siteName: siteConfig.name,
-    images: [{ url: siteConfig.logo, width: 512, height: 512 }],
+    images: [{ url: siteConfig.favicon, width: 512, height: 512 }],
   },
 };
 
@@ -57,7 +57,7 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${inter.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col font-sans">
+      <body className="min-h-full flex flex-col bg-background font-sans text-foreground">
         <Providers>
           <ErrorBoundary>
             {children}

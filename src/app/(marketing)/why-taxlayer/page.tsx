@@ -7,34 +7,34 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Why TaxLayer? Proactive Tax Planning',
-  description: 'Plan and optimize taxes year-round. Discover why serious freelancers, creators, and agency owners choose TaxLayer over reactive filing.',
+  title: 'Why Taxlyo? Proactive Tax Planning',
+  description: 'Plan and optimize taxes year-round. Discover why serious freelancers, creators, and agency owners choose Taxlyo over reactive filing.',
   path: '/why-taxlayer',
 });
 
 const FAQS = [
   {
-    question: 'How is TaxLayer different from TurboTax?',
-    answer: 'TurboTax is designed for filing past taxes once a year. TaxLayer is designed for simulating and optimizing taxes all year round. We help you make decisions (like entity structure or state residency) before you file.',
+    question: 'How is Taxlyo different from TurboTax?',
+    answer: 'TurboTax is designed for filing past taxes once a year. Taxlyo is designed for simulating and optimizing taxes all year round. We help you make decisions (like entity structure or state residency) before you file.',
   },
   {
-    question: 'Can I replace my accountant with TaxLayer?',
-    answer: 'No. We recommend using TaxLayer to run simulations and track readiness, then sharing the results with your accountant. This saves you billable hours and leads to more productive planning conversations.',
+    question: 'Can I replace my accountant with Taxlyo?',
+    answer: 'No. We recommend using Taxlyo to run simulations and track readiness, then sharing the results with your accountant. This saves you billable hours and leads to more productive planning conversations.',
   },
 ];
 
-export default function WhyTaxLayerPage() {
+export default function WhyTaxlyoPage() {
   const breadcrumbs = [
     { name: 'Home', href: '/' },
-    { name: 'Why TaxLayer', href: '/why-taxlayer' },
+    { name: 'Why Taxlyo', href: '/why-taxlayer' },
   ];
 
   return (
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Why TaxLayer', item: 'https://taxlayer.com/why-taxlayer' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Why Taxlyo', item: 'https://taxlyo.com/why-taxlayer' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -47,10 +47,10 @@ export default function WhyTaxLayerPage() {
               Proactive vs Reactive
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              Why TaxLayer?
+              Why Taxlyo?
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
-              Filing software helps you report what you owe. TaxLayer is the decision platform that helps you optimize it.
+              Filing software helps you report what you owe. Taxlyo is the decision platform that helps you optimize it.
             </p>
           </div>
         }
@@ -81,7 +81,7 @@ export default function WhyTaxLayerPage() {
       >
         <section className="space-y-12">
           <p className="text-slate-600">
-            Most self-employed professionals only think about taxes during tax season. By then, it is too late to optimize. TaxLayer changes this by putting a simulation and decision engine in your hands year-round.
+            Most self-employed professionals only think about taxes during tax season. By then, it is too late to optimize. Taxlyo changes this by putting a simulation and decision engine in your hands year-round.
           </p>
 
           {/* Comparison Matrix */}
@@ -94,7 +94,7 @@ export default function WhyTaxLayerPage() {
                     <th className="px-6 py-4 font-bold">Capability</th>
                     <th className="px-6 py-4 font-bold">Filing Software (TurboTax, H&R Block)</th>
                     <th className="px-6 py-4 font-bold">Spreadsheets</th>
-                    <th className="px-6 py-4 font-bold text-blue-600">TaxLayer</th>
+                    <th className="px-6 py-4 font-bold text-blue-600">Taxlyo</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -129,7 +129,7 @@ export default function WhyTaxLayerPage() {
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">3. Built for the Modern Economy</h2>
           <p>
-            TaxLayer is tailored specifically for freelancers, creators, and agency owners who earn across multiple states, form business entities, and have dynamic deduction options. We make tax optimization clear, helping you make confident financial choices.
+            Taxlyo is tailored specifically for freelancers, creators, and agency owners who earn across multiple states, form business entities, and have dynamic deduction options. We make tax optimization clear, helping you make confident financial choices.
           </p>
 
           <FAQBlock items={FAQS} />

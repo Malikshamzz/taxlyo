@@ -32,7 +32,7 @@ interface TaxProfileContextValue {
 const TaxProfileContext = createContext<TaxProfileContextValue | null>(null);
 
 function getStorageKey(profileId: string | undefined) {
-  return `taxlayer:central-tax-profile:${profileId ?? "anonymous"}`;
+  return `taxlyo:central-tax-profile:${profileId ?? "anonymous"}`;
 }
 
 function reviveState(value: string | null): CentralTaxProfileState | null {

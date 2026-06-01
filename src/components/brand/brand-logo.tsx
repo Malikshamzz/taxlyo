@@ -25,7 +25,15 @@ export function BrandLogo({
         width={40}
         height={40}
         priority={priority}
-        className={cn("size-9 rounded-lg object-cover shadow-sm", imageClassName)}
+        className={cn("size-9 rounded-lg object-cover shadow-sm dark:hidden", imageClassName)}
+      />
+      <Image
+        src={siteConfig.logoDark}
+        alt={`${siteConfig.name} logo`}
+        width={40}
+        height={40}
+        priority={priority}
+        className={cn("hidden size-9 rounded-lg object-cover shadow-sm dark:block", imageClassName)}
       />
       {showText && (
         <span

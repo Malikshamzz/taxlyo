@@ -27,7 +27,7 @@ export function categorizeBusinessExpense(expense: BusinessExpenseInput): Catego
   const disallowedAmount = money(Math.max(0, expense.amount) - deductibleAmount);
 
   if (rule.requiresBusinessUsePercent && expense.businessUsePercent === undefined) {
-    warnings.push("Business-use percentage was not supplied; TaxLayer used 100% for planning and flags this for substantiation.");
+    warnings.push("Business-use percentage was not supplied; Taxlyo used 100% for planning and flags this for substantiation.");
   }
 
   if (!expense.hasReceipt && deductibleAmount > 0) {

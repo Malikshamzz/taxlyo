@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: StateFreelancerTaxPageProps):
   if (!state) return { title: 'State Not Found' };
 
   return {
-    title: `${state.name} Freelancer Tax Guide (2024) - TaxLayer`,
+    title: `${state.name} Freelancer Tax Guide (2024) - Taxlyo`,
     description: `Everything you need to know about filing taxes as a freelancer in ${state.name}. Rates, deadlines, and deductions.`,
   };
 }

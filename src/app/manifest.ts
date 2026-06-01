@@ -9,12 +9,12 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/dashboard",
     display: "standalone",
     background_color: "#ffffff",
-    theme_color: "#0A66C2",
+    theme_color: siteConfig.colors.primary,
     orientation: "portrait-primary",
     categories: ["finance", "productivity"],
     icons: [
       {
-        src: siteConfig.logo,
+        src: siteConfig.favicon,
         sizes: "any",
         type: "image/svg+xml",
         purpose: "maskable",
@@ -24,12 +24,12 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         name: "Dashboard",
         url: "/dashboard",
-        icons: [{ src: siteConfig.logo, sizes: "any", type: "image/svg+xml" }],
+        icons: [{ src: siteConfig.favicon, sizes: "any", type: "image/svg+xml" }],
       },
       {
         name: "New Return",
-        url: "/dashboard/tax-returns/new",
-        icons: [{ src: siteConfig.logo, sizes: "any", type: "image/svg+xml" }],
+        url: "/tax-returns/new",
+        icons: [{ src: siteConfig.favicon, sizes: "any", type: "image/svg+xml" }],
       },
     ],
   };

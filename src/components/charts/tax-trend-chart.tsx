@@ -37,14 +37,14 @@ export function TaxTrendChart({
           <YAxis {...defaultAxisProps} tickFormatter={valueFormatter} width={60} />
           <Tooltip
             content={<CustomTooltip valueFormatter={valueFormatter} />}
-            cursor={{ fill: "hsl(var(--muted-foreground) / 0.05)" }}
+            cursor={{ fill: "color-mix(in srgb, var(--chart-1) 8%, transparent)" }}
           />
           {bars.map((bar, index) => (
             <Bar
               key={bar.key}
               dataKey={bar.key}
               name={bar.name}
-              fill={bar.color || (index === 0 ? "hsl(var(--primary))" : "#94a3b8")}
+              fill={bar.color || (index === 0 ? "var(--chart-1)" : "var(--chart-4)")}
               radius={[4, 4, 0, 0]}
             />
           ))}

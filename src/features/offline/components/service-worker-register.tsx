@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-const SERVICE_WORKER_URL = "/taxlayer-app-sw.js";
+const SERVICE_WORKER_URL = "/taxlyo-app-sw.js";
 
 export function ServiceWorkerRegister() {
   React.useEffect(() => {
@@ -12,7 +12,7 @@ export function ServiceWorkerRegister() {
       try {
         await navigator.serviceWorker.register(SERVICE_WORKER_URL, { scope: "/" });
       } catch (error) {
-        console.warn("TaxLayer offline worker registration failed:", error);
+        console.warn("Taxlyo offline worker registration failed:", error);
       }
     };
 

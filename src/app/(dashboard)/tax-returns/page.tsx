@@ -13,7 +13,7 @@ import { Trash2, Plus, Calendar, FolderHeart, AlertTriangle } from 'lucide-react
 import { formatCurrency } from '@/features/dashboard/utils/format';
 
 export const metadata = {
-  title: 'Tax Returns History | TaxLayer',
+  title: 'Tax Returns History | Taxlyo',
   description: 'Log and review past tax returns and annual compliance filings.',
 };
 

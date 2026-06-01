@@ -4,8 +4,8 @@ import { BrandLogo } from '@/components/brand/brand-logo';
 import { SignupForm } from '@/features/auth/components/signup-form';
 
 export const metadata = {
-  title: 'Sign Up | TaxLayer',
-  description: 'Create a new TaxLayer account',
+  title: 'Sign Up | Taxlyo',
+  description: 'Create a new Taxlyo account',
 };
 
 export default function RegisterPage() {
@@ -15,7 +15,7 @@ export default function RegisterPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Create account</h1>
         <p className="text-sm text-muted-foreground">
-          Start managing your tax work in TaxLayer.
+          Start managing your tax work in Taxlyo.
         </p>
       </div>
 

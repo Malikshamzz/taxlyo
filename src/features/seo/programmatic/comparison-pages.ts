@@ -54,7 +54,7 @@ export const comparisonPages: AuthorityPage[] = [
     publishedAt: '2026-05-01T00:00:00.000Z',
     updatedAt: '2026-05-20T00:00:00.000Z',
     author: {
-      name: 'TaxLayer Financial Intelligence',
+      name: 'Taxlyo Financial Intelligence',
       role: 'Tax research and product strategy',
     },
   },

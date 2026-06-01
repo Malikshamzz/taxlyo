@@ -30,7 +30,7 @@ export default function DesignSystemPage() {
           </div>
           <div className="space-y-4">
             <p className="text-base text-foreground leading-relaxed">
-              <strong>Body Base (text-base):</strong> The quick brown fox jumps over the lazy dog. TaxLayer is designed to be calm, minimal, and deeply functional. We prioritize high contrast and legible typography.
+              <strong>Body Base (text-base):</strong> The quick brown fox jumps over the lazy dog. Taxlyo is designed to be calm, minimal, and deeply functional. We prioritize high contrast and legible typography.
             </p>
             <p className="text-sm text-muted-foreground leading-snug">
               <strong>Body Small (text-sm):</strong> Used for secondary information, meta text, or dense data tables. Contrast must always remain accessible.
@@ -85,7 +85,7 @@ export default function DesignSystemPage() {
           <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email Address</Label>
-              <Input id="email" type="email" placeholder="user@taxlayer.com" />
+              <Input id="email" type="email" placeholder="user@taxlyo.com" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="amount">Taxable Amount</Label>
@@ -195,7 +195,7 @@ export default function DesignSystemPage() {
             </CardHeader>
             <FintechAreaChart 
               data={[{ name: "Jan", in: 400, out: 240 }, { name: "Feb", in: 300, out: 139 }, { name: "Mar", in: 550, out: 980 }]} 
-              areas={[{ key: "in", name: "Inflow", color: "hsl(var(--emerald-500))" }, { key: "out", name: "Outflow", color: "hsl(var(--destructive))" }]} 
+              areas={[{ key: "in", name: "Inflow", color: "var(--chart-2)" }, { key: "out", name: "Outflow", color: "var(--destructive)" }]} 
               xAxisKey="name" 
             />
           </Card>

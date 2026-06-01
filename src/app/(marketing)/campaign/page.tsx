@@ -4,10 +4,10 @@ import { ArrowRight, CheckCircle2, TrendingUp, Shield, Zap } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/brand-logo';
 
 export const metadata: Metadata = {
-  title: 'Optimize Your Tax Strategy | TaxLayer',
+  title: 'Optimize Your Tax Strategy | Taxlyo',
   description: 'A comprehensive tax management system designed to maximize deductions, streamline reporting, and provide enterprise-grade security for your financial data.',
   openGraph: {
-    title: 'Optimize Your Tax Strategy | TaxLayer',
+    title: 'Optimize Your Tax Strategy | Taxlyo',
     description: 'A comprehensive tax management system designed to maximize deductions and streamline reporting.',
     type: 'website',
   },

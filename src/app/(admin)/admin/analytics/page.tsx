@@ -1,8 +1,6 @@
+import { AdminPage } from "@/features/admin/components/admin-page";
+import { adminPages } from "@/features/admin/control-center-data";
+
 export default function Page() {
-  return (
-    <div>
-      <h1 className="text-2xl font-bold">Analytics</h1>
-      <p className="mt-2 text-muted-foreground">Analytics page content</p>
-    </div>
-  );
+  return <AdminPage {...adminPages.analytics} />;
 }

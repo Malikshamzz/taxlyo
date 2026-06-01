@@ -6,7 +6,7 @@ import { BreadcrumbSchema } from '@/components/seo/schemas/breadcrumb-schema';
 import { generatePageMetadata } from '@/seo/generators/metadata';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Data Sources & Tax Code References — TaxLayer',
+  title: 'Data Sources & Tax Code References — Taxlyo',
   description: 'Verified data feeds, IRS publications, state tax directives, and update schedules supporting our calculations.',
   path: '/data-sources',
 });
@@ -17,7 +17,7 @@ const FAQS = [
     answer: 'We audit state department of revenue portals directly, cross-referencing with standard tax code publishers to verify brackets, thresholds, and deductions.',
   },
   {
-    question: 'Where can I find the calculations rules referenced by TaxLayer?',
+    question: 'Where can I find the calculations rules referenced by Taxlyo?',
     answer: 'All calculation pages link directly to the relevant IRS Publication or state tax statute.',
   },
 ];
@@ -32,8 +32,8 @@ export default function DataSourcesPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Data Sources', item: 'https://taxlayer.com/data-sources' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Data Sources', item: 'https://taxlyo.com/data-sources' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -80,7 +80,7 @@ export default function DataSourcesPage() {
       >
         <section className="space-y-8">
           <p>
-            TaxLayer is an independent tax intelligence platform. We rely exclusively on primary regulatory sources and verified tax datasets to construct our logic models.
+            Taxlyo is an independent tax intelligence platform. We rely exclusively on primary regulatory sources and verified tax datasets to construct our logic models.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">1. Federal Tax Code References</h2>

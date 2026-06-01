@@ -13,7 +13,7 @@ import { formatCurrency } from '@/features/dashboard/utils/format';
 import { Trash2, Plus, Receipt } from 'lucide-react';
 
 export const metadata = {
-  title: 'Income Sources | TaxLayer',
+  title: 'Income Sources | Taxlyo',
   description: 'Manage and categorize your self-employment and W2 income streams.',
 };
 

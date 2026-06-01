@@ -384,7 +384,7 @@ export function runScenarioMatrix(input: {
     bestTaxOutcome,
     bestNetIncomeOutcome,
     assumptions: [
-      "All scenarios run through TaxLayer's federal, state, self-employment, projection, comparison, risk, and recommendation pipeline unless explicitly noted.",
+      "All scenarios run through Taxlyo's federal, state, self-employment, projection, comparison, risk, and recommendation pipeline unless explicitly noted.",
       "Scenario snapshots are planning models and should be refreshed whenever tax facts or rule data changes.",
     ],
   };

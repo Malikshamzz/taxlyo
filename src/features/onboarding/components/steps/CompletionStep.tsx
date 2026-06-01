@@ -19,7 +19,7 @@ export function CompletionStep({ isSubmitting }: Props) {
       </h2>
 
       <p className="mb-10 text-lg leading-relaxed text-muted-foreground">
-        We&apos;ve personalized your TaxLayer experience based on your profile.
+        We&apos;ve personalized your Taxlyo experience based on your profile.
       </p>
 
       {isSubmitting ? (

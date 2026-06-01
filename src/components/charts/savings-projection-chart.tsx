@@ -40,8 +40,8 @@ export function SavingsProjectionChart({
         <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="fill-projection" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} /> {/* Emerald 500 */}
-              <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+              <stop offset="5%" stopColor="var(--chart-5)" stopOpacity={0.2} />
+              <stop offset="95%" stopColor="var(--chart-5)" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid {...defaultGridProps} />
@@ -49,17 +49,17 @@ export function SavingsProjectionChart({
           <YAxis {...defaultAxisProps} tickFormatter={valueFormatter} width={60} />
           <Tooltip
             content={<CustomTooltip valueFormatter={valueFormatter} />}
-            cursor={{ stroke: "hsl(var(--muted-foreground) / 0.2)", strokeWidth: 1, strokeDasharray: "4 4" }}
+            cursor={{ stroke: "var(--chart-grid)", strokeWidth: 1, strokeDasharray: "4 4" }}
           />
           
           <ReferenceLine
             y={targetValue}
-            stroke="#94a3b8"
+            stroke="var(--chart-axis)"
             strokeDasharray="4 4"
             label={{
               position: "insideTopLeft",
               value: targetLabel,
-              fill: "#94a3b8",
+              fill: "var(--chart-axis)",
               fontSize: 12,
               fontWeight: 500,
             }}
@@ -69,10 +69,10 @@ export function SavingsProjectionChart({
             type="monotone"
             dataKey={projectedKey}
             name={projectedName}
-            stroke="#10b981"
+            stroke="var(--chart-5)"
             fill="url(#fill-projection)"
             strokeWidth={2}
-            activeDot={{ r: 4, strokeWidth: 0, fill: "#10b981" }}
+            activeDot={{ r: 4, strokeWidth: 0, fill: "var(--chart-5)" }}
           />
         </AreaChart>
       </ResponsiveContainer>

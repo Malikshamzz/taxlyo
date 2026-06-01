@@ -1,6 +1,6 @@
-# TaxLayer Launch Readiness Gate
+# Taxlyo Launch Readiness Gate
 
-TaxLayer is launch-ready only when every user-visible number can be traced back to a tax year, jurisdiction, formula, assumption set, and source dataset version.
+Taxlyo is launch-ready only when every user-visible number can be traced back to a tax year, jurisdiction, formula, assumption set, and source dataset version.
 
 ## Current Automated Gate
 
@@ -44,8 +44,9 @@ Automated coverage verifies 2026 federal standard deductions, progressive bracke
 - Married Filing Jointly
 - Married Filing Separately
 - Head of Household
+- Qualifying Surviving Spouse, normalized to the married-jointly calculation table
 
-Known launch gap: product schemas mention Qualifying Surviving Spouse, but the engine filing-status model does not yet expose it as a first-class status. It should either be implemented as a federal joint-table equivalent with explicit state handling, or blocked in product entry points until validated.
+Known launch gap: Qualifying Surviving Spouse is validated as a federal married-jointly equivalent. It still needs explicit state-level policy review anywhere a state diverges from the federal filing-status treatment.
 
 ## Phase 3: Self-Employment Tax
 
@@ -93,7 +94,7 @@ Tax data exposes:
 
 - `IRS 2026.1`
 - `<STATE> 2026.1` for all 50 states plus DC
-- `TaxLayer Calc 2026.1`
+- `Taxlyo Calc 2026.1`
 
 Every dataset version includes source count, retrieved date, source records, tax year, and jurisdiction.
 
@@ -121,4 +122,3 @@ Every number shown to a user must answer:
 - Can it be reproduced?
 
 Any feature that cannot answer those questions is not production ready.
-

@@ -11,7 +11,7 @@ export class RetrievalEngine {
     void query;
     // In production, this would use vector embeddings to find relevant entities.
     // For now, it returns a semantic summary of the entity graph.
-    return "This context is derived from the TaxLayer Entity Graph, including state-specific tax rates, deduction rules, and filing deadlines.";
+    return "This context is derived from the Taxlyo Entity Graph, including state-specific tax rates, deduction rules, and filing deadlines.";
   }
 
   async getEntityWithRelationships(slug: string): Promise<TaxEntity | null> {

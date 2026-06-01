@@ -1,7 +1,7 @@
 import type { AuthorityPage } from '../types';
 
 const author = {
-  name: 'TaxLayer Financial Intelligence',
+  name: 'Taxlyo Financial Intelligence',
   role: 'Tax research and product strategy',
 };
 

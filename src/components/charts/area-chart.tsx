@@ -34,7 +34,7 @@ export function FintechAreaChart({
         <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
           <defs>
             {areas.map((area) => {
-              const color = area.color || "hsl(var(--primary))"
+              const color = area.color || "var(--chart-1)"
               return (
                 <linearGradient key={`gradient-${area.key}`} id={`fill-${area.key}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={color} stopOpacity={0.2} />
@@ -48,7 +48,7 @@ export function FintechAreaChart({
           <YAxis {...defaultAxisProps} tickFormatter={valueFormatter} width={60} />
           <Tooltip
             content={<CustomTooltip valueFormatter={valueFormatter} />}
-            cursor={{ stroke: "hsl(var(--muted-foreground) / 0.2)", strokeWidth: 1, strokeDasharray: "4 4" }}
+            cursor={{ stroke: "var(--chart-grid)", strokeWidth: 1, strokeDasharray: "4 4" }}
           />
           {areas.map((area) => (
             <Area
@@ -56,7 +56,7 @@ export function FintechAreaChart({
               type="monotone"
               dataKey={area.key}
               name={area.name}
-              stroke={area.color || "hsl(var(--primary))"}
+              stroke={area.color || "var(--chart-1)"}
               fillOpacity={1}
               fill={`url(#fill-${area.key})`}
               strokeWidth={2}

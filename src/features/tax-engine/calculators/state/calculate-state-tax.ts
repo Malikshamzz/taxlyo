@@ -1,5 +1,5 @@
 import { getStateTaxRuleSet2026, STATE_TAX_STRUCTURES } from "@/data/tax/2026/states/income-tax";
-import { FilingStatus } from "../../constants/federal-brackets";
+import { normalizeFilingStatus, type FilingStatusInput } from "../../constants/filing-status";
 import { StateTaxResult } from "../../types/tax-result";
 
 export interface StateTaxCalculationOptions {
@@ -24,19 +24,21 @@ function roundCurrency(value: number): number {
 export function calculateStateIncomeTax(
   taxableIncome: number,
   stateCode: string,
-  filingStatus: FilingStatus,
+  filingStatus: FilingStatusInput,
   options: StateTaxCalculationOptions = {},
 ): StateTaxResult {
+  const status = normalizeFilingStatus(filingStatus);
+
   const normalizedState = stateCode.toUpperCase();
   const stateStructure = STATE_TAX_STRUCTURES[normalizedState];
   const ruleSet = getStateTaxRuleSet2026(normalizedState);
   const allocationPercent = Math.min(1, Math.max(0, options.allocationPercent ?? 1));
   const allocatedIncome = Math.max(0, taxableIncome * allocationPercent);
   const standardDeduction = options.inputIsPreDeductionIncome
-    ? (ruleSet?.standardDeduction[filingStatus] ?? 0)
+    ? (ruleSet?.standardDeduction[status] ?? 0)
     : 0;
   const personalExemption = options.inputIsPreDeductionIncome
-    ? (ruleSet?.personalExemption[filingStatus] ?? 0)
+    ? (ruleSet?.personalExemption[status] ?? 0)
     : 0;
   const stateTaxableIncome = Math.max(0, allocatedIncome - standardDeduction - personalExemption);
   const warnings: string[] = [];
@@ -87,7 +89,7 @@ export function calculateStateIncomeTax(
     };
   }
 
-  const brackets = stateStructure.brackets[filingStatus];
+  const brackets = stateStructure.brackets[status];
   let remainingIncome = stateTaxableIncome;
   let stateIncomeTax = 0;
   let marginalRate = 0;

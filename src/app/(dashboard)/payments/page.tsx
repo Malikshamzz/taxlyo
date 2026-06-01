@@ -10,7 +10,7 @@ import Link from 'next/link';
 
 interface Payment { id: string; provider?: string; amount: number; created_at: string; }
 export const metadata = {
-  title: 'Payments & Estimated Payments | TaxLayer',
+  title: 'Payments & Estimated Payments | Taxlyo',
   description: 'Track your subscription billing history and quarterly estimated tax payment schedule.',
 };
 
@@ -53,7 +53,7 @@ export default async function PaymentsPage() {
       <PageHeader
         eyebrow="Payments"
         title="Estimated Payments & Subscription Billing"
-        description="Monitor your quarterly tax payment timeline and manage your active TaxLayer subscription."
+        description="Monitor your quarterly tax payment timeline and manage your active Taxlyo subscription."
       />
 
       <div className="grid gap-6 md:grid-cols-3">

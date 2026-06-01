@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { BrandLogo } from '@/components/brand/brand-logo';
 
 export const metadata = {
-  title: 'Check Your Email | TaxLayer',
-  description: 'Check your email for the next TaxLayer account step',
+  title: 'Check Your Email | Taxlyo',
+  description: 'Check your email for the next Taxlyo account step',
 };
 
 export default function VerifyEmailPage() {

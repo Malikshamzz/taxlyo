@@ -51,7 +51,7 @@ export const BILLING_PLANS: BillingPlan[] = [
   },
   {
     id: "pro",
-    name: "TaxLayer Pro",
+    name: "Taxlyo Pro",
     badge: "Most popular",
     description: "Advanced AI insights, state comparisons, PDF exports, and quarterly planning.",
     monthlyPrice: 19,

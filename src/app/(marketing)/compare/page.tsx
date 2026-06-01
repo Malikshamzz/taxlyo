@@ -8,18 +8,18 @@ import { getAuthorityPages } from '@/features/seo';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Compare Alternatives & State Taxes — TaxLayer',
-  description: 'See how TaxLayer compares with traditional tax filing, spreadsheets, and CPAs, or compare freelancer taxes state-by-state.',
+  title: 'Compare Alternatives & State Taxes — Taxlyo',
+  description: 'See how Taxlyo compares with traditional tax filing, spreadsheets, and CPAs, or compare freelancer taxes state-by-state.',
   path: '/compare',
 });
 
 const FAQS = [
   {
-    question: 'Can I file my tax returns directly with TaxLayer?',
-    answer: 'No. TaxLayer is the simulation and intelligence layer *before* filing. You can export our reports directly to your CPA, or upload them to standard filing software during tax season.',
+    question: 'Can I file my tax returns directly with Taxlyo?',
+    answer: 'No. Taxlyo is the simulation and intelligence layer *before* filing. You can export our reports directly to your CPA, or upload them to standard filing software during tax season.',
   },
   {
-    question: 'How does TaxLayer complement my CPA?',
+    question: 'How does Taxlyo complement my CPA?',
     answer: 'Instead of handing your CPA disorganized bank statements at the end of the year, you can present clean, optimized simulations. This reduces CPA prep fees and shifts conversations to high-value planning.',
   },
 ];
@@ -36,8 +36,8 @@ export default function CompareAlternativesPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Compare', item: 'https://taxlayer.com/compare' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Compare', item: 'https://taxlyo.com/compare' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -50,7 +50,7 @@ export default function CompareAlternativesPage() {
               Vetting Alternatives
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              TaxLayer vs The Alternatives
+              Taxlyo vs The Alternatives
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
               Why use dedicated tax intelligence software? See how we compare with standard solutions and review state-to-state tax options.
@@ -84,31 +84,31 @@ export default function CompareAlternativesPage() {
       >
         <section className="space-y-8">
           <p>
-            When deciding how to manage your self-employment taxes, you have three primary options: spreadsheets, traditional reactive filing software, or hiring a CPA. TaxLayer works alongside these options to provide a complete planning workflow.
+            When deciding how to manage your self-employment taxes, you have three primary options: spreadsheets, traditional reactive filing software, or hiring a CPA. Taxlyo works alongside these options to provide a complete planning workflow.
           </p>
 
-          <h2 className="text-2xl font-bold text-slate-900 mt-10">1. TaxLayer vs Traditional Filing Packages</h2>
+          <h2 className="text-2xl font-bold text-slate-900 mt-10">1. Taxlyo vs Traditional Filing Packages</h2>
           <p>
             Filing systems (TurboTax, H&R Block, TaxSlayer) are built for retrospective compliance. They ask step-by-step questions about the past calendar year to calculate your final tax liability.
           </p>
           <p>
-            <strong>TaxLayer</strong> is built for prospective planning. It allows you to simulate changes (e.g. S-Corp transition, state relocation, capital expenses) in real-time, helping you make informed decisions before you file.
+            <strong>Taxlyo</strong> is built for prospective planning. It allows you to simulate changes (e.g. S-Corp transition, state relocation, capital expenses) in real-time, helping you make informed decisions before you file.
           </p>
 
-          <h2 className="text-2xl font-bold text-slate-900 mt-10">2. TaxLayer vs Spreadsheets</h2>
+          <h2 className="text-2xl font-bold text-slate-900 mt-10">2. Taxlyo vs Spreadsheets</h2>
           <p>
             While spreadsheets are custom and flexible, they are prone to human formula errors and quickly become outdated when tax codes or state brackets change.
           </p>
           <p>
-            <strong>TaxLayer</strong> combines spreadsheet-like flexibility with a database of verified tax rules, ensuring your simulations are always accurate and up-to-date.
+            <strong>Taxlyo</strong> combines spreadsheet-like flexibility with a database of verified tax rules, ensuring your simulations are always accurate and up-to-date.
           </p>
 
-          <h2 className="text-2xl font-bold text-slate-900 mt-10">3. TaxLayer vs CPAs</h2>
+          <h2 className="text-2xl font-bold text-slate-900 mt-10">3. Taxlyo vs CPAs</h2>
           <p>
             CPAs are essential for filing and tax advisory. However, using a CPA for basic deduction calculations or scenario modeling can become expensive.
           </p>
           <p>
-            <strong>TaxLayer</strong> serves as the preparation layer. You can model your own scenarios and export clear, structured reports, making your CPA consultations much more productive.
+            <strong>Taxlyo</strong> serves as the preparation layer. You can model your own scenarios and export clear, structured reports, making your CPA consultations much more productive.
           </p>
 
           {/* New Section: State Tax Comparisons */}

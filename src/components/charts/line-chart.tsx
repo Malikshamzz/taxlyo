@@ -45,7 +45,7 @@ export function FintechLineChart({
           />
           <Tooltip
             content={<CustomTooltip valueFormatter={valueFormatter} />}
-            cursor={{ stroke: "hsl(var(--muted-foreground) / 0.2)", strokeWidth: 1, strokeDasharray: "4 4" }}
+            cursor={{ stroke: "var(--chart-grid)", strokeWidth: 1, strokeDasharray: "4 4" }}
           />
           {lines.map((line) => (
             <Line
@@ -53,7 +53,7 @@ export function FintechLineChart({
               type="monotone"
               dataKey={line.key}
               name={line.name}
-              stroke={line.color || "hsl(var(--primary))"}
+              stroke={line.color || "var(--chart-1)"}
               strokeWidth={2}
               dot={false}
               activeDot={{ r: 4, strokeWidth: 0 }}

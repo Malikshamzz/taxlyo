@@ -74,7 +74,7 @@ export function GoalsStep() {
             Enable AI-Powered Personalization
           </label>
           <p className="mt-1 text-sm text-muted-foreground">
-            Allow TaxLayer&apos;s AI to analyze your selections to proactively recommend strategies and deductions tailored specifically for your profile.
+            Allow Taxlyo&apos;s AI to analyze your selections to proactively recommend strategies and deductions tailored specifically for your profile.
           </p>
         </div>
       </div>

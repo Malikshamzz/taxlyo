@@ -1,16 +1,18 @@
 import { getFederalTaxRules } from '@/data/tax';
-import { FilingStatus } from '../../constants/federal-brackets';
+import { normalizeFilingStatus, type FilingStatusInput } from '../../constants/filing-status';
 import { SelfEmploymentTaxResult } from '../../types/tax-result';
 
 export function calculateSelfEmploymentTax(
   netSelfEmploymentIncome: number,
-  filingStatus: FilingStatus,
+  filingStatus: FilingStatusInput,
   options: {
     taxYear?: number;
     w2SocialSecurityWages?: number;
     w2MedicareWages?: number;
   } = {}
 ): SelfEmploymentTaxResult {
+  const status = normalizeFilingStatus(filingStatus);
+
   if (netSelfEmploymentIncome <= 0) {
     return {
       netEarnings: 0,
@@ -44,7 +46,7 @@ export function calculateSelfEmploymentTax(
   const medicareTax = Number((netEarnings * rules.medicareSelfEmploymentRate).toFixed(2));
 
   // 4. Additional Medicare Tax (0.9% on income above thresholds)
-  const threshold = rules.additionalMedicareThresholds[filingStatus];
+  const threshold = rules.additionalMedicareThresholds[status];
   const combinedMedicareIncome = w2MedicareWages + netEarnings;
   const excessAfterSelfEmployment = Math.max(0, combinedMedicareIncome - threshold);
   const excessBeforeSelfEmployment = Math.max(0, w2MedicareWages - threshold);

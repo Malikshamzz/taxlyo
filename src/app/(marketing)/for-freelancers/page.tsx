@@ -7,14 +7,14 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Tax Optimization for Freelancers & 1099 Workers — TaxLayer',
+  title: 'Tax Optimization for Freelancers & 1099 Workers — Taxlyo',
   description: 'Proactive tax planning, deduction discovery, and estimated quarterly payment calculations tailored for US freelancers and 1099 independent contractors.',
   path: '/for-freelancers',
 });
 
 const FAQS = [
   {
-    question: 'How does TaxLayer help freelancers track quarterly estimates?',
+    question: 'How does Taxlyo help freelancers track quarterly estimates?',
     answer: 'Our engine tracks your annual self-employment net income in real-time, projecting your quarterly federal and state estimates and helping you avoid IRS underpayment penalties.',
   },
   {
@@ -33,8 +33,8 @@ export default function ForFreelancersPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'For Freelancers', item: 'https://taxlayer.com/for-freelancers' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'For Freelancers', item: 'https://taxlyo.com/for-freelancers' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -81,7 +81,7 @@ export default function ForFreelancersPage() {
       >
         <section className="space-y-8">
           <p>
-            Traditional tax platforms treat freelancers as a minor afterthought inside general consumer software. At TaxLayer, we treat independent contractors as business operators who need proactive tax tools.
+            Traditional tax platforms treat freelancers as a minor afterthought inside general consumer software. At Taxlyo, we treat independent contractors as business operators who need proactive tax tools.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">1. Schedule C Optimization</h2>

@@ -1,8 +1,8 @@
-# TaxLayer Enterprise Architecture
+# Taxlyo Enterprise Architecture
 
 ## Layer Map
 
-TaxLayer is organized around stable domain boundaries rather than page-level logic:
+Taxlyo is organized around stable domain boundaries rather than page-level logic:
 
 - `app/`: Next.js route surface, API endpoints, and route groups.
 - `shared/`: cross-cutting API envelopes, config, domain schemas, logging, and monitoring helpers.

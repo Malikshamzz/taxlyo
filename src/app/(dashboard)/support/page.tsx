@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { HelpCircle, Mail, MessageSquare, BookOpen, ShieldAlert } from 'lucide-react';
 
 export const metadata = {
-  title: 'Support Center | TaxLayer',
+  title: 'Support Center | Taxlyo',
   description: 'Submit support requests, ask about tax logic calculations, or browse help categories.',
 };
 
@@ -144,7 +144,7 @@ export default async function SupportPage() {
             <div className="space-y-3 text-sm">
               <div className="flex items-center space-x-2.5 text-slate-600">
                 <Mail className="h-4 w-4 text-primary" />
-                <span>support@gettaxlayer.com</span>
+                <span>support@taxlyo.com</span>
               </div>
               <div className="flex items-center space-x-2.5 text-slate-600">
                 <MessageSquare className="h-4 w-4 text-primary" />

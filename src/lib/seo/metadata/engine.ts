@@ -23,10 +23,10 @@ export function generateSEOMetadata(options: MetadataOptions): Metadata {
     authors
   } = options;
 
-  const url = `https://taxlayer.com${slug}`;
+  const url = `https://taxlyo.com${slug}`;
 
   return {
-    title: `${title} | TaxLayer Intelligence`,
+    title: `${title} | Taxlyo Intelligence`,
     description,
     alternates: {
       canonical: url,
@@ -35,7 +35,7 @@ export function generateSEOMetadata(options: MetadataOptions): Metadata {
       title,
       description,
       url,
-      siteName: 'TaxLayer',
+      siteName: 'Taxlyo',
       images: [
         {
           url: image,

@@ -13,6 +13,7 @@ import {
   Shield,
   Map,
   Calculator,
+  FileCode,
   type LucideIcon,
 } from "@/config/icons";
 
@@ -40,11 +41,24 @@ export const dashboardNav: NavItem[] = [
 ];
 
 export const adminNav: NavItem[] = [
-  { title: 'Admin Overview', href: '/admin/admin', icon: Shield },
-  { title: 'Users', href: '/admin/admin/users', icon: Users },
-  { title: 'Analytics', href: '/admin/admin/analytics', icon: Activity },
-  { title: 'Audit Log', href: '/admin/admin/audit-log', icon: FileText },
-  { title: 'System', href: '/admin/admin/system', icon: Settings },
+  { title: 'Admin Overview', href: '/admin', icon: Shield },
+  { title: 'Users', href: '/admin/users', icon: Users },
+  { title: 'Billing', href: '/admin/billing', icon: CreditCard },
+  { title: 'Tax Engine', href: '/admin/tax-engine', icon: Calculator },
+  { title: 'IRS Data', href: '/admin/irs', icon: FileCode },
+  { title: 'State Rules', href: '/admin/states', icon: Map },
+  { title: 'Reports', href: '/admin/reports', icon: BarChart3 },
+  { title: 'Documents', href: '/admin/documents', icon: FolderOpen },
+  { title: 'Simulations', href: '/admin/simulations', icon: Calculator },
+  { title: 'AI Systems', href: '/admin/ai', icon: Activity },
+  { title: 'Support', href: '/admin/support', icon: HelpCircle },
+  { title: 'Feature Flags', href: '/admin/feature-flags', icon: Settings },
+  { title: 'Analytics', href: '/admin/analytics', icon: Activity },
+  { title: 'Security', href: '/admin/security', icon: Shield },
+  { title: 'Audit Log', href: '/admin/audit-log', icon: FileText },
+  { title: 'System', href: '/admin/system', icon: Settings },
+  { title: 'SEO Ops', href: '/admin/seo', icon: BarChart3 },
+  { title: 'Jobs', href: '/admin/jobs', icon: Activity },
 ];
 
 export const marketingNav = [

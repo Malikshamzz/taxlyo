@@ -4,8 +4,8 @@ import { BrandLogo } from '@/components/brand/brand-logo';
 import { ForgotPasswordForm } from '@/features/auth/components/forgot-password-form';
 
 export const metadata = {
-  title: 'Forgot Password | TaxLayer',
-  description: 'Reset your TaxLayer password',
+  title: 'Forgot Password | Taxlyo',
+  description: 'Reset your Taxlyo password',
 };
 
 export default function ForgotPasswordPage() {

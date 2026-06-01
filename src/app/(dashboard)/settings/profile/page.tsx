@@ -3,7 +3,7 @@ import { ProfileForm } from '@/features/settings/components/profile-form';
 import { Suspense } from 'react';
 
 export const metadata = {
-  title: 'Profile Settings | TaxLayer',
+  title: 'Profile Settings | Taxlyo',
   description: 'Update your personal profile information',
 };
 

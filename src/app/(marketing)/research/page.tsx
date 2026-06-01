@@ -34,8 +34,8 @@ export default function ResearchPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Research', item: 'https://taxlayer.com/research' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Research', item: 'https://taxlyo.com/research' }
         ]} 
       />
 
@@ -81,7 +81,7 @@ export default function ResearchPage() {
       >
         <section className="space-y-8">
           <p>
-            Tax laws are constantly changing, and staying informed is essential. TaxLayer provides research reports, policy analyses, and self-employment tax statistics.
+            Tax laws are constantly changing, and staying informed is essential. Taxlyo provides research reports, policy analyses, and self-employment tax statistics.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">Latest Research Reports</h2>

@@ -5,7 +5,7 @@ import { AlertTriangle } from 'lucide-react';
 import { Suspense } from 'react';
 
 export const metadata = {
-  title: 'Document Vault | TaxLayer',
+  title: 'Document Vault | Taxlyo',
   description: 'Upload and parse your tax forms and business expense receipts.',
 };
 

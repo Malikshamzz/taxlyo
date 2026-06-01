@@ -5,7 +5,7 @@
 
 export class MediaSEO {
   generateDynamicOGUrl(title: string, author: string): string {
-    const baseUrl = "https://taxlayer.com/api/og";
+    const baseUrl = "https://taxlyo.com/api/og";
     return `${baseUrl}?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`;
   }
 

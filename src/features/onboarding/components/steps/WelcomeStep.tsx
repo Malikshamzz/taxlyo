@@ -12,7 +12,7 @@ export function WelcomeStep({ onNext }: Props) {
       </div>
 
       <h1 className="mb-4 text-3xl font-semibold tracking-normal sm:text-4xl">
-        Welcome to TaxLayer
+        Welcome to Taxlyo
       </h1>
 
       <p className="mb-10 text-lg leading-relaxed text-muted-foreground">

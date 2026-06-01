@@ -14,7 +14,7 @@ class SimulationCacheDatabase extends Dexie {
   simulations!: Table<CachedSimulation, string>;
 
   constructor() {
-    super("taxlayer_simulations");
+    super("taxlyo_simulations");
     this.version(1).stores({
       simulations: "id, updatedAt",
     });

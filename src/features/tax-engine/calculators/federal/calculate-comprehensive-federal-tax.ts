@@ -1,5 +1,6 @@
 import { getFederalTaxRules, type TaxRuleReference } from "@/data/tax";
 import { FilingStatus } from "../../constants/federal-brackets";
+import { normalizeFilingStatus, type FilingStatusInput } from "../../constants/filing-status";
 import { calculateSelfEmploymentTax } from "../self-employment";
 import { calculateFederalIncomeTax } from "./calculate-federal-tax";
 
@@ -7,7 +8,7 @@ type ChildCountForEitc = 0 | 1 | 2 | 3;
 
 export interface ComprehensiveFederalTaxInput {
   taxYear?: number;
-  filingStatus: FilingStatus;
+  filingStatus: FilingStatusInput;
   w2Income?: number;
   overtimeIncome?: number;
   bonusIncome?: number;
@@ -41,6 +42,10 @@ export interface ComprehensiveFederalTaxInput {
   isSpecifiedServiceTradeOrBusiness?: boolean;
   allowMarriedSeparateEitc?: boolean;
 }
+
+type NormalizedComprehensiveFederalTaxInput = Omit<ComprehensiveFederalTaxInput, "filingStatus"> & {
+  filingStatus: FilingStatus;
+};
 
 export interface FederalPayrollTaxBreakdown {
   w2SocialSecurityTax: number;
@@ -156,7 +161,7 @@ function calculatePreferredIncomeTax(
 }
 
 function calculateRetirementAdjustments(
-  input: ComprehensiveFederalTaxInput,
+  input: NormalizedComprehensiveFederalTaxInput,
   netSelfEmploymentIncome: number,
 ): ComprehensiveFederalTaxResult["retirementAdjustments"] {
   const limits = getFederalTaxRules(input.taxYear).retirement;
@@ -184,7 +189,7 @@ function calculateRetirementAdjustments(
 }
 
 function calculateQbiDeduction(
-  input: ComprehensiveFederalTaxInput,
+  input: NormalizedComprehensiveFederalTaxInput,
   taxableIncomeBeforeQbi: number,
   netSelfEmploymentIncome: number,
   seDeductiblePortion: number,
@@ -226,7 +231,7 @@ function calculateQbiDeduction(
 
     if (w2Wages === 0 && ubia === 0) {
       warnings.push(
-        "QBI income is above the statutory threshold without W-2 wage or UBIA inputs; TaxLayer applied the conservative wage/basis limit.",
+        "QBI income is above the statutory threshold without W-2 wage or UBIA inputs; Taxlyo applied the conservative wage/basis limit.",
       );
     }
 
@@ -257,7 +262,7 @@ function calculateQbiDeduction(
 }
 
 function calculateCredits(
-  input: ComprehensiveFederalTaxInput,
+  input: NormalizedComprehensiveFederalTaxInput,
   adjustedGrossIncome: number,
   earnedIncome: number,
 ): FederalCreditBreakdown {
@@ -324,7 +329,7 @@ function calculateCredits(
 }
 
 function calculateAmt(
-  input: ComprehensiveFederalTaxInput,
+  input: NormalizedComprehensiveFederalTaxInput,
   taxableIncome: number,
   deductionType: "standard" | "itemized",
   appliedDeduction: number,
@@ -358,8 +363,12 @@ function calculateAmt(
 }
 
 export function calculateComprehensiveFederalTax(
-  input: ComprehensiveFederalTaxInput,
+  rawInput: ComprehensiveFederalTaxInput,
 ): ComprehensiveFederalTaxResult {
+  const input: NormalizedComprehensiveFederalTaxInput = {
+    ...rawInput,
+    filingStatus: normalizeFilingStatus(rawInput.filingStatus),
+  };
   const taxYear = input.taxYear ?? 2026;
   const rules = getFederalTaxRules(taxYear);
   const warnings: string[] = [];

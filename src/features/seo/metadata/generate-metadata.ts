@@ -36,9 +36,9 @@ export function generateAuthorityMetadata(page: AuthorityPage): Metadata {
       },
     },
     other: {
-      'taxlayer:page-kind': page.kind,
-      'taxlayer:primary-keyword': page.primaryKeyword,
-      'taxlayer:entity-ids': page.entityIds.join(','),
+      'taxlyo:page-kind': page.kind,
+      'taxlyo:primary-keyword': page.primaryKeyword,
+      'taxlyo:entity-ids': page.entityIds.join(','),
       'ai:summary': page.aiSummary,
       'ai:schema-types': page.schemaTypes.join(','),
     },

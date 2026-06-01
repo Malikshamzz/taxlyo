@@ -25,7 +25,7 @@ export function FintechComparisonChart({
   className,
 }: FintechComparisonChartProps) {
   const previousColor = previous.color || "#94a3b8" // Slate 400
-  const currentColor = current.color || "hsl(var(--primary))"
+  const currentColor = current.color || "var(--chart-1)"
   const isMounted = useIsClient()
 
   if (!isMounted) {
@@ -47,7 +47,7 @@ export function FintechComparisonChart({
           <YAxis {...defaultAxisProps} tickFormatter={valueFormatter} width={60} />
           <Tooltip
             content={<CustomTooltip valueFormatter={valueFormatter} />}
-            cursor={{ stroke: "hsl(var(--muted-foreground) / 0.2)", strokeWidth: 1, strokeDasharray: "4 4" }}
+            cursor={{ stroke: "var(--chart-grid)", strokeWidth: 1, strokeDasharray: "4 4" }}
           />
           <Area
             type="monotone"

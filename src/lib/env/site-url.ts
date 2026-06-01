@@ -61,8 +61,8 @@ export function sanitizeRedirectPath(value: unknown, fallback = "/dashboard") {
   }
 
   try {
-    const parsed = new URL(trimmed, "https://taxlayer.local");
-    if (parsed.origin !== "https://taxlayer.local") return fallback;
+    const parsed = new URL(trimmed, "https://taxlyo.local");
+    if (parsed.origin !== "https://taxlyo.local") return fallback;
 
     const safePath = `${parsed.pathname}${parsed.search}${parsed.hash}`;
     if (BLOCKED_REDIRECT_PREFIXES.some((prefix) => safePath.startsWith(prefix))) {

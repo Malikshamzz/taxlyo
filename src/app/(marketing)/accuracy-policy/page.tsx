@@ -6,7 +6,7 @@ import { BreadcrumbSchema } from '@/components/seo/schemas/breadcrumb-schema';
 import { generatePageMetadata } from '@/seo/generators/metadata';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Accuracy Policy — TaxLayer Verification',
+  title: 'Accuracy Policy — Taxlyo Verification',
   description: 'How we build, test, and audit our rules engine to maintain precise tax simulations.',
   path: '/accuracy-policy',
 });
@@ -32,8 +32,8 @@ export default function AccuracyPolicyPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Accuracy Policy', item: 'https://taxlayer.com/accuracy-policy' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Accuracy Policy', item: 'https://taxlyo.com/accuracy-policy' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -46,7 +46,7 @@ export default function AccuracyPolicyPage() {
               Zero Tolerance for Errors
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              TaxLayer Accuracy Policy
+              Taxlyo Accuracy Policy
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
               We apply software engineering discipline to tax code logic. Read about the testing infrastructure behind our calculations.
@@ -80,7 +80,7 @@ export default function AccuracyPolicyPage() {
       >
         <section className="space-y-8">
           <p>
-            In financial technology, calculations are critical. A single misplaced decimal point can distort estimated quarterly payments and lead to IRS issues. TaxLayer is engineered to eliminate calculation uncertainty.
+            In financial technology, calculations are critical. A single misplaced decimal point can distort estimated quarterly payments and lead to IRS issues. Taxlyo is engineered to eliminate calculation uncertainty.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">1. Rules Engine Isolation</h2>

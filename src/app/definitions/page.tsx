@@ -16,7 +16,7 @@ export default function DefinitionsPage() {
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
       <div className="space-y-4">
-        <span className="text-sm text-muted-foreground">TaxLayer Definitions</span>
+        <span className="text-sm text-muted-foreground">Taxlyo Definitions</span>
         <h1 className="text-4xl font-bold tracking-tight">Tax Definitions</h1>
         <p className="max-w-2xl text-muted-foreground">
           Entity-backed definitions built for human scanning and AI retrieval.

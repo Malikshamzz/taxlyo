@@ -5,7 +5,7 @@ import { getAuthorityPages } from '@/features/seo';
 const guidePages = getAuthorityPages('guide');
 
 export const metadata: Metadata = {
-  title: 'TaxLayer Guides',
+  title: 'Taxlyo Guides',
   description: 'Deep tax guides for freelancers, 1099 workers, creators, and small business owners.',
   alternates: {
     canonical: '/guides',
@@ -16,9 +16,9 @@ export default function GuidesPage() {
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
       <div className="space-y-4">
-        <h1 className="text-4xl font-bold tracking-tight">TaxLayer Guides</h1>
+        <h1 className="text-4xl font-bold tracking-tight">Taxlyo Guides</h1>
         <p className="max-w-2xl text-muted-foreground">
-          Deep expertise pages connected to TaxLayer&apos;s semantic authority graph.
+          Deep expertise pages connected to Taxlyo&apos;s semantic authority graph.
         </p>
       </div>
 

@@ -18,7 +18,7 @@ const FAQS = [
     answer: 'Our state engine simulates state income taxes, local sourcing rules, and standard deductions for all 50 states, allowing you to run side-by-side scenario comparisons.',
   },
   {
-    question: 'Can TaxLayer calculate taxes if I work in multiple states?',
+    question: 'Can Taxlyo calculate taxes if I work in multiple states?',
     answer: 'Yes. You can allocate your self-employment income across different jurisdictions to estimate your multi-state tax liability and verify your local filing obligations.',
   },
 ];
@@ -33,8 +33,8 @@ export default function StateIntelligencePage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'State Intelligence', item: 'https://taxlayer.com/state-intelligence' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'State Intelligence', item: 'https://taxlyo.com/state-intelligence' }
         ]} 
       />
       <FAQSchema items={FAQS} />

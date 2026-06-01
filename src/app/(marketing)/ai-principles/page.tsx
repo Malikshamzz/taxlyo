@@ -7,7 +7,7 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'AI Principles — TaxLayer Transparency',
+  title: 'AI Principles — Taxlyo Transparency',
   description: 'Our ethical and technical approach to AI in financial intelligence, focusing on confidence scoring, vetting, and safety.',
   path: '/ai-principles',
 });
@@ -19,7 +19,7 @@ const FAQS = [
   },
   {
     question: 'Does the AI train on my financial data?',
-    answer: 'Absolutely not. TaxLayer has strict data agreements with API partners. None of your uploaded financial documents, income details, or private simulations are ever stored, indexed, or used to train third-party AI models.',
+    answer: 'Absolutely not. Taxlyo has strict data agreements with API partners. None of your uploaded financial documents, income details, or private simulations are ever stored, indexed, or used to train third-party AI models.',
   },
 ];
 
@@ -33,8 +33,8 @@ export default function AiPrinciplesPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'AI Principles', item: 'https://taxlayer.com/ai-principles' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'AI Principles', item: 'https://taxlyo.com/ai-principles' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -47,10 +47,10 @@ export default function AiPrinciplesPage() {
               Responsible Intelligence
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              TaxLayer AI Principles
+              Taxlyo AI Principles
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
-              AI should bring clarity, not confusion. Here are the core tenets that dictate how artificial intelligence operates within the TaxLayer platform.
+              AI should bring clarity, not confusion. Here are the core tenets that dictate how artificial intelligence operates within the Taxlyo platform.
             </p>
           </div>
         }

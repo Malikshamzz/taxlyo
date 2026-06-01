@@ -1,4 +1,4 @@
-# TaxLayer Enterprise Tax Data Model
+# Taxlyo Enterprise Tax Data Model
 
 Phase 3 introduces an additive normalized schema for enterprise tax operations. Existing dashboard tables remain intact while the new model provides durable structures for organizations, tax profiles, business entities, multi-state residency, tax-year metadata, simulations, calculation history, reports, AI recommendations, and document evidence.
 

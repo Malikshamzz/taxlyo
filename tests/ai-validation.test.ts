@@ -11,7 +11,7 @@ describe("AI tax output validation", () => {
       confidenceScore: 0.72,
       uncertaintyIndicators: ["Square footage not verified."],
       recommendedNextSteps: ["Collect rent and utility records."],
-      disclaimer: "TaxLayer provides planning estimates, not legal or filing advice.",
+      disclaimer: "Taxlyo provides planning estimates, not legal or filing advice.",
     });
 
     expect(report.isValid).toBe(true);

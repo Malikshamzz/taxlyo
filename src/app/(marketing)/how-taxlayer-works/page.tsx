@@ -7,7 +7,7 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'How TaxLayer Works — Proactive Tax Planning',
+  title: 'How Taxlyo Works — Proactive Tax Planning',
   description: 'Learn how to simulate tax scenarios, discover deductions, compare states, and optimize S-Corp structure.',
   path: '/how-taxlayer-works',
 });
@@ -18,7 +18,7 @@ const FAQS = [
     answer: 'Our guided setup takes less than 5 minutes. We ask for basic details about your self-employment income, business structure, and state residency to personalize your simulation workspace.',
   },
   {
-    question: 'Does TaxLayer connect to my bank account?',
+    question: 'Does Taxlyo connect to my bank account?',
     answer: 'We offer secure integrations to track income. Alternatively, you can input your revenue and expense indicators manually to run quick simulations.',
   },
 ];
@@ -33,8 +33,8 @@ export default function HowItWorksPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'How It Works', item: 'https://taxlayer.com/how-taxlayer-works' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'How It Works', item: 'https://taxlyo.com/how-taxlayer-works' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -47,7 +47,7 @@ export default function HowItWorksPage() {
               Clear & Visual Workflow
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              How TaxLayer Works
+              How Taxlyo Works
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
               Understand your tax obligations and plan ahead. Learn how our decision engine helps you make optimized choices.
@@ -81,7 +81,7 @@ export default function HowItWorksPage() {
       >
         <section className="space-y-12">
           <p className="text-slate-600">
-            Filing software is built to look backwards at what you already owe. TaxLayer is built to look forward, showing you how your decisions today will affect your tax liability tomorrow. Here is how our platform works:
+            Filing software is built to look backwards at what you already owe. Taxlyo is built to look forward, showing you how your decisions today will affect your tax liability tomorrow. Here is how our platform works:
           </p>
 
           {/* Steps Grid */}

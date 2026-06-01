@@ -1,10 +1,10 @@
-# TaxLayer — AI-Native Financial Operating System
+# Taxlyo — AI-Native Financial Operating System
 
 ## Product Identity
 
 ### Product Name
 
-GetTaxLayer
+Taxlyo
 
 ### Brand Positioning
 
@@ -35,7 +35,7 @@ AI-Native Financial Intelligence Platform
 
 Help self-employed professionals reduce uncertainty and optimize taxes BEFORE filing through structured financial intelligence.
 
-TaxLayer transforms:
+Taxlyo transforms:
 
 - confusion into clarity
 - anxiety into confidence
@@ -46,9 +46,9 @@ TaxLayer transforms:
 
 Traditional tax software optimizes filing.
 
-TaxLayer optimizes financial decisions BEFORE filing.
+Taxlyo optimizes financial decisions BEFORE filing.
 
-The long-term vision is to evolve TaxLayer from a SaaS product into a Financial Intelligence Ecosystem.
+The long-term vision is to evolve Taxlyo from a SaaS product into a Financial Intelligence Ecosystem.
 
 This means:
 
@@ -59,7 +59,7 @@ This means:
 - enterprise-grade trust systems
 - AI-native operational workflows
 
-## TaxLayer Is NOT
+## Taxlyo Is NOT
 
 - filing software
 - bookkeeping platform
@@ -68,7 +68,7 @@ This means:
 - compliance-first software
 - generic AI chatbot
 
-## TaxLayer IS
+## Taxlyo IS
 
 - tax intelligence system
 - decision engine
@@ -83,7 +83,7 @@ This means:
 
 ## Strategic Advantage
 
-TaxLayer competes on:
+Taxlyo competes on:
 
 - clarity
 - trust
@@ -154,7 +154,7 @@ One incorrect calculation can destroy platform credibility.
 
 ## Human-in-the-Loop System
 
-TaxLayer must include:
+Taxlyo must include:
 
 ### Review Triggers
 
@@ -277,7 +277,7 @@ Avoid unrestricted open-ended generation.
 
 ## Architectural Philosophy
 
-TaxLayer should not behave like a single web application.
+Taxlyo should not behave like a single web application.
 
 It should operate as a scalable ecosystem.
 
@@ -307,7 +307,7 @@ This architecture allows:
 
 ## Edge-First Infrastructure
 
-TaxLayer should operate edge-first.
+Taxlyo should operate edge-first.
 
 Use:
 
@@ -472,7 +472,7 @@ Not marketing.
 
 ## GEO Philosophy
 
-TaxLayer must be optimized for:
+Taxlyo must be optimized for:
 
 - ChatGPT retrieval
 - Gemini retrieval
@@ -485,9 +485,9 @@ TaxLayer must be optimized for:
 
 Standard blog SEO is insufficient for 2026.
 
-TaxLayer must function as a semantic financial knowledge network.
+Taxlyo must function as a semantic financial knowledge network.
 
-TaxLayer should maintain:
+Taxlyo should maintain:
 
 - tax definitions
 - IRS concepts
@@ -660,7 +660,7 @@ Inspired by:
 
 ## Product Separation Principle
 
-TaxLayer operates as TWO systems:
+Taxlyo operates as TWO systems:
 
 ### A. Product Intelligence Layer
 
@@ -743,7 +743,7 @@ NOT dead-end analytics.
 
 ## Core Philosophy
 
-TaxLayer must remain functional during poor connectivity.
+Taxlyo must remain functional during poor connectivity.
 
 ## Offline Requirements
 
@@ -1590,7 +1590,7 @@ Financial trust requires security discipline.
 
 Standard SaaS security is insufficient for tax infrastructure.
 
-TaxLayer should be built for:
+Taxlyo should be built for:
 
 - SOC2 readiness
 - enterprise trust
@@ -1796,7 +1796,7 @@ Use:
 
 ## Schema Readiness Philosophy
 
-Even if TaxLayer launches in the US only, the architecture should support:
+Even if Taxlyo launches in the US only, the architecture should support:
 
 - internationalization
 - multiple tax regions
@@ -1929,7 +1929,7 @@ Build:
 
 # 21. NORTH STAR PRINCIPLE
 
-TaxLayer is not a calculator.
+Taxlyo is not a calculator.
 
 It is:
 
@@ -1960,6 +1960,6 @@ Does this compound long term?
 
 # FINAL VISION
 
-TaxLayer should feel like:
+Taxlyo should feel like:
 
 "The calmest financial decision platform on the internet."

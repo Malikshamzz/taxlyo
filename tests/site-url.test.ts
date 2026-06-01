@@ -12,27 +12,27 @@ describe('site URL helpers', () => {
   });
 
   it('uses the configured app URL for production callbacks', () => {
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.taxlayer.com');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.taxlyo.com');
 
-    expect(getBaseUrl()).toBe('https://app.taxlayer.com');
+    expect(getBaseUrl()).toBe('https://app.taxlyo.com');
     expect(getAuthCallbackUrl('/dashboard')).toBe(
-      'https://app.taxlayer.com/auth/callback?next=%2Fdashboard',
+      'https://app.taxlyo.com/auth/callback?next=%2Fdashboard',
     );
   });
 
   it('prefers the Vercel deployment URL for preview deployments', () => {
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.taxlayer.com');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.taxlyo.com');
     vi.stubEnv('VERCEL_ENV', 'preview');
-    vi.stubEnv('VERCEL_URL', 'taxlayer-git-auth-preview.vercel.app');
+    vi.stubEnv('VERCEL_URL', 'taxlyo-git-auth-preview.vercel.app');
 
-    expect(getBaseUrl()).toBe('https://taxlayer-git-auth-preview.vercel.app');
+    expect(getBaseUrl()).toBe('https://taxlyo-git-auth-preview.vercel.app');
   });
 
   it('routes password reset links through the callback exchanger', () => {
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.taxlayer.com');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.taxlyo.com');
 
     expect(getResetPasswordUrl()).toBe(
-      'https://app.taxlayer.com/auth/callback?next=%2Fauth%2Freset-password',
+      'https://app.taxlyo.com/auth/callback?next=%2Fauth%2Freset-password',
     );
   });
 

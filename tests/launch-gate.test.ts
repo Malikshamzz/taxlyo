@@ -32,6 +32,27 @@ const criticalDashboardRoutes = [
   "/support",
 ] as const;
 
+const adminControlCenterRoutes = [
+  "/admin",
+  "/admin/users",
+  "/admin/billing",
+  "/admin/tax-engine",
+  "/admin/irs",
+  "/admin/states",
+  "/admin/reports",
+  "/admin/documents",
+  "/admin/simulations",
+  "/admin/ai",
+  "/admin/support",
+  "/admin/feature-flags",
+  "/admin/analytics",
+  "/admin/security",
+  "/admin/audit-log",
+  "/admin/system",
+  "/admin/seo",
+  "/admin/jobs",
+] as const;
+
 const federalMatrixIncomes = [
   10_000,
   25_000,
@@ -64,6 +85,11 @@ const selfEmploymentMatrixIncomes = [
 function routeToPagePath(route: string): string {
   const segments = route === "/" ? [] : route.slice(1).split("/");
   return path.join(repoRoot, "src", "app", "(dashboard)", ...segments, "page.tsx");
+}
+
+function adminRouteToPagePath(route: string): string {
+  const segments = route === "/admin" ? [] : route.slice("/admin/".length).split("/");
+  return path.join(repoRoot, "src", "app", "(admin)", "admin", ...segments, "page.tsx");
 }
 
 function manualProgressiveTax(taxableIncome: number, brackets: TaxBracket[]): number {
@@ -101,6 +127,17 @@ describe("launch gate: critical route inventory", () => {
 
     expect(dashboardLayoutSource).toContain("supabase.auth.getUser()");
     expect(dashboardLayoutSource).toContain("redirect('/auth/login')");
+  });
+
+  it("keeps every admin control center route present and proxy protected", () => {
+    const proxySource = readFileSync(path.join(repoRoot, "src", "proxy.ts"), "utf8");
+
+    for (const route of adminControlCenterRoutes) {
+      expect(existsSync(adminRouteToPagePath(route)), `${route} has a page file`).toBe(true);
+    }
+
+    expect(proxySource, "admin routes are covered by the auth proxy prefix").toContain("\"/admin\"");
+    expect(proxySource).toContain("matchesRoute(pathname, route)");
   });
 });
 

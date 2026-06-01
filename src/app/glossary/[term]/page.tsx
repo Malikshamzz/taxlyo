@@ -21,10 +21,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!term) return { title: 'Term Not Found' };
 
   return {
-    title: `${term.term} - Tax Glossary | TaxLayer`,
+    title: `${term.term} - Tax Glossary | Taxlyo`,
     description: term.shortAnswer,
     openGraph: {
-      title: `${term.term} | TaxLayer Intelligence`,
+      title: `${term.term} | Taxlyo Intelligence`,
       description: term.shortAnswer,
     }
   };
@@ -50,7 +50,7 @@ export default async function GlossaryPage({ params }: PageProps) {
         </div>
       }
       author={{
-        name: "TaxLayer AI Research",
+        name: "Taxlyo AI Research",
         role: "Financial Intelligence Unit",
         updatedAt: "May 2024"
       }}
@@ -81,7 +81,7 @@ export default async function GlossaryPage({ params }: PageProps) {
           by using clear, structured language and semantic headings.
         </p>
         <p>
-          TaxLayer&apos;s semantic engine ensures that all references to {term.term} are consistent
+          Taxlyo&apos;s semantic engine ensures that all references to {term.term} are consistent
           across our entire authority ecosystem, from state guides to freelancer tax calculators.
         </p>
       </div>
@@ -114,9 +114,9 @@ export default async function GlossaryPage({ params }: PageProps) {
       />
       <BreadcrumbSchema 
         items={[
-          { name: "Home", item: "https://taxlayer.com" },
-          { name: "Glossary", item: "https://taxlayer.com/glossary" },
-          { name: term.term, item: `https://taxlayer.com/glossary/${term.slug}` }
+          { name: "Home", item: "https://taxlyo.com" },
+          { name: "Glossary", item: "https://taxlyo.com/glossary" },
+          { name: term.term, item: `https://taxlyo.com/glossary/${term.slug}` }
         ]}
       />
     </ArticleLayout>

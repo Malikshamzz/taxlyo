@@ -7,7 +7,7 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'TaxLayer Methodology — How We Calculate',
+  title: 'Taxlyo Methodology — How We Calculate',
   description: 'Detailed explanation of our deterministic tax engine, data models, state intelligence, and simulation pathways.',
   path: '/methodology',
 });
@@ -33,8 +33,8 @@ export default function MethodologyPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Methodology', item: 'https://taxlayer.com/methodology' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Methodology', item: 'https://taxlyo.com/methodology' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -47,7 +47,7 @@ export default function MethodologyPage() {
               Logic & Equations
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              TaxLayer Calculation Methodology
+              Taxlyo Calculation Methodology
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
               We separate AI generation from calculation logic. Here is the step-by-step methodology behind our simulation outputs, readiness scores, and state-aware recommendations.
@@ -81,12 +81,12 @@ export default function MethodologyPage() {
       >
         <section className="space-y-8">
           <p>
-            Tax calculation software must have a clear separation of concerns. At TaxLayer, we do not let AI models perform tax math. Instead, we use a robust rules engine built with TypeScript, where tax regulations are encoded as immutable mathematical functions.
+            Tax calculation software must have a clear separation of concerns. At Taxlyo, we do not let AI models perform tax math. Instead, we use a robust rules engine built with TypeScript, where tax regulations are encoded as immutable mathematical functions.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">1. Core Engine Framework</h2>
           <p>
-            The TaxLayer platform utilizes four distinct computational engines to generate your financial readiness score:
+            The Taxlyo platform utilizes four distinct computational engines to generate your financial readiness score:
           </p>
           <div className="grid gap-6 sm:grid-cols-2 my-8">
             <div className="p-6 border border-slate-100 rounded-3xl bg-slate-50">

@@ -34,7 +34,7 @@ export default function MarketingPage() {
             Enterprise tax management
           </p>
           <h1 className="max-w-4xl text-4xl font-semibold tracking-normal text-primary sm:text-6xl">
-            TaxLayer
+            Taxlyo
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-muted-foreground sm:text-xl">
             File, track, and optimize tax work with a system built for guided onboarding,

@@ -1,4 +1,11 @@
-import { FilingStatus } from './federal-brackets';
+import type { FilingStatus } from './federal-brackets';
+
+export type FilingStatusInput =
+  | FilingStatus
+  | "qualifying_surviving_spouse"
+  | "qualifying-surviving-spouse"
+  | "qualifying_widow"
+  | "qualifying-widow";
 
 export interface FilingStatusMetadata {
   id: FilingStatus;
@@ -28,3 +35,22 @@ export const FILING_STATUSES: Record<FilingStatus, FilingStatusMetadata> = {
     description: 'Unmarried individuals who pay more than half the cost of keeping up a home for a qualifying dependent.'
   }
 };
+
+export function normalizeFilingStatus(value: string | null | undefined): FilingStatus {
+  const status = value?.trim().replace(/-/g, "_");
+
+  if (status === "qualifying_surviving_spouse" || status === "qualifying_widow") {
+    return "married_jointly";
+  }
+
+  if (
+    status === "single" ||
+    status === "married_jointly" ||
+    status === "married_separately" ||
+    status === "head_of_household"
+  ) {
+    return status;
+  }
+
+  return "single";
+}

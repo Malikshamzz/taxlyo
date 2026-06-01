@@ -4,8 +4,8 @@ import { BrandLogo } from '@/components/brand/brand-logo';
 import { LoginForm } from '@/features/auth/components/login-form';
 
 export const metadata = {
-  title: 'Sign In | TaxLayer',
-  description: 'Sign in to your TaxLayer account',
+  title: 'Sign In | Taxlyo',
+  description: 'Sign in to your Taxlyo account',
 };
 
 export default function LoginPage() {
@@ -15,7 +15,7 @@ export default function LoginPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Log in</h1>
         <p className="text-sm text-muted-foreground">
-          Access your TaxLayer dashboard.
+          Access your Taxlyo dashboard.
         </p>
       </div>
 

@@ -6,14 +6,14 @@ import { BreadcrumbSchema } from '@/components/seo/schemas/breadcrumb-schema';
 import { generatePageMetadata } from '@/seo/generators/metadata';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Editorial Standards — TaxLayer Vetting Process',
+  title: 'Editorial Standards — Taxlyo Vetting Process',
   description: 'How we research, write, and audit our tax guides, glossary definitions, and compliance content for EEAT compliance.',
   path: '/editorial-standards',
 });
 
 const FAQS = [
   {
-    question: 'Who writes and reviews the content on TaxLayer?',
+    question: 'Who writes and reviews the content on Taxlyo?',
     answer: 'All tax guides, comparisons, and glossary terms are written by financial writers and thoroughly vetted by certified public accountants (CPAs) or tax attorneys before publication.',
   },
   {
@@ -32,8 +32,8 @@ export default function EditorialStandardsPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'Editorial Standards', item: 'https://taxlayer.com/editorial-standards' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'Editorial Standards', item: 'https://taxlyo.com/editorial-standards' }
         ]} 
       />
       <FAQSchema items={FAQS} />
@@ -46,7 +46,7 @@ export default function EditorialStandardsPage() {
               EEAT Authority
             </span>
             <h1 className="text-4xl font-extrabold text-slate-900 sm:text-5xl leading-tight tracking-tight">
-              TaxLayer Editorial Standards
+              Taxlyo Editorial Standards
             </h1>
             <p className="text-xl text-slate-600 max-w-3xl leading-relaxed">
               Precision is our priority. Read about our rigorous writing, vetting, and audit frameworks that keep our content reliable.
@@ -80,7 +80,7 @@ export default function EditorialStandardsPage() {
       >
         <section className="space-y-8">
           <p>
-            Self-employed individuals face a vast landscape of conflicting tax advice online. TaxLayer exists to solve this by providing a reliable source of structured tax education and calculations.
+            Self-employed individuals face a vast landscape of conflicting tax advice online. Taxlyo exists to solve this by providing a reliable source of structured tax education and calculations.
           </p>
 
           <h2 className="text-2xl font-bold text-slate-900 mt-10">1. Our Core Editorial Core Values</h2>

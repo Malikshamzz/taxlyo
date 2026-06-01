@@ -68,4 +68,29 @@ describe("federal tax golden cases", () => {
     expect(result.payroll.totalPayrollAndSelfEmploymentTax).toBeGreaterThan(0);
     expect(result.totalFederalTax).toBeGreaterThan(0);
   });
+
+  it("coordinates Qualifying Surviving Spouse identically to Married Jointly", () => {
+    const jointResult = calculateFederalIncomeTax(100000, "married_jointly");
+    const survivingResult = calculateFederalIncomeTax(100000, "qualifying_surviving_spouse");
+
+    expect(survivingResult.grossTax).toBe(jointResult.grossTax);
+    expect(survivingResult.marginalRate).toBe(jointResult.marginalRate);
+    expect(survivingResult.effectiveRate).toBe(jointResult.effectiveRate);
+  });
+
+  it("runs comprehensive tax calculations for Qualifying Surviving Spouse", () => {
+    const jointComp = calculateComprehensiveFederalTax({
+      taxYear: 2026,
+      filingStatus: "married_jointly",
+      w2Income: 150000,
+    });
+    const survivingComp = calculateComprehensiveFederalTax({
+      taxYear: 2026,
+      filingStatus: "qualifying-surviving-spouse",
+      w2Income: 150000,
+    });
+
+    expect(survivingComp.standardDeduction).toBe(32200);
+    expect(survivingComp.totalFederalTax).toBe(jointComp.totalFederalTax);
+  });
 });

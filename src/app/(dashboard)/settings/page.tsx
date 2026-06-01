@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Suspense } from 'react';
 
 export const metadata = {
-  title: 'Preferences Settings | TaxLayer',
+  title: 'Preferences Settings | Taxlyo',
   description: 'Manage your theme, currency, state, and notifications preferences',
 };
 
@@ -14,7 +14,7 @@ async function PreferencesContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">How should TaxLayer work for me?</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">How should Taxlyo work for me?</h1>
         <p className="text-sm text-muted-foreground">
           Manage profile, preferences, notifications, theme, and security from one calm settings surface.
         </p>

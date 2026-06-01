@@ -7,7 +7,7 @@ import { generatePageMetadata } from '@/seo/generators/metadata';
 import Link from 'next/link';
 
 export const metadata: Metadata = generatePageMetadata({
-  title: 'Tax Optimization for Content Creators & Influencers — TaxLayer',
+  title: 'Tax Optimization for Content Creators & Influencers — Taxlyo',
   description: 'Track digital media deductions, gear depreciation write-offs, brand sponsorship tax liability, and LLC structure options.',
   path: '/for-creators',
 });
@@ -18,7 +18,7 @@ const FAQS = [
     answer: 'You can write off camera gear, editing software, studio rent, travel for content shoots, and platform fees. Our system helps you classify these expenses and score their audit risk.',
   },
   {
-    question: 'How does TaxLayer handle dynamic brand sponsorship income?',
+    question: 'How does Taxlyo handle dynamic brand sponsorship income?',
     answer: 'You can enter sponsorship contracts manually or integrate payments to track your projected annual revenue. Our simulator projects your tax liability as your channel grows.',
   },
 ];
@@ -33,8 +33,8 @@ export default function ForCreatorsPage() {
     <>
       <BreadcrumbSchema 
         items={[
-          { name: 'Home', item: 'https://taxlayer.com/' },
-          { name: 'For Creators', item: 'https://taxlayer.com/for-creators' }
+          { name: 'Home', item: 'https://taxlyo.com/' },
+          { name: 'For Creators', item: 'https://taxlyo.com/for-creators' }
         ]} 
       />
       <FAQSchema items={FAQS} />

@@ -10,7 +10,7 @@ import {
 import type { TaxRuleReference, TaxYear } from "./types";
 
 export const TAX_DATASET_RELEASE = "2026.1";
-export const TAX_CALCULATION_VERSION = "TaxLayer Calc 2026.1";
+export const TAX_CALCULATION_VERSION = "Taxlyo Calc 2026.1";
 
 export interface TaxDatasetVersion {
   jurisdiction: string;

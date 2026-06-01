@@ -22,7 +22,7 @@ interface TooltipPayload {
 export const defaultGridProps = {
   strokeDasharray: "3 3",
   vertical: false,
-  stroke: "hsl(var(--border) / 0.5)",
+  stroke: "var(--chart-grid)",
 }
 
 export const defaultAxisProps = {
@@ -32,7 +32,7 @@ export const defaultAxisProps = {
   style: {
     fontSize: "12px",
     fontFamily: "inherit",
-    fill: "hsl(var(--muted-foreground))",
+    fill: "var(--chart-axis)",
   },
 }
 

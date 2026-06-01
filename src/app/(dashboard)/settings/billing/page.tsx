@@ -2,8 +2,8 @@ import { BillingPlanGrid, getBillingOverview } from "@/features/payments";
 import { formatCurrency } from "@/features/dashboard/utils/format";
 
 export const metadata = {
-  title: "Billing Settings | TaxLayer",
-  description: "Manage your TaxLayer subscription plan and invoicing preferences",
+  title: "Billing Settings | Taxlyo",
+  description: "Manage your Taxlyo subscription plan and invoicing preferences",
 };
 
 export default async function BillingPage() {
