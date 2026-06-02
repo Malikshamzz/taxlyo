@@ -5,7 +5,7 @@ import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { registerSchema } from '@/schemas/auth.schema';
 import { redirect } from 'next/navigation';
 import { validateSupabaseEnv } from '@/services/supabase/validate';
-import { getAuthCallbackUrl } from '@/lib/env/site-url';
+import { getAuthCallbackUrl, sanitizeRedirectPath } from '@/lib/env/site-url';
 
 export async function signup(formData: FormData) {
   // Ensure Supabase env vars are set
@@ -17,17 +17,22 @@ export async function signup(formData: FormData) {
     full_name: formData.get('full_name'),
     confirm_password: formData.get('confirm_password'),
   });
+  const nextPath = sanitizeRedirectPath(formData.get('redirect'), '/onboarding');
 
   const { data, error } = await supabase.auth.signUp({
     email: parsed.email,
     password: parsed.password,
     options: {
       data: { full_name: parsed.full_name },
-      emailRedirectTo: getAuthCallbackUrl('/onboarding'),
+      emailRedirectTo: getAuthCallbackUrl(nextPath),
     },
   });
   if (error) {
-    redirect(`/auth/register?error=${encodeURIComponent(error.message)}`);
+    const params = new URLSearchParams({
+      error: error.message,
+      redirect: nextPath,
+    });
+    redirect(`/auth/register?${params.toString()}`);
   }
   if (data.session && data.user) {
     try {
@@ -35,7 +40,7 @@ export async function signup(formData: FormData) {
     } catch (profileError) {
       console.error('[Auth] Profile bootstrap after signup failed:', profileError);
     }
-    redirect('/onboarding');
+    redirect(nextPath);
   }
   redirect('/auth/verify-email');
 }

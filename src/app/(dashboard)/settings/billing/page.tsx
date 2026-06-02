@@ -1,3 +1,4 @@
+import { billingPlanIdSchema } from "@/billing/plans";
 import { BillingPlanGrid, getBillingOverview } from "@/features/payments";
 import { formatCurrency } from "@/features/dashboard/utils/format";
 
@@ -6,8 +7,16 @@ export const metadata = {
   description: "Manage your Taxlyo subscription plan and invoicing preferences",
 };
 
-export default async function BillingPage() {
+interface BillingPageProps {
+  searchParams?: Promise<{ plan?: string | string[] }>;
+}
+
+export default async function BillingPage({ searchParams }: BillingPageProps) {
   const overview = await getBillingOverview();
+  const selectedPlanParam = (await searchParams)?.plan;
+  const selectedPlanId = billingPlanIdSchema.safeParse(
+    Array.isArray(selectedPlanParam) ? selectedPlanParam[0] : selectedPlanParam
+  );
 
   return (
     <div className="space-y-8">
@@ -25,7 +34,7 @@ export default async function BillingPage() {
         </div>
       </div>
 
-      <BillingPlanGrid overview={overview} />
+      <BillingPlanGrid overview={overview} selectedPlanId={selectedPlanId.success ? selectedPlanId.data : null} />
 
       <section className="rounded-lg border bg-card p-5">
         <div className="flex items-center justify-between gap-4">

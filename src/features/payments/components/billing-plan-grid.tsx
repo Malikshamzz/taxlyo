@@ -9,11 +9,21 @@ import type { BillingOverview } from "../types";
 
 interface BillingPlanGridProps {
   overview: BillingOverview;
+  selectedPlanId?: BillingPlanId | null;
 }
 
-export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
+export function BillingPlanGrid({ overview, selectedPlanId = null }: BillingPlanGridProps) {
   const [pendingPlanId, setPendingPlanId] = React.useState<BillingPlanId | null>(null);
   const [message, setMessage] = React.useState<string | null>(null);
+  const selectedPlanRef = React.useRef<HTMLDivElement | null>(null);
+  const selectedPlanMessage = selectedPlanId
+    ? "Plan selected from pricing. Confirm it below to update billing."
+    : null;
+
+  React.useEffect(() => {
+    if (!selectedPlanId) return;
+    selectedPlanRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [selectedPlanId]);
 
   const selectPlan = async (planId: BillingPlanId) => {
     setPendingPlanId(planId);
@@ -51,9 +61,9 @@ export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
 
   return (
     <div className="space-y-4">
-      {message && (
+      {(message ?? selectedPlanMessage) && (
         <div className="rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground" aria-live="polite">
-          {message}
+          {message ?? selectedPlanMessage}
         </div>
       )}
 
@@ -61,12 +71,14 @@ export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
         {BILLING_PLANS.map((plan) => {
           const isCurrent = plan.id === overview.currentPlanId;
           const isPending = pendingPlanId === plan.id;
+          const isSelected = selectedPlanId === plan.id && !isCurrent;
 
           return (
             <section
               key={plan.id}
+              ref={isSelected ? selectedPlanRef : undefined}
               className={`flex min-h-[420px] flex-col rounded-lg border bg-card p-5 ${
-                plan.id === "pro" ? "border-primary/35 bg-primary/5" : ""
+                isSelected || plan.id === "pro" ? "border-primary/35 bg-primary/5" : ""
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -76,6 +88,10 @@ export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
                 </div>
                 {isCurrent ? (
                   <span className="rounded-full border px-2 py-0.5 text-xs text-primary">Active</span>
+                ) : isSelected ? (
+                  <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs text-primary">
+                    Selected
+                  </span>
                 ) : plan.id === "pro" ? (
                   <Zap className="size-5 text-primary" aria-hidden="true" />
                 ) : null}
@@ -120,7 +136,7 @@ export function BillingPlanGrid({ overview }: BillingPlanGridProps) {
                 onClick={() => selectPlan(plan.id)}
               >
                 {isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-                {isCurrent ? "Current plan" : "Choose plan"}
+                {isCurrent ? "Current plan" : isSelected ? `Confirm ${plan.name}` : "Choose plan"}
               </Button>
             </section>
           );

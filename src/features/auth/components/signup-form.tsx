@@ -16,6 +16,8 @@ import { OAuthButtons } from '@/features/auth/components/oauth-buttons';
 export function SignupForm() {
   const searchParams = useSearchParams();
   const errorParam = searchParams.get('error');
+  const planParam = searchParams.get('plan');
+  const redirectParam = searchParams.get('redirect') ?? (planParam ? `/settings/billing?plan=${planParam}` : null);
 
   const [serverError, setServerError] = useState<string | null>(errorParam);
   const [isPending, startTransition] = useTransition();
@@ -39,6 +41,9 @@ export function SignupForm() {
         formData.append('password', data.password);
         formData.append('full_name', data.full_name);
         formData.append('confirm_password', data.confirm_password);
+        if (redirectParam) {
+          formData.append('redirect', redirectParam);
+        }
         
         await signup(formData);
       } catch (error) {
@@ -55,6 +60,14 @@ export function SignupForm() {
         {serverError && (
           <Alert variant="destructive">
             <AlertDescription>{serverError}</AlertDescription>
+          </Alert>
+        )}
+
+        {planParam && (
+          <Alert>
+            <AlertDescription>
+              Your selected plan will be ready to confirm after account setup.
+            </AlertDescription>
           </Alert>
         )}
 

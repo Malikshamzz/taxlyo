@@ -19,6 +19,16 @@ const comparisonRows = [
   { label: "Users", key: "users" },
 ] as const;
 
+function getPlanSignupHref(planId: string) {
+  const redirect = `/settings/billing?plan=${encodeURIComponent(planId)}`;
+  const params = new URLSearchParams({
+    plan: planId,
+    redirect,
+  });
+
+  return `/auth/register?${params.toString()}`;
+}
+
 function formatLimit(value: number | "unlimited") {
   return value === "unlimited" ? "Unlimited" : String(value);
 }
@@ -99,7 +109,7 @@ export default function Page() {
                   </div>
 
                   <Button asChild className="w-full" variant={highlighted ? "default" : "outline"}>
-                    <Link href="/contact">
+                    <Link href={getPlanSignupHref(plan.id)}>
                       {highlighted ? "Start with Pro" : "Choose this plan"}
                     </Link>
                   </Button>
