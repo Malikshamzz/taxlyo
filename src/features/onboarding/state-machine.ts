@@ -1,12 +1,17 @@
 import { STEP_ORDER, OnboardingStep } from './types';
 import { StateTransitionError } from '@/lib/errors';
+import type { OnboardingFormRawData } from './schemas';
 
 export class OnboardingStateMachine {
   
   /**
    * Validates if a transition from current step to next step is allowed.
    */
-  public static validateTransition(currentStep: OnboardingStep, nextStep: OnboardingStep): void {
+  public static validateTransition(
+    currentStep: OnboardingStep,
+    nextStep: OnboardingStep,
+    formData?: Partial<OnboardingFormRawData>
+  ): void {
     const currentIndex = STEP_ORDER.indexOf(currentStep);
     const nextIndex = STEP_ORDER.indexOf(nextStep);
 
@@ -14,7 +19,7 @@ export class OnboardingStateMachine {
       throw new StateTransitionError(`Invalid step reference: ${currentStep} -> ${nextStep}`);
     }
 
-    // Allow staying on the same step (saving partial data)
+    // Allow staying on the same step
     if (currentIndex === nextIndex) {
       return;
     }
@@ -24,35 +29,82 @@ export class OnboardingStateMachine {
       return;
     }
 
-    // Only allow advancing one step at a time
-    if (nextIndex > currentIndex + 1) {
-      throw new StateTransitionError(`Cannot skip steps. Current: ${currentStep}, Requested: ${nextStep}`);
+    // Validate that we aren't skipping steps unless conditional skipping bypasses them
+    const expectedNext = OnboardingStateMachine.getNextStep(currentStep, formData);
+    if (nextStep !== expectedNext) {
+      let tempStep = expectedNext;
+      while (tempStep !== 'complete' && tempStep !== nextStep) {
+        tempStep = OnboardingStateMachine.getNextStep(tempStep, formData);
+      }
+      if (tempStep !== nextStep) {
+        throw new StateTransitionError(`Cannot skip steps. Current: ${currentStep}, Requested: ${nextStep}`);
+      }
     }
   }
 
   /**
-   * Gets the next step in the flow.
+   * Gets the next step in the flow, skipping business or rentals if not applicable.
    */
-  public static getNextStep(currentStep: OnboardingStep): OnboardingStep {
+  public static getNextStep(currentStep: OnboardingStep, formData?: Partial<OnboardingFormRawData>): OnboardingStep {
     const currentIndex = STEP_ORDER.indexOf(currentStep);
     if (currentIndex === -1) {
       throw new StateTransitionError(`Invalid current step: ${currentStep}`);
     }
     
-    // If at the end, return 'complete'
     if (currentIndex >= STEP_ORDER.length - 1) {
       return 'complete';
     }
 
-    return STEP_ORDER[currentIndex + 1];
+    const nextStep = STEP_ORDER[currentIndex + 1];
+
+    if (nextStep === 'business' && formData) {
+      const hasBusinessIncome = formData.income?.sources?.some(
+        (source) => source && ['1099_nec', '1099_k', 'self_employment'].includes(source.incomeType || '')
+      );
+      if (!hasBusinessIncome) {
+        return OnboardingStateMachine.getNextStep('business', formData);
+      }
+    }
+
+    if (nextStep === 'rentals' && formData) {
+      const hasRentalIncome = formData.income?.sources?.some(
+        (source) => source && source.incomeType === 'rental'
+      );
+      if (!hasRentalIncome) {
+        return OnboardingStateMachine.getNextStep('rentals', formData);
+      }
+    }
+
+    return nextStep;
   }
 
   /**
-   * Gets the previous step in the flow.
+   * Gets the previous step in the flow, skipping business or rentals if not applicable.
    */
-  public static getPreviousStep(currentStep: OnboardingStep): OnboardingStep | null {
+  public static getPreviousStep(currentStep: OnboardingStep, formData?: Partial<OnboardingFormRawData>): OnboardingStep | null {
     const currentIndex = STEP_ORDER.indexOf(currentStep);
     if (currentIndex <= 0) return null;
-    return STEP_ORDER[currentIndex - 1];
+
+    const prevStep = STEP_ORDER[currentIndex - 1];
+
+    if (prevStep === 'business' && formData) {
+      const hasBusinessIncome = formData.income?.sources?.some(
+        (source) => source && ['1099_nec', '1099_k', 'self_employment'].includes(source.incomeType || '')
+      );
+      if (!hasBusinessIncome) {
+        return OnboardingStateMachine.getPreviousStep('business', formData);
+      }
+    }
+
+    if (prevStep === 'rentals' && formData) {
+      const hasRentalIncome = formData.income?.sources?.some(
+        (source) => source && source.incomeType === 'rental'
+      );
+      if (!hasRentalIncome) {
+        return OnboardingStateMachine.getPreviousStep('rentals', formData);
+      }
+    }
+
+    return prevStep;
   }
 }

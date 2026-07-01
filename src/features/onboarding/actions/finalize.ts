@@ -1,171 +1,118 @@
-'use server'
+'use server';
 
-import { createClient } from '@/services/supabase/server'
-import {
-  buildDefaultProfile,
-  ensureUserProfile,
-} from '@/features/auth/server/profile-bootstrap'
-import {
-  AuthenticationError,
-  DatabaseError,
-  StateTransitionError,
-} from '@/lib/errors'
-import type { Database, Json } from '@/types/database'
-import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData } from '../schemas'
-import { syncOnboardingToTaxProfile } from '../server/tax-profile-sync'
+import { createClient } from '@/services/supabase/server';
+import { AuthenticationError, DatabaseError, StateTransitionError } from '@/lib/errors';
+import { createProfileSnapshot, saveModule } from '@/services/profile/profile.service';
+import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
+import type { Json } from '@/types/database';
+import { onboardingSchema } from '../schemas';
 
-type OnboardingProgress = Database['public']['Tables']['onboarding_progress']['Row']
-type Profile = Database['public']['Tables']['profiles']['Row']
-type ProfileInsert = Database['public']['Tables']['profiles']['Insert']
-type ProfileUpdate = Database['public']['Tables']['profiles']['Update']
-type OnboardingProgressUpdate = Database['public']['Tables']['onboarding_progress']['Update']
-type BusinessType = NonNullable<Profile['business_type']>
-type JsonObject = { [key: string]: Json | undefined }
-type DatabaseErrorLike = { message: string }
-type ProgressUpdateQuery = {
-  eq(column: 'user_id', value: string): Promise<{ error: DatabaseErrorLike | null }>
-}
-type ProgressWriter = {
-  update(values: OnboardingProgressUpdate): ProgressUpdateQuery
-}
-type ProfileUpsertQuery = PromiseLike<{ error: DatabaseErrorLike | null }>
-type ProfileWriter = {
-  upsert(values: ProfileInsert, options: { onConflict: string }): ProfileUpsertQuery
-}
-
-const BUSINESS_TYPES = new Set<BusinessType>([
-  'sole_proprietorship',
-  'llc',
-  's_corp',
-  'c_corp',
-  'partnership',
-  'other',
-])
-
-function asJsonObject(value: Json | null | undefined): JsonObject {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {}
-  }
-
-  return value as JsonObject
-}
-
-function serializeMetadata(metadata: Partial<OnboardingFormData>): JsonObject {
-  return Object.fromEntries(
-    Object.entries(metadata).filter(([, value]) => value !== undefined)
-  ) as JsonObject
-}
-
-function isBusinessType(value: string | undefined): value is BusinessType {
-  return !!value && BUSINESS_TYPES.has(value as BusinessType)
-}
-
-export async function finalizeOnboardingAction(metadata: Partial<OnboardingFormRawData> | Partial<OnboardingFormData>) {
-  const supabase = await createClient()
+export async function finalizeOnboardingAction(formData: Record<string, unknown>) {
+  const supabase = await createClient();
 
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new AuthenticationError('Authentication required')
+    throw new AuthenticationError('Authentication required');
   }
 
-  const profile = await ensureUserProfile(supabase, user)
+  await ensureUserProfile(supabase, user);
 
-  const { data, error: fetchError } = await supabase
-    .from('onboarding_progress')
-    .select('*')
+  const parsedProfile = onboardingSchema.parse(formData);
+  const taxYear = parsedProfile.taxYear;
+
+  const { data: taxProfile, error: taxProfileError } = await supabase
+    .from('tax_profiles')
+    .select('id')
     .eq('user_id', user.id)
-    .maybeSingle()
+    .eq('tax_year', taxYear)
+    .single();
 
-  if (fetchError || !data) {
-    throw new DatabaseError('Failed to load onboarding state' + (fetchError ? ': ' + fetchError.message : ''))
+  if (taxProfileError || !taxProfile) {
+    throw new DatabaseError(`Failed to load tax profile for completion: ${taxProfileError?.message ?? 'missing profile'}`);
   }
 
-  const progress = data as unknown as OnboardingProgress
-
-  if (!['goals', 'complete'].includes(progress.current_step)) {
-    throw new StateTransitionError('Cannot finalize onboarding before completing all steps.')
-  }
-
-  const parsedMetadata = onboardingSchema.partial().safeParse({
-    ...asJsonObject(progress.metadata),
-    ...metadata,
-  })
-
-  if (!parsedMetadata.success) {
-    throw new StateTransitionError('Invalid onboarding metadata')
-  }
-
-  const finalMetadata = serializeMetadata(parsedMetadata.data)
-
-  const profileUpdate: ProfileUpdate = {
-    onboarding_status: 'completed',
-    preferences: {
-      ...asJsonObject(profile.preferences),
-      onboarding: {
-        taxOptimizationGoals: parsedMetadata.data.taxOptimizationGoals ?? [],
-        aiPersonalizationEnabled: parsedMetadata.data.aiPersonalizationEnabled ?? true,
-        city: parsedMetadata.data.city ?? null,
-        filingStatus: parsedMetadata.data.filingStatus ?? 'single',
-        retirementPlanType: parsedMetadata.data.retirementPlanType ?? 'none',
-        annualRetirementContribution: parsedMetadata.data.annualRetirementContribution ?? 0,
-        healthcareDeductionEstimate: parsedMetadata.data.healthcareDeductionEstimate ?? 0,
-        quarterlyPaymentPreference: parsedMetadata.data.quarterlyPaymentPreference ?? 'safe_harbor',
-      },
-    },
-  }
-
-  if (parsedMetadata.data.state) {
-    profileUpdate.state = parsedMetadata.data.state
-  }
-
-  if (isBusinessType(parsedMetadata.data.businessType)) {
-    profileUpdate.business_type = parsedMetadata.data.businessType
-  }
-
-  if (parsedMetadata.data.estimatedIncome) {
-    profileUpdate.income_range = parsedMetadata.data.estimatedIncome
-  }
-
-  const now = new Date().toISOString()
-  const progressUpdate: OnboardingProgressUpdate = {
-    current_step: 'complete',
-    metadata: finalMetadata,
-    completed_at: progress.completed_at ?? now,
-    updated_at: now,
-    version: progress.version + 1,
-  }
-
-  const progressWriter = supabase.from('onboarding_progress') as unknown as ProgressWriter
-  const { error: progressError } = await progressWriter
-    .update(progressUpdate)
+  // 1. Get the current onboarding session
+  const { error: sessionError } = await supabase
+    .from('onboarding_sessions')
+    .select('id')
     .eq('user_id', user.id)
+    .eq('tax_profile_id', taxProfile.id)
+    .eq('status', 'in_progress')
+    .maybeSingle();
 
-  if (progressError) {
-    throw new DatabaseError('Failed to mark onboarding as complete: ' + progressError.message)
+  if (sessionError) {
+    throw new DatabaseError(`Failed to load onboarding session: ${sessionError.message}`);
   }
 
-  const completedProfile = {
-    ...buildDefaultProfile(user),
-    ...profileUpdate,
-  } as ProfileInsert
+  // 2. Run non-draft validation and save of all modules to enforce complete rules
+  try {
+    await saveModule(supabase, user.id, taxYear, 'personal', parsedProfile.personal, false);
+    await saveModule(supabase, user.id, taxYear, 'filing', parsedProfile.filing, false);
+    await saveModule(supabase, user.id, taxYear, 'household', parsedProfile.household, false);
+    await saveModule(supabase, user.id, taxYear, 'state_residency', parsedProfile.state_residency, false);
+    await saveModule(supabase, user.id, taxYear, 'income', parsedProfile.income, false);
+    await saveModule(supabase, user.id, taxYear, 'business', parsedProfile.business, false);
+    await saveModule(supabase, user.id, taxYear, 'assets', parsedProfile.assets, false);
+    await saveModule(supabase, user.id, taxYear, 'investments', parsedProfile.investments, false);
+    await saveModule(supabase, user.id, taxYear, 'rentals', parsedProfile.rentals, false);
+    await saveModule(supabase, user.id, taxYear, 'deductions', parsedProfile.deductions, false);
+    await saveModule(supabase, user.id, taxYear, 'special_situations', parsedProfile.special_situations, false);
 
-  const profileWriter = supabase.from('profiles') as unknown as ProfileWriter
-  const { error: profileError } = await profileWriter.upsert(completedProfile, {
-    onConflict: 'id',
-  })
+    // Save modules in final non-draft mode to enforce validation constraints
+    // (module list defined here for reference — actual save is per-step in save-step.ts)
+
+    // 3. Mark the tax_profiles as complete/active
+    await supabase
+      .from('tax_profiles')
+      .update({
+        profile_status: 'complete',
+        last_reviewed_at: new Date().toISOString(),
+      })
+      .eq('id', taxProfile.id);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new StateTransitionError(`Validation failed on final check: ${message}`);
+  }
+
+  // 4. Update the onboarding session status to completed
+  const now = new Date().toISOString();
+  await supabase
+    .from('onboarding_sessions')
+    .update({
+      current_step: 'complete',
+      status: 'completed',
+      completed_at: now,
+      updated_at: now,
+      payload: parsedProfile as unknown as Json,
+    })
+    .eq('user_id', user.id)
+    .eq('tax_profile_id', taxProfile.id);
+
+  // 5. Update user profile to mark onboarding as completed
+  const { error: profileError } = await supabase
+    .from('profiles')
+    .update({
+      onboarding_status: 'completed',
+    })
+    .eq('id', user.id);
 
   if (profileError) {
-    throw new DatabaseError('Profile update failed: ' + profileError.message)
+    throw new DatabaseError(`Failed to update profile onboarding status: ${profileError.message}`);
   }
 
-  await syncOnboardingToTaxProfile(supabase, user, parsedMetadata.data)
+  // 6. Create the initial version snapshot of the full profile state
+  try {
+    await createProfileSnapshot(supabase, user.id, taxYear, 'Initial profile setup via onboarding');
+  } catch (err) {
+    console.error('Failed to create initial profile version snapshot:', err);
+  }
 
   return {
     success: true,
     redirectUrl: '/dashboard',
-  }
+  };
 }

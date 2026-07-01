@@ -1,55 +1,67 @@
 import { z } from 'zod';
+import type {
+  PersonalProfile,
+  FilingProfile,
+  HouseholdProfile,
+  IncomeProfile,
+  BusinessProfile,
+  AssetProfile,
+  InvestmentProfile,
+  RentalProfile,
+  StateResidencyProfile,
+  DeductionProfile,
+  SpecialTaxSituationProfile,
+} from '@/types/profile.types';
 
 export const STEP_ORDER = [
   'welcome',
-  'state',
-  'business',
+  'personal',
+  'filing',
+  'household',
+  'state-residency',
   'income',
-  'goals',
+  'business',
+  'assets-investments',
+  'rentals',
+  'deductions',
+  'special-situations',
   'complete'
 ] as const;
 
 export type OnboardingStep = typeof STEP_ORDER[number];
 
 // Raw Layer: Flexible Input (JSONB Staging)
-export const rawOnboardingMetadataSchema = z.object({
-  state: z.string().optional(),
-  city: z.string().optional(),
-  filingStatus: z.enum(['single', 'married_jointly', 'married_separately', 'head_of_household']).optional(),
-  businessType: z.string().optional(),
-  estimatedIncome: z.string().optional(),
-  retirementPlanType: z.string().optional(),
-  annualRetirementContribution: z.number().nonnegative().optional(),
-  healthcareDeductionEstimate: z.number().nonnegative().optional(),
-  quarterlyPaymentPreference: z.enum(['safe_harbor', 'current_year', 'manual', 'none']).optional(),
-  expenseCategories: z.array(z.string()).optional(),
-  deductionHabits: z.string().optional(),
-  taxOptimizationGoals: z.array(z.string()).optional(),
-  aiPersonalizationEnabled: z.boolean().optional(),
-});
+export const rawOnboardingMetadataSchema = z.record(z.string(), z.unknown());
 
-export type RawOnboardingMetadata = z.infer<typeof rawOnboardingMetadataSchema>;
+export type RawOnboardingMetadata = Record<string, unknown>;
 
-// DB Representation
-export interface OnboardingProgressRecord {
+// DB Representation (onboarding_sessions table)
+export interface OnboardingSessionRecord {
+  id: string;
   user_id: string;
+  tax_profile_id: string | null;
+  organization_id: string | null;
   current_step: OnboardingStep;
-  metadata: RawOnboardingMetadata;
+  status: 'not_started' | 'in_progress' | 'completed' | 'abandoned';
   version: number;
+  payload: RawOnboardingMetadata;
+  started_at: string;
   completed_at: string | null;
   updated_at: string;
 }
 
-// Derived Layer: Structured Profile (After Completion)
+// Derived Layer: Structured Profile
 export interface DerivedProfile {
-  income_band: string;
-  business_type: 'sole_proprietorship' | 'llc' | 's_corp' | 'c_corp' | 'partnership' | 'other';
-  deduction_profile: string;
-  filing_status?: 'single' | 'married_jointly' | 'married_separately' | 'head_of_household';
-  locality?: string | null;
-  quarterly_preference?: 'safe_harbor' | 'current_year' | 'manual' | 'none';
-  ai_preferences: {
-    enabled: boolean;
-    goals: string[];
-  };
+  taxYear: number;
+  personal: PersonalProfile | null;
+  filing: FilingProfile | null;
+  household: HouseholdProfile;
+  income: IncomeProfile;
+  business: BusinessProfile;
+  assets: AssetProfile;
+  investments: InvestmentProfile;
+  rentals: RentalProfile;
+  state_residency: StateResidencyProfile;
+  deductions: DeductionProfile | null;
+  special_situations: SpecialTaxSituationProfile | null;
 }

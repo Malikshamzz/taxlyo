@@ -1,10 +1,17 @@
 'use server';
 
 import { createClient } from '@/services/supabase/server';
-import { forgotPasswordSchema } from '@/schemas/auth.schema';
+import { emailRecoveryVerifySchema, forgotPasswordSchema } from '@/schemas/auth.schema';
 import { redirect } from 'next/navigation';
 import { validateSupabaseEnv } from '@/services/supabase/validate';
-import { getResetPasswordUrl } from '@/lib/env/site-url';
+import { getResetPasswordUrl, sanitizeRedirectPath } from '@/lib/env/site-url';
+
+function emailRecoveryVerifyPath(email: string, message?: string) {
+  const params = new URLSearchParams({ email });
+  if (message) params.set('error', message);
+
+  return `/auth/email-recovery/verify?${params.toString()}`;
+}
 
 export async function forgotPassword(formData: FormData) {
   validateSupabaseEnv();
@@ -20,5 +27,27 @@ export async function forgotPassword(formData: FormData) {
   if (error) {
     redirect(`/auth/forgot-password?error=${encodeURIComponent(error.message)}`);
   }
-  redirect('/auth/verify-email');
+  redirect(emailRecoveryVerifyPath(parsed.email));
+}
+
+export async function verifyEmailRecovery(formData: FormData) {
+  validateSupabaseEnv();
+  const supabase = await createClient();
+  const parsed = emailRecoveryVerifySchema.parse({
+    email: formData.get('email'),
+    token: formData.get('token'),
+  });
+  const nextPath = sanitizeRedirectPath(formData.get('redirect'), '/auth/reset-password');
+
+  const { error } = await supabase.auth.verifyOtp({
+    email: parsed.email,
+    token: parsed.token,
+    type: 'recovery',
+  });
+
+  if (error) {
+    redirect(emailRecoveryVerifyPath(parsed.email, error.message));
+  }
+
+  redirect(nextPath);
 }

@@ -8,15 +8,22 @@ import { CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { BrandLogo } from '@/components/brand/brand-logo';
-import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData } from '../schemas';
+import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData, type OnboardingDraftData } from '../schemas';
 import { STEP_ORDER, type OnboardingStep } from '../types';
 import { finalizeOnboardingAction } from '../actions/finalize';
+import { OnboardingStateMachine } from '../state-machine';
 
 import { WelcomeStep } from './steps/WelcomeStep';
-import { StateStep } from './steps/StateStep';
-import { BusinessStep } from './steps/BusinessStep';
+import { PersonalInfoStep } from './steps/PersonalInfoStep';
+import { FilingStatusStep } from './steps/FilingStatusStep';
+import { HouseholdStep } from './steps/HouseholdStep';
+import { StateResidencyStep } from './steps/StateResidencyStep';
 import { IncomeStep } from './steps/IncomeStep';
-import { GoalsStep } from './steps/GoalsStep';
+import { BusinessStep } from './steps/BusinessStep';
+import { AssetsInvestmentsStep } from './steps/AssetsInvestmentsStep';
+import { RentalsStep } from './steps/RentalsStep';
+import { DeductionsStep } from './steps/DeductionsStep';
+import { SpecialSituationsStep } from './steps/SpecialSituationsStep';
 import { CompletionStep } from './steps/CompletionStep';
 
 import { usePersistedForm } from '../hooks/use-persisted-form';
@@ -24,8 +31,23 @@ import { usePersistedForm } from '../hooks/use-persisted-form';
 interface Props {
   initialStep?: OnboardingStep;
   initialVersion?: number;
-  initialData?: Partial<OnboardingFormData>;
+  initialData?: OnboardingDraftData;
 }
+
+const STEP_FIELDS: Record<OnboardingStep, Array<keyof OnboardingFormRawData>> = {
+  welcome: [],
+  personal: ['personal'],
+  filing: ['filing'],
+  household: ['household'],
+  'state-residency': ['state_residency'],
+  income: ['income'],
+  business: ['business'],
+  'assets-investments': ['assets', 'investments'],
+  rentals: ['rentals'],
+  deductions: ['deductions'],
+  'special-situations': ['special_situations'],
+  complete: [],
+};
 
 export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, initialData = {} }: Props) {
   const router = useRouter();
@@ -33,22 +55,124 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
   const methods = useForm<OnboardingFormRawData, unknown, OnboardingFormData>({
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
-      state: initialData.state || '',
-      city: initialData.city || '',
-      filingStatus: initialData.filingStatus || 'single',
-      businessType: initialData.businessType || undefined,
-      estimatedIncome: initialData.estimatedIncome || '',
-      retirementPlanType: initialData.retirementPlanType || 'none',
-      annualRetirementContribution: initialData.annualRetirementContribution || 0,
-      healthcareDeductionEstimate: initialData.healthcareDeductionEstimate || 0,
-      quarterlyPaymentPreference: initialData.quarterlyPaymentPreference || 'safe_harbor',
-      taxOptimizationGoals: initialData.taxOptimizationGoals || [],
-      aiPersonalizationEnabled: initialData.aiPersonalizationEnabled ?? true,
+      taxYear: initialData.taxYear || 2026,
+      personal: {
+        firstName: initialData.personal?.firstName || '',
+        middleName: initialData.personal?.middleName || '',
+        lastName: initialData.personal?.lastName || '',
+        suffix: initialData.personal?.suffix || null,
+        dateOfBirth: initialData.personal?.dateOfBirth || null,
+        ssnLast4: initialData.personal?.ssnLast4 || null,
+        phone: initialData.personal?.phone || null,
+        email: initialData.personal?.email || null,
+        isBlind: initialData.personal?.isBlind ?? false,
+        isDisabled: initialData.personal?.isDisabled ?? false,
+        isUsCitizen: initialData.personal?.isUsCitizen ?? true,
+        isResidentAlien: initialData.personal?.isResidentAlien ?? false,
+        hasItin: initialData.personal?.hasItin ?? false,
+        itinLast4: initialData.personal?.itinLast4 || null,
+        metadata: initialData.personal?.metadata || {},
+      },
+      filing: {
+        filingStatus: initialData.filing?.filingStatus || 'single',
+        efileConsent: initialData.filing?.efileConsent ?? true,
+        priorYearAgiCents: initialData.filing?.priorYearAgiCents ?? 0,
+        priorYearPin: initialData.filing?.priorYearPin || null,
+        identityProtectionPin: initialData.filing?.identityProtectionPin || null,
+        directDepositRouting: initialData.filing?.directDepositRouting || null,
+        directDepositAccount: initialData.filing?.directDepositAccount || null,
+        directDepositType: initialData.filing?.directDepositType || 'checking',
+        metadata: initialData.filing?.metadata || {},
+      },
+      household: {
+        members: (initialData.household?.members || []).map((m) =>
+          m ? { ...m, firstName: m.firstName ?? undefined, lastName: m.lastName ?? undefined, middleName: m.middleName ?? undefined, ssnLast4: m.ssnLast4 ?? undefined, dateOfBirth: m.dateOfBirth ?? undefined, monthsLivedInHome: m.monthsLivedInHome ?? undefined, grossIncomeCents: m.grossIncomeCents ?? undefined } : undefined
+        ).filter((m): m is NonNullable<typeof m> => m != null),
+      },
+      state_residency: {
+        periods: (initialData.state_residency?.periods || []).map((p) =>
+          p ? { ...p, stateCode: p.stateCode ?? undefined, startDate: p.startDate ?? undefined, locality: p.locality ?? undefined, endDate: p.endDate ?? undefined, incomeEarnedInStateCents: p.incomeEarnedInStateCents ?? undefined, localTaxJurisdiction: p.localTaxJurisdiction ?? undefined, reciprocityWithState: p.reciprocityWithState ?? undefined } : undefined
+        ).filter((p): p is NonNullable<typeof p> => p != null),
+      },
+      income: {
+        sources: (initialData.income?.sources || []).map((s) =>
+          s ? { ...s, amountCents: s.amountCents ?? undefined, payerName: s.payerName ?? undefined, stateCode: s.stateCode ?? undefined, locality: s.locality ?? undefined, recurringFrequency: s.recurringFrequency ?? undefined, taxYearEarned: s.taxYearEarned ?? undefined, description: s.description ?? undefined, confidenceScore: s.confidenceScore ?? undefined, businessProfileId: s.businessProfileId ?? undefined, federalTaxWithheldCents: s.federalTaxWithheldCents ?? undefined, stateTaxWithheldCents: s.stateTaxWithheldCents ?? undefined } : undefined
+        ).filter((s): s is NonNullable<typeof s> => s != null),
+      },
+      business: {
+        businesses: initialData.business?.businesses || [],
+      },
+      assets: {
+        assets: (initialData.assets?.assets || []).map((a) =>
+          a ? { ...a, description: a.description ?? undefined, acquisitionDate: a.acquisitionDate ?? undefined, acquisitionCostCents: a.acquisitionCostCents ?? undefined, currentValueCents: a.currentValueCents ?? undefined, addressLine1: a.addressLine1 ?? undefined, addressLine2: a.addressLine2 ?? undefined, city: a.city ?? undefined, stateCode: a.stateCode ?? undefined, zipCode: a.zipCode ?? undefined, vehicleYear: a.vehicleYear ?? undefined, vehicleMake: a.vehicleMake ?? undefined, vehicleModel: a.vehicleModel ?? undefined, businessUsePercentage: a.businessUsePercentage ?? undefined, totalMilesDriven: a.totalMilesDriven ?? undefined, businessMilesDriven: a.businessMilesDriven ?? undefined, depreciationMethod: a.depreciationMethod ?? undefined, usefulLifeYears: a.usefulLifeYears ?? undefined, accumulatedDepreciationCents: a.accumulatedDepreciationCents ?? undefined } : undefined
+        ).filter((a): a is NonNullable<typeof a> => a != null),
+      },
+      investments: {
+        accounts: initialData.investments?.accounts || [],
+      },
+      rentals: {
+        properties: initialData.rentals?.properties || [],
+      },
+      deductions: {
+        preferences: {
+          deductionMethodPreference: initialData.deductions?.preferences?.deductionMethodPreference || 'undecided',
+          mortgageInterestCents: initialData.deductions?.preferences?.mortgageInterestCents ?? 0,
+          stateLocalTaxesCents: initialData.deductions?.preferences?.stateLocalTaxesCents ?? 0,
+          propertyTaxesCents: initialData.deductions?.preferences?.propertyTaxesCents ?? 0,
+          charitableCashCents: initialData.deductions?.preferences?.charitableCashCents ?? 0,
+          charitableNoncashCents: initialData.deductions?.preferences?.charitableNoncashCents ?? 0,
+          medicalExpensesCents: initialData.deductions?.preferences?.medicalExpensesCents ?? 0,
+          studentLoanInterestCents: initialData.deductions?.preferences?.studentLoanInterestCents ?? 0,
+          educatorExpensesCents: initialData.deductions?.preferences?.educatorExpensesCents ?? 0,
+          homeOfficeDeductionCents: initialData.deductions?.preferences?.homeOfficeDeductionCents ?? 0,
+          vehicleDeductionCents: initialData.deductions?.preferences?.vehicleDeductionCents ?? 0,
+          travelDeductionCents: initialData.deductions?.preferences?.travelDeductionCents ?? 0,
+          equipmentDeductionCents: initialData.deductions?.preferences?.equipmentDeductionCents ?? 0,
+          otherBusinessDeductionCents: initialData.deductions?.preferences?.otherBusinessDeductionCents ?? 0,
+          expenseCategories: initialData.deductions?.preferences?.expenseCategories || [],
+          hasHsa: initialData.deductions?.preferences?.hasHsa ?? false,
+          hsaContributionCents: initialData.deductions?.preferences?.hsaContributionCents ?? 0,
+          hasFsa: initialData.deductions?.preferences?.hasFsa ?? false,
+          fsaContributionCents: initialData.deductions?.preferences?.fsaContributionCents ?? 0,
+        },
+      },
+      special_situations: {
+        situation: {
+          hasForeignAccounts: initialData.special_situations?.situation?.hasForeignAccounts ?? false,
+          foreignAccountMaxValueCents: initialData.special_situations?.situation?.foreignAccountMaxValueCents ?? null,
+          hasFbarRequirement: initialData.special_situations?.situation?.hasFbarRequirement ?? false,
+          hasFatcaRequirement: initialData.special_situations?.situation?.hasFatcaRequirement ?? false,
+          foreignCountryCodes: initialData.special_situations?.situation?.foreignCountryCodes || [],
+          isClergy: initialData.special_situations?.situation?.isClergy ?? false,
+          isMilitary: initialData.special_situations?.situation?.isMilitary ?? false,
+          isActiveDuty: initialData.special_situations?.situation?.isActiveDuty ?? false,
+          militaryCombatZone: initialData.special_situations?.situation?.militaryCombatZone ?? false,
+          isEducator: initialData.special_situations?.situation?.isEducator ?? false,
+          isFirstResponder: initialData.special_situations?.situation?.isFirstResponder ?? false,
+          hadHealthCoverageGap: initialData.special_situations?.situation?.hadHealthCoverageGap ?? false,
+          receivedAdvancePtc: initialData.special_situations?.situation?.receivedAdvancePtc ?? false,
+          hadStudentLoans: initialData.special_situations?.situation?.hadStudentLoans ?? false,
+          hadEducationExpenses: initialData.special_situations?.situation?.hadEducationExpenses ?? false,
+          adoptedChild: initialData.special_situations?.situation?.adoptedChild ?? false,
+          receivedEip: initialData.special_situations?.situation?.receivedEip ?? false,
+          isAmtLikely: initialData.special_situations?.situation?.isAmtLikely ?? false,
+          exercisedIso: initialData.special_situations?.situation?.exercisedIso ?? false,
+          hasNetOperatingLoss: initialData.special_situations?.situation?.hasNetOperatingLoss ?? false,
+          nolCarryforwardCents: initialData.special_situations?.situation?.nolCarryforwardCents ?? null,
+          hasEstimatedTaxPenaltyRisk: initialData.special_situations?.situation?.hasEstimatedTaxPenaltyRisk ?? false,
+          hasHobbyIncome: initialData.special_situations?.situation?.hasHobbyIncome ?? false,
+          hasGamblingIncome: initialData.special_situations?.situation?.hasGamblingIncome ?? false,
+          hasAlimony: initialData.special_situations?.situation?.hasAlimony ?? false,
+          alimonyPaidCents: initialData.special_situations?.situation?.alimonyPaidCents ?? 0,
+          alimonyReceivedCents: initialData.special_situations?.situation?.alimonyReceivedCents ?? 0,
+          divorceDateBefore2019: initialData.special_situations?.situation?.divorceDateBefore2019 ?? false,
+        },
+      },
     },
     mode: 'onChange',
   });
 
-  const { handleSubmit, getValues, watch } = methods;
+  const { handleSubmit, getValues, watch, trigger } = methods;
 
   const {
     currentStep,
@@ -62,9 +186,15 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
   } = usePersistedForm({ initialStep, initialVersion, watch });
 
   const goToNextStep = async () => {
+    const stepFields = STEP_FIELDS[currentStep];
+    if (stepFields.length > 0) {
+      const isStepValid = await trigger(stepFields, { shouldFocus: true });
+      if (!isStepValid) return;
+    }
+
     const currentIndex = STEP_ORDER.indexOf(currentStep);
     if (currentIndex < STEP_ORDER.length - 1) {
-      const nextStep = STEP_ORDER[currentIndex + 1];
+      const nextStep = OnboardingStateMachine.getNextStep(currentStep, getValues());
       const previousStep = currentStep;
       
       // Optimistic transition
@@ -83,9 +213,9 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
   };
 
   const goToPreviousStep = () => {
-    const currentIndex = STEP_ORDER.indexOf(currentStep);
-    if (currentIndex > 0) {
-      setCurrentStep(STEP_ORDER[currentIndex - 1]);
+    const prevStep = OnboardingStateMachine.getPreviousStep(currentStep, getValues());
+    if (prevStep) {
+      setCurrentStep(prevStep);
     }
   };
 
@@ -110,10 +240,16 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
   const renderStep = () => {
     switch (currentStep) {
       case 'welcome': return <WelcomeStep onNext={goToNextStep} />;
-      case 'state': return <StateStep />;
-      case 'business': return <BusinessStep />;
+      case 'personal': return <PersonalInfoStep />;
+      case 'filing': return <FilingStatusStep />;
+      case 'household': return <HouseholdStep />;
+      case 'state-residency': return <StateResidencyStep />;
       case 'income': return <IncomeStep />;
-      case 'goals': return <GoalsStep />;
+      case 'business': return <BusinessStep />;
+      case 'assets-investments': return <AssetsInvestmentsStep />;
+      case 'rentals': return <RentalsStep />;
+      case 'deductions': return <DeductionsStep />;
+      case 'special-situations': return <SpecialSituationsStep />;
       case 'complete': return <CompletionStep isSubmitting={isPending} />;
       default: return null;
     }

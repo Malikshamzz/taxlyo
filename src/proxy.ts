@@ -22,6 +22,7 @@ const AUTH_REDIRECT_ROUTES = [
   "/auth/login",
   "/auth/register",
   "/auth/forgot-password",
+  "/auth/email-recovery",
   "/auth/verify-email",
   "/sign-in",
   "/sign-up",

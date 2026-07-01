@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { BrandLogo } from '@/components/brand/brand-logo';
-import { ForgotPasswordForm } from '@/features/auth/components/forgot-password-form';
+import { ForgotPasswordOptions } from '@/features/auth/components/forgot-password-options';
 
 export const metadata = {
   title: 'Forgot Password | Taxlyo',
@@ -15,12 +15,12 @@ export default function ForgotPasswordPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Reset password</h1>
         <p className="text-sm text-muted-foreground">
-          We will send a password reset link to your email.
+          Recover your account by email link or phone code.
         </p>
       </div>
 
       <Suspense fallback={<div className="flex h-40 items-center justify-center"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}>
-        <ForgotPasswordForm />
+        <ForgotPasswordOptions />
       </Suspense>
 
       <div className="text-sm">

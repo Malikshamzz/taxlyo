@@ -1,4 +1,5 @@
 import type { FilingStatus } from "@/data/tax";
+import type { Json } from "@/types/database";
 
 export type StateCode = string;
 
@@ -74,6 +75,8 @@ export interface TaxProfile {
   goals: FinancialGoal[];
   lastYearTaxLiability?: number;
   growthRate?: number;
+  // New field for household assets metadata (JSON string)
+  household_metadata?: Json;
 }
 
 export function getProfileCompleteness(profile: TaxProfile): number {
@@ -86,7 +89,9 @@ export function getProfileCompleteness(profile: TaxProfile): number {
     profile.deductions.length > 0,
     profile.quarterlyPayments.length > 0,
     profile.goals.length > 0,
-  ];
+      // Include household metadata in completeness check
+    profile.household_metadata !== undefined,
+    ];
 
   const completed = checks.filter(Boolean).length;
   return Number((completed / checks.length).toFixed(2));

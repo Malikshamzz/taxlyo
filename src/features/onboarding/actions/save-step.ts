@@ -1,163 +1,170 @@
-'use server'
+'use server';
 
-import { createClient } from '@/services/supabase/server'
-import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap'
-import { AuthenticationError, DatabaseError, StateTransitionError } from '@/lib/errors'
-import type { Database, Json } from '@/types/database'
-import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData } from '../schemas'
-import { STEP_ORDER, type OnboardingStep } from '../types'
-import { OnboardingStateMachine } from '../state-machine'
-
-type OnboardingProgress = Database['public']['Tables']['onboarding_progress']['Row']
-type OnboardingProgressInsert = Database['public']['Tables']['onboarding_progress']['Insert']
-type OnboardingProgressUpdate = Database['public']['Tables']['onboarding_progress']['Update']
-type JsonObject = { [key: string]: Json | undefined }
-type DatabaseErrorLike = { message: string }
-type ProgressUpdateQuery = {
-  eq(column: 'user_id', value: string): {
-    select(columns: '*'): {
-      single(): Promise<{ data: OnboardingProgress | null; error: DatabaseErrorLike | null }>
-    }
-  }
-}
-type ProgressInsertQuery = {
-  select(columns: '*'): {
-    single(): Promise<{ data: OnboardingProgress | null; error: DatabaseErrorLike | null }>
-  }
-}
-type ProgressWriter = {
-  update(values: OnboardingProgressUpdate): ProgressUpdateQuery
-  insert(values: OnboardingProgressInsert): ProgressInsertQuery
-}
+import { createClient } from '@/services/supabase/server';
+import { AuthenticationError, DatabaseError, StateTransitionError } from '@/lib/errors';
+import { saveModule } from '@/services/profile/profile.service';
+import { OnboardingStep, STEP_ORDER } from '../types';
+import { OnboardingStateMachine } from '../state-machine';
+import type { Json } from '@/types/database';
 
 export type SaveStepResult = {
-  success: true
-  currentStep: OnboardingStep
-  version: number
-}
+  success: true;
+  currentStep: OnboardingStep;
+  version: number;
+};
 
 function assertOnboardingStep(step: string): asserts step is OnboardingStep {
   if (!STEP_ORDER.includes(step as OnboardingStep)) {
-    throw new StateTransitionError(`Invalid onboarding step: ${step}`)
+    throw new StateTransitionError(`Invalid onboarding step: ${step}`);
   }
-}
-
-function asJsonObject(value: Json | null | undefined): JsonObject {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {}
-  }
-
-  return value as JsonObject
-}
-
-function serializeMetadata(metadata: Partial<OnboardingFormData>): JsonObject {
-  return Object.fromEntries(
-    Object.entries(metadata).filter(([, value]) => value !== undefined)
-  ) as JsonObject
 }
 
 export async function saveStepAction(
   targetStep: OnboardingStep,
-  metadata: Partial<OnboardingFormRawData> | Partial<OnboardingFormData>
+  formData: Record<string, unknown>
 ): Promise<SaveStepResult> {
-  assertOnboardingStep(targetStep)
+  assertOnboardingStep(targetStep);
 
-  const supabase = await createClient()
+  const supabase = await createClient();
 
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new AuthenticationError('Authentication required')
+    throw new AuthenticationError('Authentication required');
   }
 
-  await ensureUserProfile(supabase, user)
+  // Ensure tax profile exists for user for default tax year (2026)
+  const taxYear = Number(formData?.taxYear || 2026);
 
-  const parsedMetadata = onboardingSchema.partial().safeParse(metadata ?? {})
-  if (!parsedMetadata.success) {
-    throw new StateTransitionError('Invalid onboarding metadata')
+  // 1. Get or create tax profile
+  const { data: initialTaxProfile, error: profileError } = await supabase
+    .from('tax_profiles')
+    .select('id')
+    .eq('user_id', user.id)
+    .eq('tax_year', taxYear)
+    .maybeSingle();
+
+  if (profileError) {
+    throw new DatabaseError(`Failed to load tax profile: ${profileError.message}`);
   }
 
-  const { data: existingData, error: fetchError } = await supabase
-    .from('onboarding_progress')
+  let taxProfile = initialTaxProfile;
+  if (!taxProfile) {
+    const { data: newProfile, error: createError } = await supabase
+      .from('tax_profiles')
+      .insert({
+        user_id: user.id,
+        tax_year: taxYear,
+        filing_status: 'single',
+        primary_state_code: 'US',
+        status: 'draft',
+        currency: 'USD',
+      })
+      .select()
+      .single();
+
+    if (createError) {
+      throw new DatabaseError(`Failed to initialize tax profile: ${createError.message}`);
+    }
+    taxProfile = newProfile;
+  }
+
+  const taxProfileId = taxProfile!.id;
+
+  // 2. Load or create onboarding session
+  const { data: initialSession, error: sessionError } = await supabase
+    .from('onboarding_sessions')
     .select('*')
     .eq('user_id', user.id)
-    .maybeSingle()
+    .eq('tax_profile_id', taxProfileId)
+    .maybeSingle();
 
-  if (fetchError) {
-    throw new DatabaseError('Failed to load onboarding progress: ' + fetchError.message)
+  if (sessionError) {
+    throw new DatabaseError(`Failed to load onboarding session: ${sessionError.message}`);
   }
 
-  const existingProgress = existingData as OnboardingProgress | null
+  let session = initialSession;
+  const now = new Date().toISOString();
+  if (!session) {
+    // Create new session
+    const { data: newSession, error: createSessionError } = await supabase
+      .from('onboarding_sessions')
+      .insert({
+        user_id: user.id,
+        tax_profile_id: taxProfileId,
+        current_step: 'welcome',
+        status: 'in_progress',
+        version: 1,
+        payload: (formData || {}) as Json,
+        started_at: now,
+        updated_at: now,
+      })
+      .select()
+      .single();
 
-  if (existingProgress) {
-    assertOnboardingStep(existingProgress.current_step)
-    OnboardingStateMachine.validateTransition(existingProgress.current_step, targetStep)
+    if (createSessionError || !newSession) {
+      throw new DatabaseError(`Failed to create onboarding session: ${createSessionError?.message}`);
+    }
+    session = newSession;
+  }
 
-    const update: OnboardingProgressUpdate = {
+  // 3. Validate step transition
+  const currentStep = session.current_step as OnboardingStep;
+  OnboardingStateMachine.validateTransition(currentStep, targetStep, formData);
+
+  // 4. Save step-specific module data to normalized profile tables
+  // Map step name to corresponding module names
+  if (currentStep === 'personal' && formData?.personal) {
+    await saveModule(supabase, user.id, taxYear, 'personal', formData.personal, true);
+  } else if (currentStep === 'filing' && formData?.filing) {
+    await saveModule(supabase, user.id, taxYear, 'filing', formData.filing, true);
+  } else if (currentStep === 'household' && formData?.household) {
+    await saveModule(supabase, user.id, taxYear, 'household', formData.household, true);
+  } else if (currentStep === 'state-residency' && formData?.state_residency) {
+    await saveModule(supabase, user.id, taxYear, 'state_residency', formData.state_residency, true);
+  } else if (currentStep === 'income' && formData?.income) {
+    await saveModule(supabase, user.id, taxYear, 'income', formData.income, true);
+  } else if (currentStep === 'business' && formData?.business) {
+    await saveModule(supabase, user.id, taxYear, 'business', formData.business, true);
+  } else if (currentStep === 'assets-investments') {
+    if (formData?.assets) {
+      await saveModule(supabase, user.id, taxYear, 'assets', formData.assets, true);
+    }
+    if (formData?.investments) {
+      await saveModule(supabase, user.id, taxYear, 'investments', formData.investments, true);
+    }
+  } else if (currentStep === 'rentals' && formData?.rentals) {
+    await saveModule(supabase, user.id, taxYear, 'rentals', formData.rentals, true);
+  } else if (currentStep === 'deductions' && formData?.deductions) {
+    await saveModule(supabase, user.id, taxYear, 'deductions', formData.deductions, true);
+  } else if (currentStep === 'special-situations' && formData?.special_situations) {
+    await saveModule(supabase, user.id, taxYear, 'special_situations', formData.special_situations, true);
+  }
+
+  // 5. Update session step progress and payload cache
+  const nextVersion = session.version + 1;
+  const { error: updateError } = await supabase
+    .from('onboarding_sessions')
+    .update({
       current_step: targetStep,
-      metadata: {
-        ...asJsonObject(existingProgress.metadata),
-        ...serializeMetadata(parsedMetadata.data),
-      },
-      updated_at: new Date().toISOString(),
-      version: existingProgress.version + 1,
-      completed_at: targetStep === 'complete'
-        ? existingProgress.completed_at ?? new Date().toISOString()
-        : existingProgress.completed_at,
-    }
+      version: nextVersion,
+      payload: (formData || {}) as Json,
+      updated_at: now,
+      completed_at: targetStep === 'complete' ? now : session.completed_at,
+      status: targetStep === 'complete' ? 'completed' : 'in_progress',
+    })
+    .eq('id', session.id);
 
-    const progressWriter = supabase.from('onboarding_progress') as unknown as ProgressWriter
-    const { data: updatedData, error: updateError } = await progressWriter
-      .update(update)
-      .eq('user_id', user.id)
-      .select('*')
-      .single()
-
-    if (updateError || !updatedData) {
-      throw new DatabaseError('Failed to save onboarding progress: ' + (updateError?.message ?? 'No data returned'))
-    }
-
-    const updatedProgress = updatedData as OnboardingProgress
-    assertOnboardingStep(updatedProgress.current_step)
-
-    return {
-      success: true,
-      currentStep: updatedProgress.current_step,
-      version: updatedProgress.version,
-    }
+  if (updateError) {
+    throw new DatabaseError(`Failed to save onboarding session state: ${updateError.message}`);
   }
-
-  OnboardingStateMachine.validateTransition('welcome', targetStep)
-
-  const now = new Date().toISOString()
-  const insert: OnboardingProgressInsert = {
-    user_id: user.id,
-    current_step: targetStep,
-    metadata: serializeMetadata(parsedMetadata.data),
-    completed_at: targetStep === 'complete' ? now : null,
-    updated_at: now,
-    version: 1,
-  }
-
-  const progressWriter = supabase.from('onboarding_progress') as unknown as ProgressWriter
-  const { data: insertedData, error: insertError } = await progressWriter
-    .insert(insert)
-    .select('*')
-    .single()
-
-  if (insertError || !insertedData) {
-    throw new DatabaseError('Failed to create onboarding progress: ' + (insertError?.message ?? 'No data returned'))
-  }
-
-  const insertedProgress = insertedData as OnboardingProgress
-  assertOnboardingStep(insertedProgress.current_step)
 
   return {
     success: true,
-    currentStep: insertedProgress.current_step,
-    version: insertedProgress.version,
-  }
+    currentStep: targetStep,
+    version: nextVersion,
+  };
 }

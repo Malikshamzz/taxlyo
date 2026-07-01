@@ -8,20 +8,49 @@ export async function updateProfile(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
 
-  const updates = {
-    full_name: formData.get('full_name') as string,
-    avatar_url: formData.get('avatar_url') as string | null,
-    state: formData.get('state') as string | null,
-    business_type: formData.get('business_type') as string | null,
-    income_range: formData.get('income_range') as string | null,
-  };
+  // Parse household metadata safely
+  const household = (() => {
+    const value = formData.get('household_metadata') as string | null;
+    if (!value) return [];
+    const trimmed = value.trim();
+    if (trimmed === '' || trimmed === '[]') return [];
+    try {
+      return JSON.parse(trimmed);
+    } catch (e) {
+      console.error('Failed to parse household_metadata JSON:', e);
+      return [];
+    }
+  })();
 
-  const { error } = await supabase
+  // Update basic profile fields
+  const { error: profileError } = await supabase
     .from('profiles')
-    .update(updates as never)
+    .update({
+      full_name: formData.get('full_name') as string,
+      avatar_url: formData.get('avatar_url') as string | null,
+      state: formData.get('state') as string | null,
+      business_type: formData.get('business_type') as string | null,
+      income_range: formData.get('income_range') as string | null,
+    } as never)
     .eq('id', user.id);
 
-  if (error) throw error;
+  if (profileError) {
+    console.error('Supabase profile update error:', profileError);
+    throw profileError;
+  }
+
+    // Update household metadata in tax_profiles (linked by user_id)
+  const { error: householdError } = await supabase
+    .from('tax_profiles')
+    .update({ household_metadata: household })
+    .eq('user_id', user.id);
+
+
+  if (householdError) {
+    console.error('Supabase household metadata update error:', householdError);
+    throw householdError;
+  }
+
   revalidatePath('/settings/profile');
 }
 

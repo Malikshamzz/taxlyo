@@ -203,6 +203,19 @@ export interface Database {
           tax_profile_id: string | null
           actor_user_id: string | null
           calculation_run_id: string | null
+          profile_module:
+            | 'personal'
+            | 'filing'
+            | 'household'
+            | 'income'
+            | 'business'
+            | 'assets'
+            | 'investments'
+            | 'rentals'
+            | 'state_residency'
+            | 'deductions'
+            | 'special_situations'
+            | null
           created_at: string
         }
         Insert: Omit<Database['public']['Tables']['audit_logs']['Row'], 'id' | 'created_at'>
@@ -363,7 +376,7 @@ export interface Database {
           user_id: string
           organization_id: string | null
           tax_year: number
-          filing_status: 'single' | 'married_jointly' | 'married_separately' | 'head_of_household'
+          filing_status: 'single' | 'married_jointly' | 'married_separately' | 'head_of_household' | 'qualifying_surviving_spouse'
           primary_state_code: string
           primary_locality: string | null
           residency_type: 'resident' | 'part_year_resident' | 'nonresident'
@@ -371,6 +384,11 @@ export interface Database {
           currency: string
           household_metadata: Json
           preferences: Json
+          profile_status: 'draft' | 'complete' | 'needs_review'
+          completeness_score: number
+          confidence_score: number
+          readiness_score: number
+          last_reviewed_at: string | null
           created_at: string
           updated_at: string
         }
@@ -384,10 +402,656 @@ export interface Database {
           | 'currency'
           | 'household_metadata'
           | 'preferences'
+          | 'profile_status'
+          | 'completeness_score'
+          | 'confidence_score'
+          | 'readiness_score'
+          | 'last_reviewed_at'
           | 'created_at'
           | 'updated_at'
         >
         Update: Partial<Database['public']['Tables']['tax_profiles']['Insert']>
+        Relationships: []
+      }
+      personal_profiles: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          first_name: string
+          middle_name: string | null
+          last_name: string
+          suffix: 'Jr' | 'Sr' | 'II' | 'III' | 'IV' | null
+          date_of_birth: string | null
+          ssn_last4: string | null
+          phone: string | null
+          email: string | null
+          is_blind: boolean
+          is_disabled: boolean
+          is_us_citizen: boolean
+          is_resident_alien: boolean
+          has_itin: boolean
+          itin_last4: string | null
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['personal_profiles']['Row'],
+          | 'id'
+          | 'middle_name'
+          | 'suffix'
+          | 'date_of_birth'
+          | 'ssn_last4'
+          | 'phone'
+          | 'email'
+          | 'is_blind'
+          | 'is_disabled'
+          | 'is_us_citizen'
+          | 'is_resident_alien'
+          | 'has_itin'
+          | 'itin_last4'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['personal_profiles']['Insert']>
+        Relationships: []
+      }
+      filing_profiles: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          filing_status: 'single' | 'married_jointly' | 'married_separately' | 'head_of_household' | 'qualifying_surviving_spouse'
+          efile_consent: boolean
+          prior_year_agi_cents: number | null
+          prior_year_pin: string | null
+          identity_protection_pin: string | null
+          direct_deposit_routing: string | null
+          direct_deposit_account: string | null
+          direct_deposit_type: 'checking' | 'savings' | null
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['filing_profiles']['Row'],
+          | 'id'
+          | 'filing_status'
+          | 'efile_consent'
+          | 'prior_year_agi_cents'
+          | 'prior_year_pin'
+          | 'identity_protection_pin'
+          | 'direct_deposit_routing'
+          | 'direct_deposit_account'
+          | 'direct_deposit_type'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['filing_profiles']['Insert']>
+        Relationships: []
+      }
+      household_members: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          relationship:
+            | 'spouse' | 'son' | 'daughter' | 'stepson' | 'stepdaughter'
+            | 'foster_child' | 'sibling' | 'parent' | 'grandparent'
+            | 'grandchild' | 'niece' | 'nephew' | 'uncle' | 'aunt'
+            | 'other_relative' | 'none_of_above'
+          first_name: string
+          middle_name: string | null
+          last_name: string
+          suffix: 'Jr' | 'Sr' | 'II' | 'III' | 'IV' | null
+          date_of_birth: string | null
+          ssn_last4: string | null
+          is_dependent: boolean
+          is_qualifying_child: boolean
+          is_qualifying_relative: boolean
+          is_disabled: boolean
+          is_blind: boolean
+          is_student: boolean
+          months_lived_in_home: number | null
+          gross_income_cents: number | null
+          lives_with_taxpayer: boolean
+          citizenship: 'us_citizen' | 'us_national' | 'resident_alien' | 'nonresident_alien'
+          sort_order: number
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['household_members']['Row'],
+          | 'id'
+          | 'middle_name'
+          | 'suffix'
+          | 'date_of_birth'
+          | 'ssn_last4'
+          | 'is_dependent'
+          | 'is_qualifying_child'
+          | 'is_qualifying_relative'
+          | 'is_disabled'
+          | 'is_blind'
+          | 'is_student'
+          | 'months_lived_in_home'
+          | 'gross_income_cents'
+          | 'lives_with_taxpayer'
+          | 'citizenship'
+          | 'sort_order'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['household_members']['Insert']>
+        Relationships: []
+      }
+      income_sources: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          business_profile_id: string | null
+          income_type:
+            | 'w2' | '1099_nec' | '1099_k' | '1099_misc'
+            | 'self_employment' | 'rental' | 'royalties'
+            | 'dividends_ordinary' | 'dividends_qualified'
+            | 'interest' | 'crypto' | 'stock_gains' | 'stock_losses'
+            | 'foreign_income' | 'unemployment' | 'retirement_distribution'
+            | 'social_security' | 'alimony' | 'gambling'
+            | 'partnership_k1' | 's_corp_k1' | 'trust_k1'
+            | 'other'
+          payer_name: string | null
+          amount_cents: number
+          federal_tax_withheld_cents: number
+          state_tax_withheld_cents: number
+          currency: string
+          state_code: string | null
+          locality: string | null
+          is_recurring: boolean
+          recurring_frequency: 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'annual' | null
+          tax_year_earned: number | null
+          description: string | null
+          data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported'
+          confidence_score: number | null
+          sort_order: number
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['income_sources']['Row'],
+          | 'id'
+          | 'business_profile_id'
+          | 'payer_name'
+          | 'amount_cents'
+          | 'federal_tax_withheld_cents'
+          | 'state_tax_withheld_cents'
+          | 'currency'
+          | 'state_code'
+          | 'locality'
+          | 'is_recurring'
+          | 'recurring_frequency'
+          | 'tax_year_earned'
+          | 'description'
+          | 'data_source'
+          | 'confidence_score'
+          | 'sort_order'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['income_sources']['Insert']>
+        Relationships: []
+      }
+      business_profiles: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          business_entity_id: string | null
+          business_name: string | null
+          entity_type: 'sole_proprietorship' | 'llc' | 's_corp' | 'c_corp' | 'partnership' | 'other'
+          tax_classification: 'disregarded_entity' | 'partnership' | 's_corp' | 'c_corp' | 'sole_proprietorship' | 'other'
+          industry: string | null
+          occupation: string | null
+          naics_code: string | null
+          business_activity: string | null
+          is_creator: boolean
+          is_agency: boolean
+          is_realtor: boolean
+          is_trucker: boolean
+          is_farmer: boolean
+          is_fisherman: boolean
+          is_airbnb_host: boolean
+          ein_last4: string | null
+          state_of_formation: string | null
+          start_date: string | null
+          end_date: string | null
+          uses_home_office: boolean
+          home_office_sqft: number | null
+          home_total_sqft: number | null
+          accounting_method: 'cash' | 'accrual' | 'other'
+          has_employees: boolean
+          has_1099_contractors: boolean
+          sort_order: number
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['business_profiles']['Row'],
+          | 'id'
+          | 'business_entity_id'
+          | 'business_name'
+          | 'entity_type'
+          | 'tax_classification'
+          | 'industry'
+          | 'occupation'
+          | 'naics_code'
+          | 'business_activity'
+          | 'is_creator'
+          | 'is_agency'
+          | 'is_realtor'
+          | 'is_trucker'
+          | 'is_farmer'
+          | 'is_fisherman'
+          | 'is_airbnb_host'
+          | 'ein_last4'
+          | 'state_of_formation'
+          | 'start_date'
+          | 'end_date'
+          | 'uses_home_office'
+          | 'home_office_sqft'
+          | 'home_total_sqft'
+          | 'accounting_method'
+          | 'has_employees'
+          | 'has_1099_contractors'
+          | 'sort_order'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['business_profiles']['Insert']>
+        Relationships: []
+      }
+      asset_records: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          asset_type: 'primary_home' | 'second_home' | 'rental_property' | 'vehicle' | 'equipment' | 'land' | 'other'
+          description: string
+          acquisition_date: string | null
+          acquisition_cost_cents: number | null
+          current_value_cents: number | null
+          address_line1: string | null
+          address_line2: string | null
+          city: string | null
+          state_code: string | null
+          zip_code: string | null
+          vehicle_year: number | null
+          vehicle_make: string | null
+          vehicle_model: string | null
+          business_use_percentage: number | null
+          total_miles_driven: number | null
+          business_miles_driven: number | null
+          is_depreciable: boolean
+          depreciation_method: 'straight_line' | 'macrs' | 'section_179' | 'bonus' | 'none' | null
+          useful_life_years: number | null
+          accumulated_depreciation_cents: number | null
+          sort_order: number
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['asset_records']['Row'],
+          | 'id'
+          | 'acquisition_date'
+          | 'acquisition_cost_cents'
+          | 'current_value_cents'
+          | 'address_line1'
+          | 'address_line2'
+          | 'city'
+          | 'state_code'
+          | 'zip_code'
+          | 'vehicle_year'
+          | 'vehicle_make'
+          | 'vehicle_model'
+          | 'business_use_percentage'
+          | 'total_miles_driven'
+          | 'business_miles_driven'
+          | 'is_depreciable'
+          | 'depreciation_method'
+          | 'useful_life_years'
+          | 'accumulated_depreciation_cents'
+          | 'sort_order'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['asset_records']['Insert']>
+        Relationships: []
+      }
+      investment_accounts: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          account_type:
+            | 'brokerage' | 'crypto_wallet' | 'crypto_exchange'
+            | 'mutual_fund' | 'bond' | 'options'
+            | 'traditional_ira' | 'roth_ira' | 'sep_ira'
+            | 'solo_401k' | 'employer_401k' | 'simple_ira'
+            | '403b' | '457b' | 'hsa' | 'esa'
+            | 'other'
+          institution_name: string | null
+          account_nickname: string | null
+          account_last4: string | null
+          balance_cents: number | null
+          cost_basis_cents: number | null
+          annual_contribution_cents: number
+          employer_match_cents: number
+          catch_up_contribution_cents: number
+          contribution_type: 'employee' | 'employer' | 'owner' | 'rollover' | 'other' | null
+          distribution_amount_cents: number
+          is_early_distribution: boolean
+          is_roth_conversion: boolean
+          realized_gains_cents: number
+          realized_losses_cents: number
+          has_wash_sales: boolean
+          currency: string
+          sort_order: number
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['investment_accounts']['Row'],
+          | 'id'
+          | 'institution_name'
+          | 'account_nickname'
+          | 'account_last4'
+          | 'balance_cents'
+          | 'cost_basis_cents'
+          | 'annual_contribution_cents'
+          | 'employer_match_cents'
+          | 'catch_up_contribution_cents'
+          | 'contribution_type'
+          | 'distribution_amount_cents'
+          | 'is_early_distribution'
+          | 'is_roth_conversion'
+          | 'realized_gains_cents'
+          | 'realized_losses_cents'
+          | 'has_wash_sales'
+          | 'currency'
+          | 'sort_order'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['investment_accounts']['Insert']>
+        Relationships: []
+      }
+      rental_properties: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          asset_record_id: string | null
+          property_type: 'residential' | 'commercial' | 'vacation' | 'airbnb' | 'other'
+          address_line1: string | null
+          address_line2: string | null
+          city: string | null
+          state_code: string | null
+          zip_code: string | null
+          gross_rental_income_cents: number
+          mortgage_interest_cents: number
+          property_tax_cents: number
+          insurance_cents: number
+          repairs_maintenance_cents: number
+          hoa_fees_cents: number
+          management_fees_cents: number
+          utilities_cents: number
+          other_expenses_cents: number
+          acquisition_date: string | null
+          acquisition_cost_cents: number | null
+          land_value_cents: number | null
+          depreciation_start_date: string | null
+          accumulated_depreciation_cents: number
+          personal_use_days: number
+          rental_days: number
+          is_active: boolean
+          sort_order: number
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['rental_properties']['Row'],
+          | 'id'
+          | 'asset_record_id'
+          | 'property_type'
+          | 'address_line1'
+          | 'address_line2'
+          | 'city'
+          | 'state_code'
+          | 'zip_code'
+          | 'gross_rental_income_cents'
+          | 'mortgage_interest_cents'
+          | 'property_tax_cents'
+          | 'insurance_cents'
+          | 'repairs_maintenance_cents'
+          | 'hoa_fees_cents'
+          | 'management_fees_cents'
+          | 'utilities_cents'
+          | 'other_expenses_cents'
+          | 'acquisition_date'
+          | 'acquisition_cost_cents'
+          | 'land_value_cents'
+          | 'depreciation_start_date'
+          | 'accumulated_depreciation_cents'
+          | 'personal_use_days'
+          | 'rental_days'
+          | 'is_active'
+          | 'sort_order'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['rental_properties']['Insert']>
+        Relationships: []
+      }
+      state_residency_periods: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          state_code: string
+          locality: string | null
+          residency_type: 'resident' | 'part_year_resident' | 'nonresident'
+          start_date: string
+          end_date: string | null
+          is_domicile: boolean
+          is_primary: boolean
+          worked_in_state: boolean
+          income_earned_in_state_cents: number | null
+          has_local_income_tax: boolean
+          local_tax_jurisdiction: string | null
+          has_reciprocity_agreement: boolean
+          reciprocity_with_state: string | null
+          allocation_percent: number
+          sort_order: number
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['state_residency_periods']['Row'],
+          | 'id'
+          | 'locality'
+          | 'end_date'
+          | 'is_domicile'
+          | 'is_primary'
+          | 'worked_in_state'
+          | 'income_earned_in_state_cents'
+          | 'has_local_income_tax'
+          | 'local_tax_jurisdiction'
+          | 'has_reciprocity_agreement'
+          | 'reciprocity_with_state'
+          | 'allocation_percent'
+          | 'sort_order'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['state_residency_periods']['Insert']>
+        Relationships: []
+      }
+      deduction_preferences: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          deduction_method_preference: 'standard' | 'itemized' | 'undecided'
+          mortgage_interest_cents: number
+          state_local_taxes_cents: number
+          property_taxes_cents: number
+          charitable_cash_cents: number
+          charitable_noncash_cents: number
+          medical_expenses_cents: number
+          student_loan_interest_cents: number
+          educator_expenses_cents: number
+          home_office_deduction_cents: number
+          vehicle_deduction_cents: number
+          travel_deduction_cents: number
+          equipment_deduction_cents: number
+          other_business_deduction_cents: number
+          expense_categories: string[]
+          has_hsa: boolean
+          hsa_contribution_cents: number
+          has_fsa: boolean
+          fsa_contribution_cents: number
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['deduction_preferences']['Row'],
+          | 'id'
+          | 'deduction_method_preference'
+          | 'mortgage_interest_cents'
+          | 'state_local_taxes_cents'
+          | 'property_taxes_cents'
+          | 'charitable_cash_cents'
+          | 'charitable_noncash_cents'
+          | 'medical_expenses_cents'
+          | 'student_loan_interest_cents'
+          | 'educator_expenses_cents'
+          | 'home_office_deduction_cents'
+          | 'vehicle_deduction_cents'
+          | 'travel_deduction_cents'
+          | 'equipment_deduction_cents'
+          | 'other_business_deduction_cents'
+          | 'expense_categories'
+          | 'has_hsa'
+          | 'hsa_contribution_cents'
+          | 'has_fsa'
+          | 'fsa_contribution_cents'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['deduction_preferences']['Insert']>
+        Relationships: []
+      }
+      special_tax_situations: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          has_foreign_accounts: boolean
+          foreign_account_max_value_cents: number | null
+          has_fbar_requirement: boolean
+          has_fatca_requirement: boolean
+          foreign_country_codes: string[]
+          is_clergy: boolean
+          is_military: boolean
+          is_active_duty: boolean
+          military_combat_zone: boolean
+          is_educator: boolean
+          is_first_responder: boolean
+          had_health_coverage_gap: boolean
+          received_advance_ptc: boolean
+          had_student_loans: boolean
+          had_education_expenses: boolean
+          adopted_child: boolean
+          received_eip: boolean
+          is_amt_likely: boolean
+          exercised_iso: boolean
+          has_net_operating_loss: boolean
+          nol_carryforward_cents: number | null
+          has_estimated_tax_penalty_risk: boolean
+          has_hobby_income: boolean
+          has_gambling_income: boolean
+          has_alimony: boolean
+          alimony_paid_cents: number
+          alimony_received_cents: number
+          divorce_date_before_2019: boolean
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['special_tax_situations']['Row'],
+          | 'id'
+          | 'has_foreign_accounts'
+          | 'foreign_account_max_value_cents'
+          | 'has_fbar_requirement'
+          | 'has_fatca_requirement'
+          | 'foreign_country_codes'
+          | 'is_clergy'
+          | 'is_military'
+          | 'is_active_duty'
+          | 'military_combat_zone'
+          | 'is_educator'
+          | 'is_first_responder'
+          | 'had_health_coverage_gap'
+          | 'received_advance_ptc'
+          | 'had_student_loans'
+          | 'had_education_expenses'
+          | 'adopted_child'
+          | 'received_eip'
+          | 'is_amt_likely'
+          | 'exercised_iso'
+          | 'has_net_operating_loss'
+          | 'nol_carryforward_cents'
+          | 'has_estimated_tax_penalty_risk'
+          | 'has_hobby_income'
+          | 'has_gambling_income'
+          | 'has_alimony'
+          | 'alimony_paid_cents'
+          | 'alimony_received_cents'
+          | 'divorce_date_before_2019'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['special_tax_situations']['Insert']>
+        Relationships: []
+      }
+      profile_versions: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          version_number: number
+          snapshot: Json
+          change_summary: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['profile_versions']['Row'],
+          | 'id'
+          | 'version_number'
+          | 'change_summary'
+          | 'created_by'
+          | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['profile_versions']['Insert']>
         Relationships: []
       }
       onboarding_sessions: {

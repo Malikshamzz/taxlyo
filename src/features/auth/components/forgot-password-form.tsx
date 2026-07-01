@@ -15,6 +15,7 @@ import { Loader2 } from 'lucide-react';
 export function ForgotPasswordForm() {
   const searchParams = useSearchParams();
   const errorParam = searchParams.get('error');
+  const emailParam = searchParams.get('email') ?? '';
 
   const [serverError, setServerError] = useState<string | null>(errorParam);
   const [isPending, startTransition] = useTransition();
@@ -22,7 +23,7 @@ export function ForgotPasswordForm() {
   const form = useForm<ForgotPasswordInput>({
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: {
-      email: '',
+      email: emailParam,
     },
   });
 

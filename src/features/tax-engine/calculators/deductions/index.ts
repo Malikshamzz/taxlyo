@@ -11,6 +11,15 @@ import { DeductionCalculationResult, QbiCalculationResult, DeductionCategoryBrea
 
 const BUSINESS_DEDUCTION_CATEGORIES = new Set(['business', 'home_office', 'travel', 'equipment']);
 
+type HouseholdDeductionMetadata = {
+  type?: string | null;
+  amount?: string | number | null;
+};
+
+function isHouseholdDeductionMetadata(value: unknown): value is HouseholdDeductionMetadata {
+  return typeof value === 'object' && value !== null;
+}
+
 export function isBusinessDeductionCategory(category: string): boolean {
   return BUSINESS_DEDUCTION_CATEGORIES.has(category);
 }
@@ -25,6 +34,7 @@ export function calculateDeductions(
     qualifiedBusinessIncome?: number;
     seTaxDeductiblePortion: number;
     agiBeforeDeduction: number;
+    householdMetadata?: string; // JSON string of household items
   }
 ): DeductionCalculationResult {
   const {
@@ -33,8 +43,20 @@ export function calculateDeductions(
     claimedDeductions,
     netSelfEmploymentIncome,
     seTaxDeductiblePortion,
-    agiBeforeDeduction
+    agiBeforeDeduction,
+    householdMetadata,
   } = props;
+
+  // Parse household metadata into deductions
+  const householdItems = householdMetadata
+    ? (JSON.parse(householdMetadata) as unknown[])
+        .filter(isHouseholdDeductionMetadata)
+        .map((item) => ({
+        category: 'other',
+        amount: Number(String(item.amount ?? 0).replace(/[^0-9.-]+/g, '')),
+        description: item.type ?? null,
+      }))
+    : [];
 
   const federalRules = getFederalTaxRules(props.taxYear);
   const standardDeductionAmount = federalRules.standardDeductions[filingStatus];
@@ -46,9 +68,10 @@ export function calculateDeductions(
   let totalItemizedDeductionsClaimed = 0;
   const categoryBreakdowns: DeductionCategoryBreakdown[] = [];
 
+  const allDeductions = [...claimedDeductions, ...(householdItems || [])];
   const categoryMap = new Map<string, number>();
   let businessExpenseDeductionAmount = 0;
-  for (const ded of claimedDeductions) {
+  for (const ded of allDeductions) {
     const amount = Math.max(0, ded.amount);
     categoryMap.set(ded.category, (categoryMap.get(ded.category) || 0) + amount);
 

@@ -3,12 +3,15 @@ import { redirect } from 'next/navigation';
 import { BrandLogo } from '@/components/brand/brand-logo';
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { OnboardingFlow } from '@/features/onboarding/components/OnboardingFlow';
-import { onboardingSchema } from '@/features/onboarding/schemas';
+import { onboardingDraftSchema } from '@/features/onboarding/schemas';
 import { STEP_ORDER, type OnboardingStep } from '@/features/onboarding/types';
 import { createClient } from '@/services/supabase/server';
 import type { Database } from '@/types/database';
 
-type OnboardingProgress = Database['public']['Tables']['onboarding_progress']['Row'];
+type OnboardingSession = Pick<
+  Database['public']['Tables']['onboarding_sessions']['Row'],
+  'current_step' | 'payload' | 'status' | 'version'
+>;
 
 function getSavedStep(step: string | undefined): OnboardingStep {
   if (step && STEP_ORDER.includes(step as OnboardingStep)) {
@@ -68,30 +71,32 @@ export default async function OnboardingPage() {
     redirect('/dashboard');
   }
 
-  const { data: progress, error: progressError } = await supabase
-    .from('onboarding_progress')
-    .select('current_step, metadata, version')
+  const { data: session, error: sessionError } = await supabase
+    .from('onboarding_sessions')
+    .select('current_step, payload, status, version')
     .eq('user_id', user.id)
+    .neq('status', 'abandoned')
+    .order('updated_at', { ascending: false })
+    .limit(1)
     .maybeSingle();
 
-  if (progressError) {
-    console.error('[Onboarding] Progress load failed:', progressError);
+  if (sessionError) {
+    console.error('[Onboarding] Session load failed:', sessionError);
     return <OnboardingSetupIssue />;
   }
 
-  const onboardingProgress = progress as unknown as Pick<
-    OnboardingProgress,
-    'current_step' | 'metadata' | 'version'
-  > | null;
+  const onboardingSession = session as OnboardingSession | null;
 
-  const savedStep = getSavedStep(onboardingProgress?.current_step);
-  const parsedMetadata = onboardingSchema.partial().safeParse(onboardingProgress?.metadata ?? {});
+  const savedStep = onboardingSession?.status === 'completed'
+    ? 'complete'
+    : getSavedStep(onboardingSession?.current_step);
+  const parsedMetadata = onboardingDraftSchema.safeParse(onboardingSession?.payload ?? {});
   const metadata = parsedMetadata.success ? parsedMetadata.data : {};
 
   return (
     <OnboardingFlow
       initialStep={savedStep}
-      initialVersion={onboardingProgress?.version ?? 1}
+      initialVersion={onboardingSession?.version ?? 1}
       initialData={metadata}
     />
   );

@@ -71,7 +71,7 @@ export type AuthenticatedRequest = NextRequest & {
 export function withApiSecurity<TSchema extends z.ZodTypeAny = z.ZodTypeAny>(
   options: SecurityOptions<TSchema>,
   handler: (
-    req: SecurityOptions<TSchema>['requireAuth'] extends true ? AuthenticatedRequest : NextRequest,
+    req: AuthenticatedRequest,
     context: {
       payload: z.infer<TSchema>;
       supabase: any;

@@ -3,3 +3,5 @@ export type { LoginInput, RegisterInput, ForgotPasswordInput } from './auth.sche
 
 export { taxReturnSchema, taxReturnUpdateSchema } from './tax-return.schema';
 export type { TaxReturnInput, TaxReturnUpdateInput } from './tax-return.schema';
+
+export * from './profile.schemas';

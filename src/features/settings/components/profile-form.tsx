@@ -1,7 +1,10 @@
-'use client';
+"use client";
 
 import { useTransition, useState } from 'react';
 import { updateProfile } from '../server/mutations';
+import { useProfileStore } from '@/store/profileStore';
+import { useRouter } from 'next/navigation';
+import { HouseholdRepeater } from '@/features/settings/components/household-repeater';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -47,6 +50,9 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
   const [state, setState] = useState(initialProfile.state || '');
   const [businessType, setBusinessType] = useState(initialProfile.business_type || '');
   const [incomeRange, setIncomeRange] = useState(initialProfile.income_range || '');
+  const [household, setHousehold] = useState<string>('[]');
+  const handleHouseholdChange = (value: string) => setHousehold(value);
+  const router = useRouter();
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,10 +66,15 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
         formData.append('state', state);
         formData.append('business_type', businessType);
         formData.append('income_range', incomeRange);
+        formData.append('household_metadata', household);
 
         await updateProfile(formData);
         setSuccess(true);
         toast.success('Profile updated successfully');
+        // Trigger global refresh for downstream components
+        const { loadProfile } = useProfileStore.getState();
+        loadProfile().catch(() => {}); // non-blocking refresh
+        router.refresh();
         setTimeout(() => setSuccess(false), 3000);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Failed to update profile');
@@ -152,6 +163,7 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
             </select>
           </div>
         </div>
+        <HouseholdRepeater onChange={handleHouseholdChange} />
       </div>
 
       <div className="flex items-center space-x-4 pt-2">

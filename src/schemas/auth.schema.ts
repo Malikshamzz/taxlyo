@@ -10,6 +10,11 @@ const passwordSchema = z
     'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character'
   );
 
+const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^\+[1-9]\d{7,14}$/, 'Enter a phone number in international format, for example +14155552671');
+
 export const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
   password: z.string().min(1, 'Password is required'), // Login only needs to check it's not empty to prevent lockout from regex changes
@@ -27,6 +32,20 @@ export const registerSchema = z.object({
 
 export const forgotPasswordSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
+});
+
+export const phoneRecoveryRequestSchema = z.object({
+  phone: phoneSchema,
+});
+
+export const phoneRecoveryVerifySchema = z.object({
+  phone: phoneSchema,
+  token: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+
+export const emailRecoveryVerifySchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+  token: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
 });
 
 export const resetPasswordSchema = z.object({
@@ -47,5 +66,8 @@ export const onboardingSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type PhoneRecoveryRequestInput = z.infer<typeof phoneRecoveryRequestSchema>;
+export type PhoneRecoveryVerifyInput = z.infer<typeof phoneRecoveryVerifySchema>;
+export type EmailRecoveryVerifyInput = z.infer<typeof emailRecoveryVerifySchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type OnboardingInput = z.infer<typeof onboardingSchema>;

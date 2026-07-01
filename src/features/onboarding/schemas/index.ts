@@ -1,18 +1,61 @@
 import { z } from 'zod';
+import {
+  personalProfileSchema,
+  personalProfileDraftSchema,
+  filingProfileSchema,
+  filingProfileDraftSchema,
+  householdProfileSchema,
+  householdProfileDraftSchema,
+  incomeProfileSchema,
+  incomeProfileDraftSchema,
+  businessProfileSchema,
+  businessProfileDraftSchema,
+  assetProfileSchema,
+  assetProfileDraftSchema,
+  investmentProfileSchema,
+  investmentProfileDraftSchema,
+  rentalProfileSchema,
+  rentalProfileDraftSchema,
+  stateResidencyProfileSchema,
+  stateResidencyProfileDraftSchema,
+  deductionProfileSchema,
+  deductionProfileDraftSchema,
+  specialTaxSituationProfileSchema,
+  specialTaxSituationProfileDraftSchema,
+} from '@/schemas/profile.schemas';
 
+// Composite full schema for the onboarding flow
 export const onboardingSchema = z.object({
-  state: z.string().optional(),
-  city: z.string().trim().min(1).max(120).optional().or(z.literal('')),
-  filingStatus: z.enum(['single', 'married_jointly', 'married_separately', 'head_of_household']).default('single').optional(),
-  businessType: z.enum(['sole_proprietorship', 'llc', 's_corp', 'c_corp', 'partnership', 'other']).optional(),
-  estimatedIncome: z.string().optional(),
-  retirementPlanType: z.enum(['none', 'traditional_ira', 'sep_ira', 'solo_401k', 'employer_401k', 'other']).default('none').optional(),
-  annualRetirementContribution: z.coerce.number().min(0).default(0).optional(),
-  healthcareDeductionEstimate: z.coerce.number().min(0).default(0).optional(),
-  quarterlyPaymentPreference: z.enum(['safe_harbor', 'current_year', 'manual', 'none']).default('safe_harbor').optional(),
-  taxOptimizationGoals: z.array(z.string()).optional(),
-  aiPersonalizationEnabled: z.boolean().default(true).optional(),
+  taxYear: z.number().int().default(2026),
+  personal: personalProfileSchema,
+  filing: filingProfileSchema,
+  household: householdProfileSchema,
+  income: incomeProfileSchema,
+  business: businessProfileSchema,
+  assets: assetProfileSchema,
+  investments: investmentProfileSchema,
+  rentals: rentalProfileSchema,
+  state_residency: stateResidencyProfileSchema,
+  deductions: deductionProfileSchema,
+  special_situations: specialTaxSituationProfileSchema,
+});
+
+// Composite draft schema for saving incomplete steps
+export const onboardingDraftSchema = z.object({
+  taxYear: z.number().int().default(2026).optional(),
+  personal: personalProfileDraftSchema.partial().optional().nullable(),
+  filing: filingProfileDraftSchema.partial().optional().nullable(),
+  household: householdProfileDraftSchema.partial().optional(),
+  income: incomeProfileDraftSchema.partial().optional(),
+  business: businessProfileDraftSchema.partial().optional(),
+  assets: assetProfileDraftSchema.partial().optional(),
+  investments: investmentProfileDraftSchema.partial().optional(),
+  rentals: rentalProfileDraftSchema.partial().optional(),
+  state_residency: stateResidencyProfileDraftSchema.partial().optional(),
+  deductions: deductionProfileDraftSchema.partial().optional().nullable(),
+  special_situations: specialTaxSituationProfileDraftSchema.partial().optional().nullable(),
 });
 
 export type OnboardingFormData = z.infer<typeof onboardingSchema>;
 export type OnboardingFormRawData = z.input<typeof onboardingSchema>;
+export type OnboardingDraftData = z.infer<typeof onboardingDraftSchema>;
