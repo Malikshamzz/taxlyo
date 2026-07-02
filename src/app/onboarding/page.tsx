@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { BrandLogo } from '@/components/brand/brand-logo';
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { OnboardingFlow } from '@/features/onboarding/components/OnboardingFlow';
@@ -50,10 +50,32 @@ function OnboardingSetupIssue() {
 }
 
 export default async function OnboardingPage() {
-  const supabase = await createClient();
+  let supabase;
+  try {
+    supabase = await createClient();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('[Onboarding] Supabase client bootstrap failed:', error);
+    return <OnboardingSetupIssue />;
+  }
+
+  let authResult;
+  try {
+    authResult = await supabase.auth.getUser();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('[Onboarding] User lookup failed:', error);
+    return <OnboardingSetupIssue />;
+  }
+
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+    error: authError,
+  } = authResult;
+
+  if (authError) {
+    console.error('[Onboarding] Auth session failed:', authError);
+  }
 
   if (!user) {
     redirect('/auth/login?redirect=/onboarding');
@@ -71,14 +93,23 @@ export default async function OnboardingPage() {
     redirect('/dashboard');
   }
 
-  const { data: session, error: sessionError } = await supabase
-    .from('onboarding_sessions')
-    .select('current_step, payload, status, version')
-    .eq('user_id', user.id)
-    .neq('status', 'abandoned')
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  let sessionResult;
+  try {
+    sessionResult = await supabase
+      .from('onboarding_sessions')
+      .select('current_step, payload, status, version')
+      .eq('user_id', user.id)
+      .neq('status', 'abandoned')
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('[Onboarding] Session load failed:', error);
+    return <OnboardingSetupIssue />;
+  }
+
+  const { data: session, error: sessionError } = sessionResult;
 
   if (sessionError) {
     console.error('[Onboarding] Session load failed:', sessionError);

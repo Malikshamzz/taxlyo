@@ -229,6 +229,11 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
       try {
         setSaveError(null);
         const result = await finalizeOnboardingAction(data);
+        if (!result.success) {
+          setSaveError(result.error);
+          return;
+        }
+
         router.replace(result.redirectUrl);
         router.refresh();
       } catch (error) {

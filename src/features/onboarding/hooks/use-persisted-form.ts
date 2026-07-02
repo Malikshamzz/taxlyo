@@ -20,6 +20,11 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
   const autoSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const applySavedResult = (result: SaveStepResult) => {
+    if (!result.success) {
+      setSaveError(result.error);
+      return;
+    }
+
     versionRef.current = result.version;
     setVersion(result.version);
     setSaveError(null);
@@ -61,6 +66,11 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     setIsSavingDraft(true);
     try {
       const result = await saveStepAction(step, data);
+      if (!result.success) {
+        setSaveError(result.error);
+        throw new Error(result.error);
+      }
+
       applySavedResult(result);
       return result;
     } catch (error) {
