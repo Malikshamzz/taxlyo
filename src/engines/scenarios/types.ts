@@ -151,6 +151,9 @@ export type ScenarioDetectionProfile = Partial<
     | 'stateResidency'
     | 'deductions'
     | 'specialSituations'
+    | 'completeness'
+    | 'confidence'
+    | 'readiness'
   >
 >;
 

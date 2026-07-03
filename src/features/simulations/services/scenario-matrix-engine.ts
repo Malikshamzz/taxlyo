@@ -82,7 +82,7 @@ function makeSnapshot(
   warnings: string[] = [],
   outputOverride?: AIReadyTaxOutput
 ): SimulationScenarioSnapshot {
-  const output = outputOverride ?? runTaxCalculationPipeline(profile);
+  const output = outputOverride ?? runTaxCalculationPipeline(profile, { includeEnterpriseValidation: false });
 
   return {
     id: `${scenarioType}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}`,

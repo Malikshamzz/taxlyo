@@ -3,6 +3,7 @@ export * from "./comparison-service";
 export * from "./deduction-service";
 export * from "./demo-scenarios";
 export * from "./orchestrator";
+export * from "./intelligence-pipeline";
 export * from "./pipeline";
 export * from "./profile";
 export * from "./projection-service";

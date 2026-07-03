@@ -4,11 +4,19 @@ import { TaxEngineOrchestrator } from "./orchestrator";
 import { getDeductionRecommendations } from "./recommendations/deduction-recommendations";
 import { getOptimizationRecommendations } from "./recommendations/optimization-recommendations";
 import { analyzeTaxRisk } from "./recommendations/risk-analysis";
+import { applyEnterpriseValidation, runEnterpriseTaxIntelligence } from "./intelligence-pipeline";
 import type { AIReadyTaxOutput, EstimatedSavingsSummary } from "./structured-output";
 import type { TaxProfile } from "./profile";
 import { validateTaxProfile } from "./validation";
 
-export function runTaxCalculationPipeline(profile: TaxProfile): AIReadyTaxOutput {
+export interface TaxCalculationPipelineOptions {
+  includeEnterpriseValidation?: boolean;
+}
+
+export function runTaxCalculationPipeline(
+  profile: TaxProfile,
+  options: TaxCalculationPipelineOptions = {},
+): AIReadyTaxOutput {
   const validatedProfile = validateTaxProfile(profile);
   const calculation = TaxEngineOrchestrator.calculate(validatedProfile);
   const projections = ProjectionService.project(validatedProfile);
@@ -25,7 +33,7 @@ export function runTaxCalculationPipeline(profile: TaxProfile): AIReadyTaxOutput
   ];
   const estimatedSavings = getEstimatedSavings(calculation.result.totalDeductions, comparisons.result);
 
-  return {
+  const output: AIReadyTaxOutput = {
     taxLiability: {
       total: calculation.result.totalTaxLiability,
       federal: calculation.result.federalTax.grossTax,
@@ -42,6 +50,12 @@ export function runTaxCalculationPipeline(profile: TaxProfile): AIReadyTaxOutput
     projections: projections.result,
     comparisonData: comparisons.result,
   };
+
+  if (options.includeEnterpriseValidation === false) {
+    return output;
+  }
+
+  return applyEnterpriseValidation(output, runEnterpriseTaxIntelligence(validatedProfile));
 }
 
 function getEstimatedSavings(

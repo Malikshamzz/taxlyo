@@ -1,6 +1,8 @@
 import type { ComparisonServiceResult } from "./comparison-service";
 import type { ProjectionServiceResult } from "./projection-service";
 import type { CalculationConfidence } from "./traceability";
+import type { ValidationAuditConfidenceSummary } from "@/engines/validation";
+import type { EnterpriseTaxIntelligenceBundle } from "./intelligence-pipeline";
 
 export type TaxRiskLevel = "low" | "medium" | "high";
 
@@ -45,4 +47,6 @@ export interface AIReadyTaxOutput {
   recommendations: TaxRecommendation[];
   projections: ProjectionServiceResult;
   comparisonData: ComparisonServiceResult;
+  validation?: ValidationAuditConfidenceSummary;
+  intelligence?: EnterpriseTaxIntelligenceBundle;
 }
