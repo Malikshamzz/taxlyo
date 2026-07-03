@@ -2,6 +2,8 @@
 
 import { createClient } from '@/services/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { loadFullProfile, saveModule } from '@/services/profile/profile.service';
+import type { ProfileModuleName } from '@/types/profile.types';
 
 export async function updateProfile(formData: FormData) {
   const supabase = await createClient();
@@ -51,7 +53,48 @@ export async function updateProfile(formData: FormData) {
     throw householdError;
   }
 
+  const taxProfilePayload = formData.get('tax_profile_payload');
+  if (typeof taxProfilePayload === 'string' && taxProfilePayload.trim()) {
+    let parsedPayload: {
+      taxYear?: number;
+      personal?: unknown;
+      filing?: unknown;
+      household?: unknown;
+      state_residency?: unknown;
+      income?: unknown;
+      business?: unknown;
+      assets?: unknown;
+    };
+
+    try {
+      parsedPayload = JSON.parse(taxProfilePayload);
+    } catch {
+      throw new Error('Invalid tax profile payload');
+    }
+
+    const taxYear = Number(parsedPayload.taxYear || 2026);
+    await loadFullProfile(supabase, user.id, taxYear);
+
+    const modules: Array<[ProfileModuleName, unknown]> = [
+      ['personal', parsedPayload.personal],
+      ['filing', parsedPayload.filing],
+      ['household', parsedPayload.household],
+      ['state_residency', parsedPayload.state_residency],
+      ['income', parsedPayload.income],
+      ['business', parsedPayload.business],
+      ['assets', parsedPayload.assets],
+    ];
+
+    for (const [moduleName, payload] of modules) {
+      if (payload !== undefined) {
+        await saveModule(supabase, user.id, taxYear, moduleName, payload, true);
+      }
+    }
+  }
+
   revalidatePath('/settings/profile');
+  revalidatePath('/dashboard');
+  revalidatePath('/income');
 }
 
 export async function updatePassword(formData: FormData) {

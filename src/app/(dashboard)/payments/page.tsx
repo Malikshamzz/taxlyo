@@ -90,7 +90,7 @@ export default async function PaymentsPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_360px] mt-6">
         {/* Estimated Payments Timeline */}
         <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-border bg-slate-50/50 flex justify-between items-center">
+          <div className="px-6 py-4 border-b border-border bg-muted/45 flex justify-between items-center">
             <h3 className="font-semibold">Payment Deadlines</h3>
             <span className="text-xs text-muted-foreground">Tax Year 2026</span>
           </div>
@@ -101,19 +101,19 @@ export default async function PaymentsPage() {
                   {item.status === 'paid' ? (
                     <CheckCircle2 className="h-5 w-5 text-emerald-500" />
                   ) : (
-                    <AlertCircle className="h-5 w-5 text-slate-300" />
+                    <AlertCircle className="h-5 w-5 text-muted-foreground/55" />
                   )}
                   <div>
-                    <p className="font-semibold text-slate-900">{item.period}</p>
+                    <p className="font-semibold text-foreground">{item.period}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">Due date: {item.due}</p>
                   </div>
                 </div>
                 <div className="flex items-center space-x-4">
-                  <span className="font-bold text-slate-900">{formatCurrency(item.amount)}</span>
+                  <span className="font-bold text-foreground">{formatCurrency(item.amount)}</span>
                   <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize border ${
                     item.status === 'paid'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
-                      : 'bg-slate-50 text-slate-600 border-slate-100'
+                      : 'bg-muted text-muted-foreground border-border'
                   }`}>
                     {item.status}
                   </span>
@@ -158,12 +158,12 @@ export default async function PaymentsPage() {
                 paymentsList.map((payment) => (
                   <div key={payment.id} className="flex justify-between items-center">
                     <div>
-                      <p className="font-semibold text-slate-900 capitalize">{payment.provider || 'Stripe'} Invoice</p>
+                      <p className="font-semibold text-foreground capitalize">{payment.provider || 'Stripe'} Invoice</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {new Date(payment.created_at).toLocaleDateString()}
                       </p>
                     </div>
-                    <span className="font-semibold text-slate-900">{formatCurrency(payment.amount)}</span>
+                    <span className="font-semibold text-foreground">{formatCurrency(payment.amount)}</span>
                   </div>
                 ))
               )}

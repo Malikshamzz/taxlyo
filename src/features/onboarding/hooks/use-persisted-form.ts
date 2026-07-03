@@ -40,7 +40,10 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
       const saveData = async () => {
         setIsSavingDraft(true);
         try {
-          const result = await saveStepAction(currentStep, value);
+          const result = await saveStepAction(currentStep, value, {
+            mode: 'draft',
+            sourceStep: currentStep,
+          });
           applySavedResult(result);
         } catch (error) {
           setSaveError(error instanceof Error ? error.message : 'Failed to save draft');
@@ -62,10 +65,17 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     };
   }, [watch, currentStep]);
 
-  const saveStep = async (step: OnboardingStep, data: Partial<OnboardingFormRawData> | Partial<OnboardingFormData>) => {
+  const saveStep = async (
+    step: OnboardingStep,
+    data: Partial<OnboardingFormRawData> | Partial<OnboardingFormData>,
+    sourceStep?: OnboardingStep,
+  ) => {
     setIsSavingDraft(true);
     try {
-      const result = await saveStepAction(step, data);
+      const result = await saveStepAction(step, data, {
+        mode: 'advance',
+        sourceStep,
+      });
       if (!result.success) {
         setSaveError(result.error);
         throw new Error(result.error);

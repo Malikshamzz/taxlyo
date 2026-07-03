@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTheme } from 'next-themes';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Loader2, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { APP_THEME_STORAGE_KEY } from '@/lib/theme-storage';
 
 interface PreferencesFormProps {
   initialSettings: {
@@ -77,8 +78,7 @@ const US_STATES = [
 export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
   const [isPending, startTransition] = useTransition();
   const [success, setSuccess] = useState(false);
-  const { setTheme } = useTheme();
-  const initializedThemeRef = useRef(false);
+  const { theme, setTheme } = useTheme();
 
   const notificationsObj = (typeof initialSettings.notifications === 'object' && initialSettings.notifications !== null
     ? initialSettings.notifications
@@ -117,15 +117,19 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
   });
 
   useEffect(() => {
-    if (initializedThemeRef.current) {
-      return;
-    }
+    if (typeof window === 'undefined') return;
 
-    initializedThemeRef.current = true;
-    if (initialSettings.theme) {
+    const storedAppTheme = window.localStorage.getItem(APP_THEME_STORAGE_KEY);
+    if (!storedAppTheme && initialSettings.theme) {
       setTheme(initialSettings.theme as 'light' | 'dark' | 'system');
     }
   }, [initialSettings.theme, setTheme]);
+
+  useEffect(() => {
+    if (theme === 'light' || theme === 'dark' || theme === 'system') {
+      form.setValue('theme', theme, { shouldDirty: false });
+    }
+  }, [form, theme]);
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
@@ -210,7 +214,7 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
               <input
                 type="checkbox"
                 {...form.register('notifications.email')}
-                className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                className="mt-1 h-4 w-4 rounded border-input bg-background text-primary focus:ring-primary"
               />
               <div className="space-y-0.5">
                 <span className="text-sm font-medium">Email Alerts</span>
@@ -222,7 +226,7 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
               <input
                 type="checkbox"
                 {...form.register('notifications.push')}
-                className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                className="mt-1 h-4 w-4 rounded border-input bg-background text-primary focus:ring-primary"
               />
               <div className="space-y-0.5">
                 <span className="text-sm font-medium">Push Notifications</span>

@@ -113,7 +113,7 @@ export function DocumentVault({ initialDocuments, uploadsDisabled = false }: Doc
           className={`relative border-2 border-dashed rounded-2xl p-8 text-center transition-all ${
             dragActive
               ? 'border-primary bg-primary/5'
-              : 'border-border bg-card hover:border-primary/45 hover:bg-slate-50/50'
+              : 'border-border bg-card hover:border-primary/45 hover:bg-muted/45'
           }`}
         >
           <input
@@ -138,7 +138,7 @@ export function DocumentVault({ initialDocuments, uploadsDisabled = false }: Doc
               )}
             </div>
             <div>
-              <span className="font-semibold text-slate-800">
+              <span className="font-semibold text-foreground">
                 {uploadsDisabled ? 'Uploads unavailable' : 'Click to upload'}
               </span>
               {!uploadsDisabled && ' or drag and drop'}
@@ -151,7 +151,7 @@ export function DocumentVault({ initialDocuments, uploadsDisabled = false }: Doc
 
         {/* List of files */}
         <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-border bg-slate-50/50">
+          <div className="px-6 py-4 border-b border-border bg-muted/45">
             <h3 className="font-semibold">My Tax Documents</h3>
           </div>
           <div className="divide-y divide-border">
@@ -161,13 +161,13 @@ export function DocumentVault({ initialDocuments, uploadsDisabled = false }: Doc
               </div>
             ) : (
               docs.map((doc) => (
-                <div key={doc.id} className="p-6 flex items-center justify-between gap-4 hover:bg-slate-50/30 transition-colors">
+                <div key={doc.id} className="p-6 flex items-center justify-between gap-4 hover:bg-muted/35 transition-colors">
                   <div className="flex items-center space-x-4">
-                    <div className="p-2 rounded-lg bg-slate-100 text-slate-500">
+                    <div className="p-2 rounded-lg bg-muted text-muted-foreground">
                       <FileText className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="font-semibold text-slate-900 truncate max-w-xs md:max-w-md">{doc.file_name}</p>
+                      <p className="font-semibold text-foreground truncate max-w-xs md:max-w-md">{doc.file_name}</p>
                       <div className="flex items-center space-x-3 mt-1 text-xs text-muted-foreground">
                         <span>{formatBytes(doc.file_size)}</span>
                         <span>|</span>

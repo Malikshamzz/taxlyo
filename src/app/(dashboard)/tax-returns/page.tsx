@@ -51,27 +51,27 @@ export default async function TaxReturnsPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_360px] mt-6">
         {/* Returns List */}
         <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-border bg-slate-50/50">
+          <div className="px-6 py-4 border-b border-border bg-muted/45">
             <h3 className="font-semibold">Recorded Filings</h3>
           </div>
           <div className="divide-y divide-border">
             {returns.length === 0 ? (
               <div className="p-12 text-center text-muted-foreground flex flex-col items-center justify-center gap-3">
-                <FolderHeart className="h-10 w-10 text-slate-300" />
+                <FolderHeart className="h-10 w-10 text-muted-foreground/55" />
                 <div>
                   <p className="font-semibold">No tax returns logged yet</p>
-                  <p className="text-sm mt-1 text-slate-400">Record past year tax filings in the side form to build your timeline.</p>
+                  <p className="text-sm mt-1 text-muted-foreground">Record past year tax filings in the side form to build your timeline.</p>
                 </div>
               </div>
             ) : (
               returns.map((item) => (
-                <div key={item.id} className="p-6 flex items-center justify-between gap-4 hover:bg-slate-50/30 transition-colors">
+                <div key={item.id} className="p-6 flex items-center justify-between gap-4 hover:bg-muted/35 transition-colors">
                   <div className="flex items-center space-x-4">
-                    <div className="p-2.5 rounded-lg bg-slate-100 text-slate-500">
+                    <div className="p-2.5 rounded-lg bg-muted text-muted-foreground">
                       <Calendar className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="font-semibold text-slate-900">{item.tax_year} Federal Return</p>
+                      <p className="font-semibold text-foreground">{item.tax_year} Federal Return</p>
                       <div className="flex items-center space-x-3 mt-1 text-xs text-muted-foreground">
                         <span>Status: {TAX_RETURN_FILING_STATUS_LABELS[item.filing_status]}</span>
                         <span>|</span>
@@ -84,7 +84,7 @@ export default async function TaxReturnsPage() {
 
                   <div className="flex items-center space-x-6">
                     <div className="text-right">
-                      <p className="text-sm font-semibold text-slate-900">Income: {formatCurrency(item.total_income)}</p>
+                      <p className="text-sm font-semibold text-foreground">Income: {formatCurrency(item.total_income)}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">Deductions: {formatCurrency(item.total_deductions)}</p>
                     </div>
                     <form action={handleDelete}>

@@ -69,7 +69,7 @@ export default async function IncomePage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_360px] mt-6">
         {/* Income List */}
         <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-border bg-slate-50/50">
+          <div className="px-6 py-4 border-b border-border bg-muted/45">
             <h3 className="font-semibold">Active Income Entries</h3>
           </div>
           <div className="divide-y divide-border">
@@ -81,13 +81,13 @@ export default async function IncomePage() {
               entries.map((item) => (
                 <div key={item.id} className="p-6 flex items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <p className="font-semibold text-slate-900">{item.description || 'Revenue Source'}</p>
+                    <p className="font-semibold text-foreground">{item.description || 'Revenue Source'}</p>
                     <p className="text-xs text-muted-foreground">
                       {INCOME_TYPE_LABELS[item.income_type]}
                     </p>
                   </div>
                   <div className="flex items-center space-x-6">
-                    <span className="text-lg font-bold text-slate-900">{formatCurrency(item.amount)}</span>
+                    <span className="text-lg font-bold text-foreground">{formatCurrency(item.amount)}</span>
                     <form action={handleDelete}>
                       <input type="hidden" name="id" value={item.id} />
                       <Button

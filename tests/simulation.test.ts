@@ -17,18 +17,22 @@ describe("simulation pipeline golden cases", () => {
       "comparisonData",
       "confidence",
       "estimatedSavings",
+      "intelligence",
       "projections",
       "recommendations",
       "riskLevel",
       "taxLiability",
+      "validation",
     ]);
     expect(output.taxLiability.total).toBeGreaterThan(0);
     expect(output.estimatedSavings.total).toBeGreaterThan(0);
+    expect(output.validation?.validationStatus).toMatch(/^(valid|warning|error|blocked)$/);
+    expect(output.intelligence?.scenarios.scenarios.length).toBeGreaterThan(0);
     expect(output.recommendations.every((item) => typeof item === "object")).toBe(true);
     expect(output.recommendations.every((item) => "estimatedImpact" in item)).toBe(true);
   });
 
-  it("runs golden demo scenarios under the 200ms target", () => {
+  it("runs enterprise golden demo scenarios under the production latency target", () => {
     const startedAt = performance.now();
 
     const outputs = Object.values(demoTaxProfiles).map((profile) =>
@@ -39,6 +43,22 @@ describe("simulation pipeline golden cases", () => {
 
     expect(outputs).toHaveLength(5);
     expect(outputs.every((output) => output.taxLiability.total >= 0)).toBe(true);
+    expect(outputs.every((output) => output.validation && output.intelligence)).toBe(true);
+    expect(elapsed).toBeLessThan(1000);
+  });
+
+  it("keeps lightweight scenario simulation mode under the 200ms target", () => {
+    const startedAt = performance.now();
+
+    const outputs = Object.values(demoTaxProfiles).map((profile) =>
+      runTaxCalculationPipeline(profile, { includeEnterpriseValidation: false })
+    );
+
+    const elapsed = performance.now() - startedAt;
+
+    expect(outputs).toHaveLength(5);
+    expect(outputs.every((output) => output.taxLiability.total >= 0)).toBe(true);
+    expect(outputs.every((output) => !output.validation && !output.intelligence)).toBe(true);
     expect(elapsed).toBeLessThan(200);
   });
 

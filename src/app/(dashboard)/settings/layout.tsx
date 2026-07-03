@@ -72,7 +72,7 @@ export default function SettingsLayout({
             })}
           </nav>
         </aside>
-        <div className="flex-1 lg:max-w-3xl">
+        <div className="flex-1 lg:max-w-5xl">
           <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 md:p-8">
             {children}
           </div>

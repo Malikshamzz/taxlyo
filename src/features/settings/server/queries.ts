@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/services/supabase/server';
+import { loadFullProfile } from '@/services/profile/profile.service';
 import type { Profile, UserSettings, UserSettingsInsert } from '../types';
 
 export async function getProfile(): Promise<Profile> {
@@ -53,4 +54,12 @@ export async function getUserSettings(): Promise<UserSettings> {
     throw error;
   }
   return data;
+}
+
+export async function getTaxIntelligenceProfile(taxYear = 2026) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Unauthorized');
+
+  return loadFullProfile(supabase, user.id, taxYear);
 }

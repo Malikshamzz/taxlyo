@@ -4,11 +4,16 @@
 */
 
 .prose-seo {
-  --seo-text-main: #111827;
-  --seo-text-muted: #4b5563;
-  --seo-accent-primary: #2563eb;
-  --seo-accent-soft: #eff6ff;
-  --seo-border-soft: #f3f4f6;
+  --seo-text-main: var(--foreground);
+  --seo-text-strong: var(--foreground);
+  --seo-text-muted: var(--muted-foreground);
+  --seo-accent-primary: var(--primary);
+  --seo-accent-hover: var(--brand-secondary);
+  --seo-accent-soft: color-mix(in srgb, var(--primary) 12%, var(--background));
+  --seo-surface: var(--card);
+  --seo-surface-muted: var(--muted);
+  --seo-border-soft: color-mix(in srgb, var(--border) 82%, transparent);
+  --seo-shadow: 0 24px 48px -24px rgb(2 19 33 / 0.2);
   
   color: var(--seo-text-main);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -29,7 +34,7 @@
 .prose-seo h2, 
 .prose-seo h3, 
 .prose-seo h4 {
-  color: #000;
+  color: var(--seo-text-strong);
   font-weight: 800;
   line-height: 1.25;
   margin-top: 3.5rem;
@@ -55,7 +60,7 @@
 
 .prose-seo strong {
   font-weight: 750;
-  color: #000;
+  color: var(--seo-text-strong);
 }
 
 /* High CTR Link System */
@@ -70,7 +75,7 @@
 
 .prose-seo a:hover {
   background-color: var(--seo-accent-soft);
-  color: #1d4ed8;
+  color: var(--seo-accent-hover);
 }
 
 /* Authority List Styling */
@@ -115,18 +120,52 @@
   font-style: italic;
   font-size: 1.35rem;
   font-weight: 500;
-  color: #1e40af;
+  color: var(--seo-text-strong);
   margin: 3rem 0;
 }
 
 /* Image Optimization Styling */
 .prose-seo img {
   border-radius: 2rem;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--seo-shadow);
   margin: 3.5rem 0;
 }
 
 /* Semantic Spacing Utility */
 .prose-seo > * + * {
   margin-top: 1.5rem;
+}
+
+.prose-seo :where(.text-slate-950, .text-slate-900, .text-slate-800, .text-black) {
+  color: var(--seo-text-strong);
+}
+
+.prose-seo :where(.text-slate-700, .text-slate-600, .text-slate-500, .text-gray-600, .text-gray-500) {
+  color: var(--seo-text-muted);
+}
+
+.prose-seo :where(.text-slate-400) {
+  color: color-mix(in srgb, var(--seo-text-muted) 82%, var(--seo-text-main));
+}
+
+.prose-seo :where(.bg-white, .bg-slate-50, .bg-gray-50) {
+  background-color: var(--seo-surface);
+}
+
+.prose-seo :where(.bg-slate-100, .bg-gray-100) {
+  background-color: var(--seo-surface-muted);
+}
+
+.prose-seo :where(.border-slate-100, .border-slate-200, .border-gray-100, .border-gray-200) {
+  border-color: var(--seo-border-soft);
+}
+
+.prose-seo :where(.hover\:bg-white:hover, .hover\:bg-slate-50:hover) {
+  background-color: color-mix(in srgb, var(--card) 88%, var(--primary) 12%);
+}
+
+.dark .prose-seo {
+  --seo-accent-hover: var(--brand-light);
+  --seo-accent-soft: color-mix(in srgb, var(--primary) 16%, var(--background));
+  --seo-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.65);
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useForm, FormProvider } from 'react-hook-form';
+import { useForm, FormProvider, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
@@ -48,6 +48,20 @@ const STEP_FIELDS: Record<OnboardingStep, Array<keyof OnboardingFormRawData>> = 
   'special-situations': ['special_situations'],
   complete: [],
 };
+
+function getReachableSteps(formData?: Partial<OnboardingFormRawData>) {
+  const steps: OnboardingStep[] = ['welcome'];
+  const visited = new Set<OnboardingStep>();
+  let currentStep: OnboardingStep = 'welcome';
+
+  while (currentStep !== 'complete' && !visited.has(currentStep)) {
+    visited.add(currentStep);
+    currentStep = OnboardingStateMachine.getNextStep(currentStep, formData);
+    steps.push(currentStep);
+  }
+
+  return steps;
+}
 
 export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, initialData = {} }: Props) {
   const router = useRouter();
@@ -173,6 +187,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
   });
 
   const { handleSubmit, getValues, watch, trigger } = methods;
+  const watchedValues = useWatch({ control: methods.control });
 
   const {
     currentStep,
@@ -204,7 +219,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
       // Save progress
       startTransition(async () => {
         try {
-          await saveStep(nextStep, getValues());
+          await saveStep(nextStep, getValues(), previousStep);
         } catch {
           setCurrentStep(previousStep);
         }
@@ -215,7 +230,17 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
   const goToPreviousStep = () => {
     const prevStep = OnboardingStateMachine.getPreviousStep(currentStep, getValues());
     if (prevStep) {
+      const previousStep = currentStep;
+      setSaveError(null);
       setCurrentStep(prevStep);
+
+      startTransition(async () => {
+        try {
+          await saveStep(prevStep, getValues(), previousStep);
+        } catch {
+          setCurrentStep(previousStep);
+        }
+      });
     }
   };
 
@@ -260,8 +285,12 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     }
   };
 
-  const stepIndex = STEP_ORDER.indexOf(currentStep);
-  const progress = ((stepIndex + 1) / STEP_ORDER.length) * 100;
+  const reachableSteps = getReachableSteps(watchedValues as Partial<OnboardingFormRawData>);
+  const reachableStepIndex = reachableSteps.indexOf(currentStep);
+  const fallbackStepIndex = STEP_ORDER.indexOf(currentStep);
+  const progressStepIndex = reachableStepIndex >= 0 ? reachableStepIndex : fallbackStepIndex;
+  const progressStepCount = reachableStepIndex >= 0 ? reachableSteps.length : STEP_ORDER.length;
+  const progress = ((progressStepIndex + 1) / progressStepCount) * 100;
 
   return (
     <div className="min-h-screen bg-muted flex flex-col font-sans">

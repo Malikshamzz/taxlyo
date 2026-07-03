@@ -7,7 +7,7 @@ import { logger } from '@/lib/logger';
 import { saveModule } from '@/services/profile/profile.service';
 import { STEP_ORDER, type OnboardingStep } from '../types';
 import { OnboardingStateMachine } from '../state-machine';
-import type { Json } from '@/types/database';
+import type { Database, Json } from '@/types/database';
 import {
   describeActionError,
   toOnboardingActionFailure,
@@ -22,18 +22,62 @@ export type SaveStepSuccess = {
 
 export type SaveStepResult = SaveStepSuccess | OnboardingActionFailure;
 
+export type SaveStepOptions = {
+  mode?: 'advance' | 'draft';
+  sourceStep?: OnboardingStep;
+};
+
 function assertOnboardingStep(step: string): asserts step is OnboardingStep {
   if (!STEP_ORDER.includes(step as OnboardingStep)) {
     throw new StateTransitionError(`Invalid onboarding step: ${step}`);
   }
 }
 
+async function saveStepModule(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  taxYear: number,
+  step: OnboardingStep,
+  formData: Record<string, unknown>,
+) {
+  if (step === 'personal' && formData?.personal) {
+    await saveModule(supabase, userId, taxYear, 'personal', formData.personal, true);
+  } else if (step === 'filing' && formData?.filing) {
+    await saveModule(supabase, userId, taxYear, 'filing', formData.filing, true);
+  } else if (step === 'household' && formData?.household) {
+    await saveModule(supabase, userId, taxYear, 'household', formData.household, true);
+  } else if (step === 'state-residency' && formData?.state_residency) {
+    await saveModule(supabase, userId, taxYear, 'state_residency', formData.state_residency, true);
+  } else if (step === 'income' && formData?.income) {
+    await saveModule(supabase, userId, taxYear, 'income', formData.income, true);
+  } else if (step === 'business' && formData?.business) {
+    await saveModule(supabase, userId, taxYear, 'business', formData.business, true);
+  } else if (step === 'assets-investments') {
+    if (formData?.assets) {
+      await saveModule(supabase, userId, taxYear, 'assets', formData.assets, true);
+    }
+    if (formData?.investments) {
+      await saveModule(supabase, userId, taxYear, 'investments', formData.investments, true);
+    }
+  } else if (step === 'rentals' && formData?.rentals) {
+    await saveModule(supabase, userId, taxYear, 'rentals', formData.rentals, true);
+  } else if (step === 'deductions' && formData?.deductions) {
+    await saveModule(supabase, userId, taxYear, 'deductions', formData.deductions, true);
+  } else if (step === 'special-situations' && formData?.special_situations) {
+    await saveModule(supabase, userId, taxYear, 'special_situations', formData.special_situations, true);
+  }
+}
+
 export async function saveStepAction(
   targetStep: OnboardingStep,
-  formData: Record<string, unknown>
+  formData: Record<string, unknown>,
+  options: SaveStepOptions = {},
 ): Promise<SaveStepResult> {
   try {
     assertOnboardingStep(targetStep);
+    if (options.sourceStep) {
+      assertOnboardingStep(options.sourceStep);
+    }
 
     const supabase = await createClient();
 
@@ -122,46 +166,35 @@ export async function saveStepAction(
     }
 
     const currentStep = session.current_step as OnboardingStep;
-    OnboardingStateMachine.validateTransition(currentStep, targetStep, formData);
+    const mode = options.mode ?? 'advance';
+    const sourceStep = options.sourceStep ?? (mode === 'draft' ? targetStep : currentStep);
 
-    if (currentStep === 'personal' && formData?.personal) {
-      await saveModule(supabase, user.id, taxYear, 'personal', formData.personal, true);
-    } else if (currentStep === 'filing' && formData?.filing) {
-      await saveModule(supabase, user.id, taxYear, 'filing', formData.filing, true);
-    } else if (currentStep === 'household' && formData?.household) {
-      await saveModule(supabase, user.id, taxYear, 'household', formData.household, true);
-    } else if (currentStep === 'state-residency' && formData?.state_residency) {
-      await saveModule(supabase, user.id, taxYear, 'state_residency', formData.state_residency, true);
-    } else if (currentStep === 'income' && formData?.income) {
-      await saveModule(supabase, user.id, taxYear, 'income', formData.income, true);
-    } else if (currentStep === 'business' && formData?.business) {
-      await saveModule(supabase, user.id, taxYear, 'business', formData.business, true);
-    } else if (currentStep === 'assets-investments') {
-      if (formData?.assets) {
-        await saveModule(supabase, user.id, taxYear, 'assets', formData.assets, true);
-      }
-      if (formData?.investments) {
-        await saveModule(supabase, user.id, taxYear, 'investments', formData.investments, true);
-      }
-    } else if (currentStep === 'rentals' && formData?.rentals) {
-      await saveModule(supabase, user.id, taxYear, 'rentals', formData.rentals, true);
-    } else if (currentStep === 'deductions' && formData?.deductions) {
-      await saveModule(supabase, user.id, taxYear, 'deductions', formData.deductions, true);
-    } else if (currentStep === 'special-situations' && formData?.special_situations) {
-      await saveModule(supabase, user.id, taxYear, 'special_situations', formData.special_situations, true);
+    if (mode === 'advance') {
+      OnboardingStateMachine.validateTransition(currentStep, targetStep, formData);
     }
 
+    await saveStepModule(supabase, user.id, taxYear, sourceStep, formData);
+
     const nextVersion = session.version + 1;
+    const updatePayload: Database['public']['Tables']['onboarding_sessions']['Update'] = mode === 'draft'
+      ? {
+          version: nextVersion,
+          payload: (formData || {}) as Json,
+          updated_at: now,
+          status: session.status === 'completed' ? 'completed' : 'in_progress',
+        }
+      : {
+          current_step: targetStep,
+          version: nextVersion,
+          payload: (formData || {}) as Json,
+          updated_at: now,
+          completed_at: session.completed_at,
+          status: 'in_progress',
+        };
+
     const { error: updateError } = await supabase
       .from('onboarding_sessions')
-      .update({
-        current_step: targetStep,
-        version: nextVersion,
-        payload: (formData || {}) as Json,
-        updated_at: now,
-        completed_at: targetStep === 'complete' ? now : session.completed_at,
-        status: targetStep === 'complete' ? 'completed' : 'in_progress',
-      })
+      .update(updatePayload)
       .eq('id', session.id);
 
     if (updateError) {
@@ -170,7 +203,7 @@ export async function saveStepAction(
 
     return {
       success: true,
-      currentStep: targetStep,
+      currentStep: mode === 'draft' ? currentStep : targetStep,
       version: nextVersion,
     };
   } catch (error) {
