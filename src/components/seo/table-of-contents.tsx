@@ -18,6 +18,8 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
   const [items, setItems] = useState<TocItem[]>(initialItems || []);
   const [activeId, setActiveId] = useState<string>('');
   const observerRef = useRef<IntersectionObserver | null>(null);
+  // Keep track of currently intersecting headings to determine the active one
+  const intersectingHeadingsRef = useRef<{ id: string; top: number }[]>([]);
 
   // Fallback: If no explicit items are passed, but a selector is provided, scan the DOM for headings
   useEffect(() => {
@@ -49,41 +51,104 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
     }
   }, [initialItems, contentSelector]);
 
-  // Scroll Spy: Use IntersectionObserver to track which heading is in viewport
+  // Scroll Spy: Tracks elements and falls back to offset measurements when needed
   useEffect(() => {
     if (items.length === 0) return;
 
-    // Clean up previous observer
+    const headingElements = items
+      .map((item) => document.getElementById(item.id))
+      .filter((el): el is HTMLElement => el !== null);
+
     if (observerRef.current) {
       observerRef.current.disconnect();
     }
 
-    // Callback when intersecting status changes
-    const handleIntersection = (entries: IntersectionObserverEntry[]) => {
-      // Find the first heading that is in the top portion of the viewport
-      const visibleHeading = entries.find((entry) => entry.isIntersecting);
-      if (visibleHeading) {
-        setActiveId(visibleHeading.target.id);
+    intersectingHeadingsRef.current = [];
+
+    // Scroll Observer: Detects entering/leaving of headings
+    observerRef.current = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const id = entry.target.id;
+          const rect = entry.target.getBoundingClientRect();
+          const list = intersectingHeadingsRef.current;
+          const index = list.findIndex((h) => h.id === id);
+
+          if (entry.isIntersecting) {
+            if (index === -1) {
+              list.push({ id, top: rect.top });
+            } else {
+              list[index].top = rect.top;
+            }
+          } else {
+            if (index !== -1) {
+              list.splice(index, 1);
+            }
+          }
+        });
+
+        // Sort by how close they are to the top of the viewport
+        intersectingHeadingsRef.current.sort((a, b) => a.top - b.top);
+
+        if (intersectingHeadingsRef.current.length > 0) {
+          setActiveId(intersectingHeadingsRef.current[0].id);
+        } else {
+          // Fall back to scroll position calculation if no heading is intersecting
+          determineActiveSection();
+        }
+      },
+      {
+        rootMargin: '-80px 0px -65% 0px',
+        threshold: [0, 1],
       }
+    );
+
+    headingElements.forEach((el) => observerRef.current?.observe(el));
+
+    // Determiner: Check active section using document scroll position
+    const determineActiveSection = () => {
+      // 1. Scroll-to-Bottom check: If at the very bottom, always select the last item
+      const isAtBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 25;
+      if (isAtBottom && items.length > 0) {
+        setActiveId(items[items.length - 1].id);
+        return;
+      }
+
+      // 2. Find the heading that is above or closest to the activation trigger line (scrollY + 120px)
+      const scrollPosition = window.scrollY + 120;
+      let currentActive = items[0].id;
+
+      for (const heading of headingElements) {
+        if (scrollPosition >= heading.offsetTop) {
+          currentActive = heading.id;
+        } else {
+          break;
+        }
+      }
+      setActiveId(currentActive);
     };
 
-    // Configure the observer with a top-heavy offset to activate TOC items
-    // just before they reach the top margin (e.g. scroll-margin-top is ~100px)
-    observerRef.current = new IntersectionObserver(handleIntersection, {
-      rootMargin: '-100px 0px -70% 0px',
-      threshold: 0.1,
-    });
-
-    // Observe each section element
-    items.forEach((item) => {
-      const el = document.getElementById(item.id);
-      if (el) {
-        observerRef.current?.observe(el);
+    // Listen to scroll events to handle large text segments and bottom boundary checks
+    const handleScroll = () => {
+      // If we have intersecting headings in view, let the observer callbacks handle state
+      if (intersectingHeadingsRef.current.length > 0) {
+        // Still apply bottom check even if headings are visible
+        const isAtBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 25;
+        if (isAtBottom && items.length > 0) {
+          setActiveId(items[items.length - 1].id);
+        }
+        return;
       }
-    });
+      determineActiveSection();
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    // Run an initial check to set the correct active element immediately
+    determineActiveSection();
 
     return () => {
       observerRef.current?.disconnect();
+      window.removeEventListener('scroll', handleScroll);
     };
   }, [items]);
 
@@ -92,10 +157,10 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
     e.preventDefault();
     const element = document.getElementById(id);
     if (element) {
-      // Direct smooth scroll relying on scroll-margin-top / scroll-mt-24
+      // Smooth scroll target to viewport start
       element.scrollIntoView({ behavior: 'smooth', block: 'start' });
       
-      // Update browser URL hash cleanly without jumping
+      // Update hash in history cleanly
       window.history.pushState(null, '', `#${id}`);
       setActiveId(id);
     }
@@ -115,7 +180,7 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
               key={item.id}
               className={`transition-all duration-200 border-l ${
                 isActive
-                  ? 'border-indigo-600 dark:border-indigo-400'
+                  ? 'border-blue-600 dark:border-blue-400'
                   : 'border-slate-200 dark:border-slate-800'
               } ${isH3 ? 'pl-6' : 'pl-4'}`}
               style={{ marginLeft: '-1px' }} // Align overlapping borders neatly
@@ -125,7 +190,7 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
                 onClick={(e) => handleScroll(e, item.id)}
                 className={`block py-1 leading-normal transition-all duration-150 ${
                   isActive
-                    ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+                    ? 'text-blue-600 dark:text-blue-400 font-semibold'
                     : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
