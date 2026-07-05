@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Loader2, Check } from 'lucide-react';
 import { toast } from 'sonner';
-import { APP_THEME_STORAGE_KEY } from '@/lib/theme-storage';
+import { useThemeStore, type AppTheme } from '@/store/themeStore';
 
 interface PreferencesFormProps {
   initialSettings: {
@@ -78,7 +78,8 @@ const US_STATES = [
 export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
   const [isPending, startTransition] = useTransition();
   const [success, setSuccess] = useState(false);
-  const { theme, setTheme } = useTheme();
+  const { setTheme } = useTheme();
+  const { appTheme, setAppTheme } = useThemeStore();
 
   const notificationsObj = (typeof initialSettings.notifications === 'object' && initialSettings.notifications !== null
     ? initialSettings.notifications
@@ -87,7 +88,10 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
   const form = useForm<SettingsInput>({
     resolver: zodResolver(settingsSchema),
     defaultValues: {
-      theme: (initialSettings.theme as 'system' | 'light' | 'dark') || 'system',
+      // Use the Zustand store value as the source of truth so the form
+      // always opens reflecting the *current* active theme, not a potentially
+      // stale DB value (e.g. if the user changed theme via the topbar).
+      theme: (appTheme as 'system' | 'light' | 'dark') || (initialSettings.theme as 'system' | 'light' | 'dark') || 'system',
       currency: (initialSettings.currency as 'USD' | 'EUR' | 'GBP' | 'CAD') || 'USD',
       preferred_state: initialSettings.preferred_state || '',
       notifications: {
@@ -96,6 +100,12 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
       },
     },
   });
+
+  // Keep the form field in sync whenever the Zustand store changes
+  // (e.g. user toggled theme in the topbar while this form was mounted)
+  useEffect(() => {
+    form.setValue('theme', appTheme, { shouldDirty: false });
+  }, [appTheme, form]);
 
   const onSubmit = (data: SettingsInput) => {
     setSuccess(false);
@@ -116,20 +126,7 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
     name: 'theme',
   });
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const storedAppTheme = window.localStorage.getItem(APP_THEME_STORAGE_KEY);
-    if (!storedAppTheme && initialSettings.theme) {
-      setTheme(initialSettings.theme as 'light' | 'dark' | 'system');
-    }
-  }, [initialSettings.theme, setTheme]);
-
-  useEffect(() => {
-    if (theme === 'light' || theme === 'dark' || theme === 'system') {
-      form.setValue('theme', theme, { shouldDirty: false });
-    }
-  }, [form, theme]);
+  // Remove old manual localStorage effects — the themeStore handles persistence.
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
@@ -141,13 +138,17 @@ export function PreferencesForm({ initialSettings }: PreferencesFormProps) {
             Select the visual theme for your application workspace.
           </p>
           <div className="grid grid-cols-3 gap-4 pt-2">
-            {['light', 'dark', 'system'].map((t) => (
+            {(['light', 'dark', 'system'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => {
-                  const nextTheme = t as 'light' | 'dark' | 'system';
+                  const nextTheme = t as AppTheme;
+                  // Update the form field
                   form.setValue('theme', nextTheme, { shouldDirty: true });
+                  // Update the Zustand store (bridges topbar ThemeSwitcher)
+                  setAppTheme(nextTheme);
+                  // Apply the class via next-themes
                   setTheme(nextTheme);
                 }}
                 className={`relative flex flex-col items-center justify-center rounded-xl border p-4 text-center transition-all hover:bg-accent/40 ${

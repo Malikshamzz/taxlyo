@@ -4,7 +4,7 @@ import React from 'react';
 import { useForm, FormProvider, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Loader2, WifiOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { BrandLogo } from '@/components/brand/brand-logo';
@@ -12,6 +12,8 @@ import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData, 
 import { STEP_ORDER, type OnboardingStep } from '../types';
 import { finalizeOnboardingAction } from '../actions/finalize';
 import { OnboardingStateMachine } from '../state-machine';
+import { useOnlineStatus } from '@/hooks/use-online-status';
+import { clearOnboardingCache } from '@/lib/offline/onboarding-cache';
 
 import { WelcomeStep } from './steps/WelcomeStep';
 import { PersonalInfoStep } from './steps/PersonalInfoStep';
@@ -27,6 +29,7 @@ import { SpecialSituationsStep } from './steps/SpecialSituationsStep';
 import { CompletionStep } from './steps/CompletionStep';
 
 import { usePersistedForm } from '../hooks/use-persisted-form';
+import { useOfflineSync } from '../hooks/use-offline-sync';
 
 interface Props {
   initialStep?: OnboardingStep;
@@ -65,6 +68,8 @@ function getReachableSteps(formData?: Partial<OnboardingFormRawData>) {
 
 export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, initialData = {} }: Props) {
   const router = useRouter();
+  const isOnline = useOnlineStatus();
+  const { isFlushingQueue, queueLength } = useOfflineSync();
 
   const methods = useForm<OnboardingFormRawData, unknown, OnboardingFormData>({
     resolver: zodResolver(onboardingSchema),
@@ -259,6 +264,14 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
           return;
         }
 
+        // Clear the offline cache now that everything is committed to the server
+        try {
+          await clearOnboardingCache();
+        } catch (cacheErr) {
+          // Non-fatal: log and continue
+          console.warn('[OnboardingFlow] Failed to clear offline cache after finalize:', cacheErr);
+        }
+
         router.replace(result.redirectUrl);
         router.refresh();
       } catch (error) {
@@ -294,6 +307,29 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
 
   return (
     <div className="min-h-screen bg-muted flex flex-col font-sans">
+      {/* Offline banner — shown when the browser loses connectivity */}
+      <AnimatePresence>
+        {!isOnline && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="flex items-center justify-center gap-2 bg-warning/15 px-4 py-2 text-xs font-medium text-warning-foreground dark:text-warning">
+              <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                You&apos;re offline.{' '}
+                {queueLength > 0
+                  ? `${queueLength} unsaved change${queueLength !== 1 ? 's' : ''} will sync when you reconnect.`
+                  : 'Changes will be saved locally and synced when you reconnect.'}
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Progress Header */}
       <header className="sticky top-0 z-10 bg-background/85 backdrop-blur-md border-b border-border">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
@@ -314,10 +350,18 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
             </div>
           </div>
 
-          <div className="text-sm font-medium text-muted-foreground w-20 text-right">
-            {isSavingDraft ? (
+          <div className="text-sm font-medium text-muted-foreground w-28 text-right">
+            {isFlushingQueue ? (
+              <span className="flex items-center justify-end gap-1 text-muted-foreground">
+                <Loader2 className="w-3 h-3 animate-spin" /> Syncing
+              </span>
+            ) : isSavingDraft ? (
               <span className="flex items-center justify-end gap-1 text-muted-foreground">
                 <Loader2 className="w-3 h-3 animate-spin" /> Saving
+              </span>
+            ) : !isOnline ? (
+              <span className="flex items-center justify-end gap-1 text-warning">
+                <WifiOff className="w-3 h-3" /> Offline
               </span>
             ) : (
               <span className="flex items-center justify-end gap-1 text-success">

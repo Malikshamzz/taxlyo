@@ -4,22 +4,22 @@
 */
 
 .prose-seo {
-  --seo-text-main: var(--foreground);
-  --seo-text-strong: var(--foreground);
-  --seo-text-muted: var(--muted-foreground);
-  --seo-accent-primary: var(--primary);
-  --seo-accent-hover: var(--brand-secondary);
-  --seo-accent-soft: color-mix(in srgb, var(--primary) 12%, var(--background));
-  --seo-surface: var(--card);
-  --seo-surface-muted: var(--muted);
-  --seo-border-soft: color-mix(in srgb, var(--border) 82%, transparent);
-  --seo-shadow: 0 24px 48px -24px rgb(2 19 33 / 0.2);
+  --seo-text-main: #334155; /* slate-700 (light mode body text) - AAA on white */
+  --seo-text-strong: #0f172a; /* slate-900 (light mode headings/bold) - AAA */
+  --seo-text-muted: #64748b; /* slate-500 */
+  --seo-accent-primary: #4f46e5; /* indigo-600 - AAA on white/slate-50 */
+  --seo-accent-hover: #3730a3; /* indigo-800 */
+  --seo-accent-soft: #f1f5f9; /* slate-100 */
+  --seo-surface: #ffffff;
+  --seo-surface-muted: #f8fafc;
+  --seo-border-soft: #e2e8f0;
+  --seo-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
   
   color: var(--seo-text-main);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  line-height: 1.85; /* Increased line-height for readability */
+  line-height: 1.75; /* Optimal reading line height */
   font-size: 1.125rem;
-  max-width: 800px; /* Slightly wider for enterprise guides */
+  max-width: 800px;
   margin: 0 auto;
   font-feature-settings: "cv02", "cv05", "cv11", "ss01";
 }
@@ -165,7 +165,14 @@
 }
 
 .dark .prose-seo {
-  --seo-accent-hover: var(--brand-light);
-  --seo-accent-soft: color-mix(in srgb, var(--primary) 16%, var(--background));
-  --seo-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.65);
+  --seo-text-main: #cbd5e1; /* slate-300 - WCAG AA on slate-900/950 */
+  --seo-text-strong: #f8fafc; /* slate-50 - AAA */
+  --seo-text-muted: #94a3b8; /* slate-400 */
+  --seo-accent-primary: #818cf8; /* indigo-400 */
+  --seo-accent-hover: #c7d2fe; /* indigo-200 */
+  --seo-accent-soft: rgba(99, 102, 241, 0.15); /* Indigo translucent */
+  --seo-surface: #0f172a; /* slate-900 */
+  --seo-surface-muted: #1e293b; /* slate-800 */
+  --seo-border-soft: #334155; /* slate-700 */
+  --seo-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.5);
 }

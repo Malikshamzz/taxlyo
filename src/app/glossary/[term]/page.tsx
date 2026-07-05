@@ -9,6 +9,8 @@ import { getGlossaryTerm, getRelatedArticles } from '@/services/seo-content';
 import { FAQSchema } from '@/components/seo/schemas/faq-schema';
 import { BreadcrumbSchema } from '@/components/seo/schemas/breadcrumb-schema';
 
+import { TableOfContents } from '@/components/seo/table-of-contents';
+
 interface PageProps {
   params: Promise<{
     term: string;
@@ -41,10 +43,10 @@ export default async function GlossaryPage({ params }: PageProps) {
     <ArticleLayout
       hero={
         <div className="space-y-4">
-          <nav className="text-sm text-blue-600 font-medium mb-4">
+          <nav className="text-sm text-indigo-600 dark:text-indigo-400 font-medium mb-4">
             Glossary &raquo; Tax Terms
           </nav>
-          <h1 className="text-4xl lg:text-6xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-4xl lg:text-6xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight">
             What is {term.term}?
           </h1>
         </div>
@@ -55,15 +57,14 @@ export default async function GlossaryPage({ params }: PageProps) {
         updatedAt: "May 2024"
       }}
       toc={
-        <div className="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm">
-          <h3 className="font-bold text-slate-900 mb-4">On this page</h3>
-          <ul className="space-y-2 text-sm text-slate-600">
-            <li><a href="#definition" className="hover:text-blue-600">Definition</a></li>
-            <li><a href="#explanation" className="hover:text-blue-600">Detailed Explanation</a></li>
-            <li><a href="#related" className="hover:text-blue-600">Related Resources</a></li>
-            <li><a href="#faq" className="hover:text-blue-600">Common Questions</a></li>
-          </ul>
-        </div>
+        <TableOfContents
+          items={[
+            { id: 'definition', label: 'Definition' },
+            { id: 'explanation', label: 'Detailed Explanation' },
+            { id: 'related', label: 'Related Resources' },
+            { id: 'faq', label: 'Common Questions' },
+          ]}
+        />
       }
     >
       <div id="definition">
