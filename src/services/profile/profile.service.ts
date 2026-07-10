@@ -742,6 +742,9 @@ export async function loadFullProfile(
     .select('*')
     .eq('user_id', userId)
     .eq('tax_year', taxYear)
+    .neq('status', 'archived')
+    .order('updated_at', { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (profileError) {
@@ -910,13 +913,28 @@ export async function saveModule(
     .select('id, profile_status')
     .eq('user_id', userId)
     .eq('tax_year', taxYear)
-    .single();
+    .neq('status', 'archived')
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
   if (profileError) {
-    throw new Error(`Profile not found: ${profileError.message}`);
+    throw new Error(`Failed to load tax profile: ${profileError.message}`);
   }
 
-  const taxProfileId = taxProfile.id;
+  const resolvedTaxProfile = taxProfile ?? await (async () => {
+    const initializedProfile = await loadFullProfile(supabase, userId, taxYear);
+    return {
+      id: initializedProfile.taxProfileId,
+      profile_status: initializedProfile.profileStatus,
+    };
+  })();
+
+  if (!resolvedTaxProfile) {
+    throw new Error('Failed to initialize tax profile');
+  }
+
+  const taxProfileId = resolvedTaxProfile.id;
 
   // 2. Validate using the appropriate Zod Schema
   let validatedData: unknown;

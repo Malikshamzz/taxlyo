@@ -4,6 +4,7 @@ import { createClient } from '@/services/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { loadFullProfile, saveModule } from '@/services/profile/profile.service';
 import type { ProfileModuleName } from '@/types/profile.types';
+import { buildOnboardingProfilePatch } from '@/features/onboarding/sync-profile';
 
 export async function updateProfile(formData: FormData) {
   const supabase = await createClient();
@@ -73,6 +74,42 @@ export async function updateProfile(formData: FormData) {
     }
 
     const taxYear = Number(parsedPayload.taxYear || 2026);
+    const personal = parsedPayload.personal as { firstName?: string; lastName?: string; phone?: string } | undefined;
+    const filing = parsedPayload.filing as { filingStatus?: string } | undefined;
+    const profilePatch = buildOnboardingProfilePatch(parsedPayload as Record<string, unknown>);
+    const { data: existingSourceProfile } = await supabase
+      .from('profiles')
+      .select('profile_data')
+      .eq('id', user.id)
+      .maybeSingle();
+    const existingProfileData =
+      existingSourceProfile?.profile_data &&
+      typeof existingSourceProfile.profile_data === 'object' &&
+      !Array.isArray(existingSourceProfile.profile_data)
+        ? existingSourceProfile.profile_data as Record<string, unknown>
+        : {};
+    const mergedProfileData = {
+      ...existingProfileData,
+      ...(profilePatch as Record<string, unknown>),
+    };
+
+    const { error: profileSyncError } = await supabase
+      .from('profiles')
+      .update({
+        first_name: personal?.firstName || null,
+        last_name: personal?.lastName || null,
+        phone: personal?.phone || null,
+        filing_status: filing?.filingStatus || null,
+        profile_data: mergedProfileData,
+        profile_completion: 100,
+      } as never)
+      .eq('id', user.id);
+
+    if (profileSyncError) {
+      console.error('Supabase profile source sync error:', profileSyncError);
+      throw profileSyncError;
+    }
+
     await loadFullProfile(supabase, user.id, taxYear);
 
     const modules: Array<[ProfileModuleName, unknown]> = [

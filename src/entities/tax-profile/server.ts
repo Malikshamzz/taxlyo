@@ -11,12 +11,20 @@ import {
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 type LegacyProfile = Pick<
   Database["public"]["Tables"]["profiles"]["Row"],
-  "id" | "email" | "full_name" | "state" | "business_type" | "income_range" | "preferences"
+  | "id"
+  | "email"
+  | "full_name"
+  | "state"
+  | "business_type"
+  | "income_range"
+  | "filing_status"
+  | "profile_data"
+  | "preferences"
 >;
 
 type OnboardingProgress = Pick<
   Database["public"]["Tables"]["onboarding_progress"]["Row"],
-  "metadata" | "current_step"
+  "metadata" | "draft_data" | "current_step"
 >;
 
 type JsonObject = { [key: string]: Json | undefined };
@@ -61,18 +69,42 @@ function mergeOnboardingInput(
   progress: OnboardingProgress | null
 ): OnboardingProfileInput {
   const metadata = asJsonObject(progress?.metadata);
+  const progressDraft = asJsonObject(progress?.draft_data);
+  const profileData = asJsonObject(profile.profile_data);
   const preferences = asJsonObject(profile.preferences);
   const onboardingPreferences = asJsonObject(preferences.onboarding);
+  const onboardingSource = {
+    ...onboardingPreferences,
+    ...profileData,
+    ...progressDraft,
+  } as JsonObject;
+  const summary = asJsonObject(onboardingSource.summary);
+  const filing = asJsonObject(onboardingSource.filing);
 
   return {
     userId: user.id,
     email: profile.email || user.email || null,
     fullName: profile.full_name,
-    state: stringValue(metadata.state) ?? profile.state,
+    state:
+      stringValue(summary.primaryState) ??
+      stringValue(metadata.state) ??
+      profile.state,
     city: stringValue(metadata.city),
-    filingStatus: stringValue(metadata.filingStatus) as OnboardingProfileInput["filingStatus"],
-    businessType: (stringValue(metadata.businessType) ?? profile.business_type) as OnboardingProfileInput["businessType"],
-    estimatedIncome: stringValue(metadata.estimatedIncome) ?? profile.income_range,
+    filingStatus: (
+      stringValue(filing.filingStatus) ??
+      stringValue(summary.filingStatus) ??
+      stringValue(metadata.filingStatus) ??
+      profile.filing_status
+    ) as OnboardingProfileInput["filingStatus"],
+    businessType: (
+      stringValue(summary.businessType) ??
+      stringValue(metadata.businessType) ??
+      profile.business_type
+    ) as OnboardingProfileInput["businessType"],
+    estimatedIncome:
+      stringValue(summary.incomeRange) ??
+      stringValue(metadata.estimatedIncome) ??
+      profile.income_range,
     annualRetirementContribution: numberValue(metadata.annualRetirementContribution),
     retirementPlanType: stringValue(metadata.retirementPlanType),
     healthcareDeductionEstimate: numberValue(metadata.healthcareDeductionEstimate),
@@ -93,7 +125,7 @@ export async function loadCentralTaxProfileState(
 ): Promise<CentralTaxProfileState> {
   const { data: progress } = await supabase
     .from("onboarding_progress")
-    .select("metadata, current_step")
+    .select("metadata, draft_data, current_step")
     .eq("user_id", user.id)
     .maybeSingle();
 

@@ -9,8 +9,8 @@ import { createClient } from '@/services/supabase/server';
 import type { Database } from '@/types/database';
 
 type OnboardingSession = Pick<
-  Database['public']['Tables']['onboarding_sessions']['Row'],
-  'current_step' | 'payload' | 'status' | 'version'
+  Database['public']['Tables']['onboarding_progress']['Row'],
+  'current_step' | 'draft_data' | 'is_completed' | 'version'
 >;
 
 function getSavedStep(step: string | undefined): OnboardingStep {
@@ -89,39 +89,36 @@ export default async function OnboardingPage() {
     return <OnboardingSetupIssue />;
   }
 
-  if (profile.onboarding_status === 'completed') {
+  if (profile.onboarding_completed || profile.onboarding_status === 'completed') {
     redirect('/dashboard');
   }
 
-  let sessionResult;
+  let progressResult;
   try {
-    sessionResult = await supabase
-      .from('onboarding_sessions')
-      .select('current_step, payload, status, version')
+    progressResult = await supabase
+      .from('onboarding_progress')
+      .select('current_step, draft_data, is_completed, version')
       .eq('user_id', user.id)
-      .neq('status', 'abandoned')
-      .order('updated_at', { ascending: false })
-      .limit(1)
       .maybeSingle();
   } catch (error) {
     unstable_rethrow(error);
-    console.error('[Onboarding] Session load failed:', error);
+    console.error('[Onboarding] Progress load failed:', error);
     return <OnboardingSetupIssue />;
   }
 
-  const { data: session, error: sessionError } = sessionResult;
+  const { data: progress, error: progressError } = progressResult;
 
-  if (sessionError) {
-    console.error('[Onboarding] Session load failed:', sessionError);
+  if (progressError) {
+    console.error('[Onboarding] Progress load failed:', progressError);
     return <OnboardingSetupIssue />;
   }
 
-  const onboardingSession = session as OnboardingSession | null;
+  const onboardingSession = progress as OnboardingSession | null;
 
-  const savedStep = onboardingSession?.status === 'completed'
+  const savedStep = onboardingSession?.is_completed
     ? 'complete'
     : getSavedStep(onboardingSession?.current_step);
-  const parsedMetadata = onboardingDraftSchema.safeParse(onboardingSession?.payload ?? {});
+  const parsedMetadata = onboardingDraftSchema.safeParse(onboardingSession?.draft_data ?? {});
   const metadata = parsedMetadata.success ? parsedMetadata.data : {};
 
   return (

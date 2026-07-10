@@ -99,6 +99,23 @@ export async function enqueueOfflineStep(
 }
 
 /**
+ * Stores the latest full draft without adding a sync operation.
+ * This is used on every field change so refresh/browser close has a local
+ * recovery point even if the debounced network save has not fired yet.
+ */
+export async function saveLocalDraftSnapshot(
+  step: OnboardingStep,
+  formData: Record<string, unknown>,
+): Promise<void> {
+  await onboardingCacheDB.draft_snapshot.put({
+    id: 'latest',
+    step,
+    formData,
+    savedAt: Date.now(),
+  });
+}
+
+/**
  * Returns the locally cached draft snapshot, if any.
  * Used to seed the form on page load when the server session is unavailable.
  */

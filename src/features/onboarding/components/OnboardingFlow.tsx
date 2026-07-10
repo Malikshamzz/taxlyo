@@ -13,7 +13,7 @@ import { STEP_ORDER, type OnboardingStep } from '../types';
 import { finalizeOnboardingAction } from '../actions/finalize';
 import { OnboardingStateMachine } from '../state-machine';
 import { useOnlineStatus } from '@/hooks/use-online-status';
-import { clearOnboardingCache } from '@/lib/offline/onboarding-cache';
+import { clearOnboardingCache, getLocalDraftSnapshot } from '@/lib/offline/onboarding-cache';
 
 import { WelcomeStep } from './steps/WelcomeStep';
 import { PersonalInfoStep } from './steps/PersonalInfoStep';
@@ -191,7 +191,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     mode: 'onChange',
   });
 
-  const { handleSubmit, getValues, watch, trigger } = methods;
+  const { handleSubmit, getValues, watch, trigger, reset } = methods;
   const watchedValues = useWatch({ control: methods.control });
 
   const {
@@ -203,7 +203,35 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     isPending,
     startTransition,
     saveStep,
+    saveState,
+    flushDraft,
   } = usePersistedForm({ initialStep, initialVersion, watch });
+
+  React.useEffect(() => {
+    let cancelled = false;
+
+    async function hydrateLocalDraft() {
+      const snapshot = await getLocalDraftSnapshot();
+      if (cancelled || !snapshot) return;
+
+      const serverHasDraft = Object.keys(initialData).length > 0;
+      if (serverHasDraft && isOnline) return;
+
+      reset({
+        ...getValues(),
+        ...(snapshot.formData as Partial<OnboardingFormRawData>),
+      });
+      setCurrentStep(snapshot.step);
+    }
+
+    hydrateLocalDraft().catch((error) => {
+      console.warn('[OnboardingFlow] Failed to hydrate local onboarding draft:', error);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [getValues, initialData, isOnline, reset, setCurrentStep]);
 
   const goToNextStep = async () => {
     const stepFields = STEP_FIELDS[currentStep];
@@ -351,17 +379,25 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
           </div>
 
           <div className="text-sm font-medium text-muted-foreground w-28 text-right">
-            {isFlushingQueue ? (
+            {isFlushingQueue || saveState === 'Syncing' ? (
               <span className="flex items-center justify-end gap-1 text-muted-foreground">
                 <Loader2 className="w-3 h-3 animate-spin" /> Syncing
               </span>
-            ) : isSavingDraft ? (
+            ) : saveState === 'Retrying' ? (
+              <span className="flex items-center justify-end gap-1 text-muted-foreground">
+                <Loader2 className="w-3 h-3 animate-spin" /> Retrying
+              </span>
+            ) : isSavingDraft || saveState === 'Saving' ? (
               <span className="flex items-center justify-end gap-1 text-muted-foreground">
                 <Loader2 className="w-3 h-3 animate-spin" /> Saving
               </span>
-            ) : !isOnline ? (
+            ) : !isOnline || saveState === 'Offline' ? (
               <span className="flex items-center justify-end gap-1 text-warning">
                 <WifiOff className="w-3 h-3" /> Offline
+              </span>
+            ) : saveState === 'Error' ? (
+              <span className="flex items-center justify-end gap-1 text-destructive">
+                Retry
               </span>
             ) : (
               <span className="flex items-center justify-end gap-1 text-success">
@@ -375,7 +411,13 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
       {/* Main Content */}
       <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 w-full max-w-2xl mx-auto">
         <FormProvider {...methods}>
-          <form onSubmit={handleSubmit(onSubmit)} className="w-full flex flex-col min-h-[60vh]">
+          <form
+            onSubmit={handleSubmit(onSubmit)}
+            onBlur={() => {
+              void flushDraft();
+            }}
+            className="w-full flex flex-col min-h-[60vh]"
+          >
             {saveError && (
               <div className="mb-6 rounded-lg border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                 {saveError}

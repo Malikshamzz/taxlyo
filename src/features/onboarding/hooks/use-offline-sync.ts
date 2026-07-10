@@ -107,9 +107,14 @@ export function useOfflineSync() {
 
   // Poll queue length every 5 seconds so the UI badge stays current
   useEffect(() => {
-    refreshQueueLength();
+    const initialRefresh = window.setTimeout(() => {
+      void refreshQueueLength();
+    }, 0);
     const interval = setInterval(refreshQueueLength, 5_000);
-    return () => clearInterval(interval);
+    return () => {
+      window.clearTimeout(initialRefresh);
+      clearInterval(interval);
+    };
   }, [refreshQueueLength]);
 
   return { isFlushingQueue, queueLength, flushQueue };

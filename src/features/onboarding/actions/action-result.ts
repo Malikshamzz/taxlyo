@@ -26,17 +26,30 @@ export function toOnboardingActionFailure(
     ? String((error as ErrorWithCode).code)
     : undefined;
 
-  const isExpectedUserMessage =
-    code === 'AUTH_REQUIRED' ||
-    code === 'INVALID_STATE_TRANSITION' ||
-    code === 'ONBOARDING_ERROR';
-
   const isValidationError = error instanceof Error && error.name === 'ZodError';
-  const message = isExpectedUserMessage || process.env.NODE_ENV !== 'production'
-    ? describeActionError(error)
-    : isValidationError
-      ? 'Some onboarding details need attention before continuing.'
-      : fallback;
+  const message = (() => {
+    if (code === 'AUTH_REQUIRED') {
+      return 'Your session expired. Please sign in again to continue onboarding.';
+    }
+
+    if (code === 'INVALID_STATE_TRANSITION') {
+      return 'This step cannot be saved yet. Please complete the current step first.';
+    }
+
+    if (code === 'DATABASE_ERROR') {
+      return 'Database unavailable. Your draft is saved locally and will retry.';
+    }
+
+    if (isValidationError) {
+      return 'Validation failed. Please review the highlighted fields.';
+    }
+
+    if (code === 'ONBOARDING_ERROR' || process.env.NODE_ENV !== 'production') {
+      return describeActionError(error);
+    }
+
+    return fallback;
+  })();
 
   return code
     ? { success: false, error: message, code }

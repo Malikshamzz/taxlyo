@@ -17,12 +17,17 @@ export type BootstrappedProfile = Pick<
   | 'state'
   | 'business_type'
   | 'income_range'
+  | 'filing_status'
+  | 'profile_data'
   | 'onboarding_status'
+  | 'onboarding_completed'
+  | 'onboarding_completed_at'
+  | 'profile_completion'
   | 'preferences'
 >;
 
 const PROFILE_COLUMNS =
-  'id, email, full_name, avatar_url, state, business_type, income_range, onboarding_status, preferences';
+  'id, email, full_name, avatar_url, state, business_type, income_range, filing_status, profile_data, onboarding_status, onboarding_completed, onboarding_completed_at, profile_completion, preferences';
 
 type ProfileInsertQuery = {
   select(columns: typeof PROFILE_COLUMNS): {

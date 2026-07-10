@@ -15,7 +15,8 @@ interface TableOfContentsProps {
 }
 
 export function TableOfContents({ items: initialItems, contentSelector }: TableOfContentsProps) {
-  const [items, setItems] = useState<TocItem[]>(initialItems || []);
+  const [scannedItems, setScannedItems] = useState<TocItem[]>([]);
+  const items = initialItems ?? scannedItems;
   const [activeId, setActiveId] = useState<string>('');
   const observerRef = useRef<IntersectionObserver | null>(null);
   // Keep track of currently intersecting headings to determine the active one
@@ -23,10 +24,9 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
 
   // Fallback: If no explicit items are passed, but a selector is provided, scan the DOM for headings
   useEffect(() => {
-    if (initialItems) {
-      setItems(initialItems);
-      return;
-    }
+    let scanTimer: number | null = null;
+
+    if (initialItems) return;
 
     if (contentSelector) {
       const container = document.querySelector(contentSelector);
@@ -47,8 +47,16 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
         })
         .filter((item) => item.id);
 
-      setItems(foundItems);
+      scanTimer = window.setTimeout(() => {
+        setScannedItems(foundItems);
+      }, 0);
     }
+
+    return () => {
+      if (scanTimer !== null) {
+        window.clearTimeout(scanTimer);
+      }
+    };
   }, [initialItems, contentSelector]);
 
   // Scroll Spy: Tracks elements and falls back to offset measurements when needed

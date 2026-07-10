@@ -26,7 +26,7 @@ export default async function DashboardLayout({
     redirect('/onboarding');
   }
 
-  if (!profile || profile.onboarding_status !== 'completed') {
+  if (!profile || (!profile.onboarding_completed && profile.onboarding_status !== 'completed')) {
     redirect('/onboarding');
   }
 

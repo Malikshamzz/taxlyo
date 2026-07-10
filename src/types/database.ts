@@ -17,16 +17,42 @@ export interface Database {
           email: string
           full_name: string | null
           avatar_url: string | null
+          first_name: string | null
+          last_name: string | null
+          phone: string | null
           state: string | null
           business_type: 'sole_proprietorship' | 'llc' | 's_corp' | 'c_corp' | 'partnership' | 'other' | null
           income_range: string | null
+          filing_status: 'single' | 'married_jointly' | 'married_separately' | 'head_of_household' | 'qualifying_surviving_spouse' | null
           onboarding_status: 'pending' | 'in_progress' | 'completed'
+          onboarding_completed: boolean
+          onboarding_completed_at: string | null
+          profile_completion: number
+          profile_data: Json
           preferences: Json
           last_active_at: string
           created_at: string
           updated_at: string
         }
-        Insert: Omit<Database['public']['Tables']['profiles']['Row'], 'created_at' | 'updated_at' | 'last_active_at'>
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['profiles']['Row'],
+          | 'first_name'
+          | 'last_name'
+          | 'phone'
+          | 'state'
+          | 'business_type'
+          | 'income_range'
+          | 'filing_status'
+          | 'onboarding_status'
+          | 'onboarding_completed'
+          | 'onboarding_completed_at'
+          | 'profile_completion'
+          | 'profile_data'
+          | 'preferences'
+          | 'last_active_at'
+          | 'created_at'
+          | 'updated_at'
+        >
         Update: Partial<Database['public']['Tables']['profiles']['Insert']>
         Relationships: []
       }
@@ -39,9 +65,26 @@ export interface Database {
           completed_at: string | null
           updated_at: string
           version: number
+          completed_steps: string[]
+          completion_percentage: number
+          last_saved_at: string
+          draft_data: Json
+          is_completed: boolean
         }
-        Insert: Omit<Database['public']['Tables']['onboarding_progress']['Row'], 'created_at'> &
-          Partial<Pick<Database['public']['Tables']['onboarding_progress']['Row'], 'created_at'>>
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['onboarding_progress']['Row'],
+          | 'current_step'
+          | 'metadata'
+          | 'created_at'
+          | 'completed_at'
+          | 'updated_at'
+          | 'version'
+          | 'completed_steps'
+          | 'completion_percentage'
+          | 'last_saved_at'
+          | 'draft_data'
+          | 'is_completed'
+        >
         Update: Partial<Database['public']['Tables']['onboarding_progress']['Insert']>
         Relationships: []
       }
@@ -49,7 +92,17 @@ export interface Database {
         Row: {
           id: string
           user_id: string
-          event_type: 'STEP_COMPLETED' | 'STEP_SKIPPED' | 'VALIDATION_FAILED' | 'STATE_TRANSITION_BLOCKED'
+          event_type:
+            | 'STEP_STARTED'
+            | 'STEP_COMPLETED'
+            | 'STEP_SKIPPED'
+            | 'FIELD_UPDATED'
+            | 'ONBOARDING_RESUMED'
+            | 'ONBOARDING_FINISHED'
+            | 'AUTO_SAVE'
+            | 'VALIDATION_FAILED'
+            | 'STATE_TRANSITION_BLOCKED'
+            | 'ERROR'
           step: string
           metadata: Json
           idempotency_key: string | null
@@ -1067,6 +1120,14 @@ export interface Database {
           started_at: string
           completed_at: string | null
           updated_at: string
+          login_time: string
+          last_activity: string
+          browser: string | null
+          device: string | null
+          ip_address: string | null
+          completed: boolean
+          duration_seconds: number | null
+          resume_token: string
         }
         Insert: InsertWithDefaults<
           Database['public']['Tables']['onboarding_sessions']['Row'],
@@ -1080,6 +1141,14 @@ export interface Database {
           | 'started_at'
           | 'completed_at'
           | 'updated_at'
+          | 'login_time'
+          | 'last_activity'
+          | 'browser'
+          | 'device'
+          | 'ip_address'
+          | 'completed'
+          | 'duration_seconds'
+          | 'resume_token'
         >
         Update: Partial<Database['public']['Tables']['onboarding_sessions']['Insert']>
         Relationships: []
@@ -1406,6 +1475,30 @@ export interface Database {
     }
     Views: Record<string, never>
     Functions: {
+      save_onboarding_checkpoint: {
+        Args: {
+          p_step: string
+          p_completed_steps: string[]
+          p_completion_percentage: number
+          p_draft_data: Json
+          p_profile_patch: Json
+          p_event_type:
+            | 'STEP_STARTED'
+            | 'STEP_COMPLETED'
+            | 'STEP_SKIPPED'
+            | 'FIELD_UPDATED'
+            | 'ONBOARDING_RESUMED'
+            | 'ONBOARDING_FINISHED'
+            | 'AUTO_SAVE'
+            | 'VALIDATION_FAILED'
+            | 'STATE_TRANSITION_BLOCKED'
+            | 'ERROR'
+          p_event_metadata: Json
+          p_session_id?: string | null
+          p_is_completed?: boolean
+        }
+        Returns: Json
+      }
       upsert_onboarding_progress: {
         Args: {
           p_step: string

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 /**
  * Server-side guard to require completed onboarding status.
  * If the user is not authenticated, redirects to the sign-in page.
- * If the onboarding_status in the user profile is not 'completed', redirects to the onboarding flow.
+ * If the onboarding completion flag/status is not completed, redirects to the onboarding flow.
  * Returns the authenticated user and their profile.
  */
 export async function requireOnboarding() {
@@ -17,13 +17,13 @@ export async function requireOnboarding() {
 
   const { data, error: profileError } = await supabase
     .from('profiles')
-    .select('onboarding_status')
+    .select('onboarding_status, onboarding_completed')
     .eq('id', user.id)
     .single();
 
-  const profile = data as { onboarding_status: string } | null;
+  const profile = data as { onboarding_status: string; onboarding_completed: boolean } | null;
 
-  if (profileError || !profile || profile.onboarding_status !== 'completed') {
+  if (profileError || !profile || (!profile.onboarding_completed && profile.onboarding_status !== 'completed')) {
     redirect('/onboarding');
   }
 

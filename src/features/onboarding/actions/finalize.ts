@@ -2,12 +2,15 @@
 
 import { createClient } from '@/services/supabase/server';
 import { unstable_rethrow } from 'next/navigation';
-import { AuthenticationError, DatabaseError, StateTransitionError } from '@/lib/errors';
+import { AuthenticationError, StateTransitionError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
-import { createProfileSnapshot, saveModule } from '@/services/profile/profile.service';
+import { createProfileSnapshot, loadFullProfile, saveModule } from '@/services/profile/profile.service';
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import type { Json } from '@/types/database';
 import { onboardingSchema } from '../schemas';
+import { STEP_ORDER } from '../types';
+import { buildOnboardingProfilePatch } from '../sync-profile';
+import { saveOnboardingCheckpoint } from '../server/progress';
 import {
   describeActionError,
   toOnboardingActionFailure,
@@ -17,6 +20,10 @@ import {
 export type FinalizeOnboardingResult =
   | { success: true; redirectUrl: string }
   | OnboardingActionFailure;
+
+function toJson(value: unknown): Json {
+  return value === undefined ? null : value as Json;
+}
 
 export async function finalizeOnboardingAction(
   formData: Record<string, unknown>
@@ -38,30 +45,7 @@ export async function finalizeOnboardingAction(
     const parsedProfile = onboardingSchema.parse(formData);
     const taxYear = parsedProfile.taxYear;
 
-    const { data: taxProfile, error: taxProfileError } = await supabase
-      .from('tax_profiles')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('tax_year', taxYear)
-      .single();
-
-    if (taxProfileError || !taxProfile) {
-      throw new DatabaseError(
-        `Failed to load tax profile for completion: ${taxProfileError?.message ?? 'missing profile'}`
-      );
-    }
-
-    const { error: sessionError } = await supabase
-      .from('onboarding_sessions')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('tax_profile_id', taxProfile.id)
-      .eq('status', 'in_progress')
-      .maybeSingle();
-
-    if (sessionError) {
-      throw new DatabaseError(`Failed to load onboarding session: ${sessionError.message}`);
-    }
+    await loadFullProfile(supabase, user.id, taxYear);
 
     try {
       await saveModule(supabase, user.id, taxYear, 'personal', parsedProfile.personal, false);
@@ -75,42 +59,26 @@ export async function finalizeOnboardingAction(
       await saveModule(supabase, user.id, taxYear, 'rentals', parsedProfile.rentals, false);
       await saveModule(supabase, user.id, taxYear, 'deductions', parsedProfile.deductions, false);
       await saveModule(supabase, user.id, taxYear, 'special_situations', parsedProfile.special_situations, false);
-
-      await supabase
-        .from('tax_profiles')
-        .update({
-          profile_status: 'complete',
-          last_reviewed_at: new Date().toISOString(),
-        })
-        .eq('id', taxProfile.id);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       throw new StateTransitionError(`Validation failed on final check: ${message}`);
     }
 
-    const now = new Date().toISOString();
-    await supabase
-      .from('onboarding_sessions')
-      .update({
-        current_step: 'complete',
-        status: 'completed',
-        completed_at: now,
-        updated_at: now,
-        payload: parsedProfile as unknown as Json,
-      })
-      .eq('user_id', user.id)
-      .eq('tax_profile_id', taxProfile.id);
-
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .update({
-        onboarding_status: 'completed',
-      })
-      .eq('id', user.id);
-
-    if (profileError) {
-      throw new DatabaseError(`Failed to update profile onboarding status: ${profileError.message}`);
-    }
+    await saveOnboardingCheckpoint(supabase, {
+      step: 'complete',
+      completedSteps: [...STEP_ORDER],
+      completionPercentage: 100,
+      draftData: toJson(parsedProfile),
+      profilePatch: buildOnboardingProfilePatch(parsedProfile),
+      eventType: 'ONBOARDING_FINISHED',
+      eventMetadata: {
+        mode: 'finalize',
+        sourceStep: 'special-situations',
+        targetStep: 'complete',
+        idempotencyKey: `${user.id}:finalize:${taxYear}:${Date.now()}`,
+      },
+      isCompleted: true,
+    });
 
     try {
       await createProfileSnapshot(supabase, user.id, taxYear, 'Initial profile setup via onboarding');
@@ -130,7 +98,7 @@ export async function finalizeOnboardingAction(
 
     return toOnboardingActionFailure(
       error,
-      'Failed to complete onboarding. Please review your information and try again.'
+      'Failed to complete onboarding. Please review the highlighted fields and retry.'
     );
   }
 }

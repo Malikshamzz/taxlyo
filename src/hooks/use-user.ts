@@ -95,7 +95,7 @@ export function useUser() {
   }, [supabase]);
 
   const isOnboarded = useMemo(() => {
-    return profile?.onboarding_status === 'completed';
+    return profile?.onboarding_completed === true || profile?.onboarding_status === 'completed';
   }, [profile]);
 
   return {

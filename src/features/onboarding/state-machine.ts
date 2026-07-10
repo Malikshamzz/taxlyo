@@ -2,7 +2,50 @@ import { STEP_ORDER, OnboardingStep } from './types';
 import { StateTransitionError } from '@/lib/errors';
 import type { OnboardingFormRawData } from './schemas';
 
+export type OnboardingPersistenceState =
+  | 'Idle'
+  | 'Editing'
+  | 'Saving'
+  | 'Saved'
+  | 'Retrying'
+  | 'Error'
+  | 'Offline'
+  | 'Syncing'
+  | 'Completed';
+
+export type OnboardingPersistenceEvent =
+  | 'EDIT'
+  | 'SAVE'
+  | 'SAVE_SUCCESS'
+  | 'SAVE_FAILURE'
+  | 'QUEUE_OFFLINE'
+  | 'RETRY'
+  | 'SYNC'
+  | 'COMPLETE'
+  | 'RESET';
+
+const PERSISTENCE_TRANSITIONS: Record<
+  OnboardingPersistenceState,
+  Partial<Record<OnboardingPersistenceEvent, OnboardingPersistenceState>>
+> = {
+  Idle: { EDIT: 'Editing', SAVE: 'Saving', QUEUE_OFFLINE: 'Offline', COMPLETE: 'Completed' },
+  Editing: { SAVE: 'Saving', QUEUE_OFFLINE: 'Offline', RESET: 'Idle' },
+  Saving: { SAVE_SUCCESS: 'Saved', SAVE_FAILURE: 'Error', QUEUE_OFFLINE: 'Offline' },
+  Saved: { EDIT: 'Editing', SAVE: 'Saving', SYNC: 'Syncing', COMPLETE: 'Completed' },
+  Retrying: { SAVE_SUCCESS: 'Saved', SAVE_FAILURE: 'Error', QUEUE_OFFLINE: 'Offline' },
+  Error: { EDIT: 'Editing', RETRY: 'Retrying', SAVE: 'Saving', QUEUE_OFFLINE: 'Offline' },
+  Offline: { EDIT: 'Offline', SYNC: 'Syncing', SAVE: 'Saving' },
+  Syncing: { SAVE_SUCCESS: 'Saved', SAVE_FAILURE: 'Retrying', QUEUE_OFFLINE: 'Offline' },
+  Completed: {},
+};
+
 export class OnboardingStateMachine {
+  public static transitionPersistence(
+    state: OnboardingPersistenceState,
+    event: OnboardingPersistenceEvent,
+  ): OnboardingPersistenceState {
+    return PERSISTENCE_TRANSITIONS[state][event] ?? state;
+  }
   
   /**
    * Validates if a transition from current step to next step is allowed.
