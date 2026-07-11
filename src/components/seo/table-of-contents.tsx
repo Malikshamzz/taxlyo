@@ -188,8 +188,8 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
               key={item.id}
               className={`transition-all duration-200 border-l ${
                 isActive
-                  ? 'border-blue-600 dark:border-blue-400'
-                  : 'border-slate-200 dark:border-slate-800'
+                  ? 'border-primary'
+                  : 'border-border'
               } ${isH3 ? 'pl-6' : 'pl-4'}`}
               style={{ marginLeft: '-1px' }} // Align overlapping borders neatly
             >
@@ -198,8 +198,8 @@ export function TableOfContents({ items: initialItems, contentSelector }: TableO
                 onClick={(e) => handleScroll(e, item.id)}
                 className={`block py-1 leading-normal transition-all duration-150 ${
                   isActive
-                    ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    ? 'text-primary font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 {item.label}

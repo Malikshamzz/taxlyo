@@ -7,9 +7,9 @@
   --seo-text-main: #334155; /* slate-700 (light mode body text) - AAA on white */
   --seo-text-strong: #0f172a; /* slate-900 (light mode headings/bold) - AAA */
   --seo-text-muted: #64748b; /* slate-500 */
-  --seo-accent-primary: #4f46e5; /* indigo-600 - AAA on white/slate-50 */
-  --seo-accent-hover: #3730a3; /* indigo-800 */
-  --seo-accent-soft: #f1f5f9; /* slate-100 */
+  --seo-accent-primary: var(--primary); /* brand primary */
+  --seo-accent-hover: color-mix(in srgb, var(--primary) 85%, black); /* darker brand primary */
+  --seo-accent-soft: var(--secondary); /* brand light secondary */
   --seo-surface: #ffffff;
   --seo-surface-muted: #f8fafc;
   --seo-border-soft: #e2e8f0;
@@ -168,9 +168,9 @@
   --seo-text-main: #cbd5e1; /* slate-300 - WCAG AA on slate-900/950 */
   --seo-text-strong: #f8fafc; /* slate-50 - AAA */
   --seo-text-muted: #94a3b8; /* slate-400 */
-  --seo-accent-primary: #818cf8; /* indigo-400 */
-  --seo-accent-hover: #c7d2fe; /* indigo-200 */
-  --seo-accent-soft: rgba(99, 102, 241, 0.15); /* Indigo translucent */
+  --seo-accent-primary: var(--primary); /* brand accent/third */
+  --seo-accent-hover: var(--accent); /* brand pastel */
+  --seo-accent-soft: var(--secondary); /* brand dark secondary */
   --seo-surface: #0f172a; /* slate-900 */
   --seo-surface-muted: #1e293b; /* slate-800 */
   --seo-border-soft: #334155; /* slate-700 */

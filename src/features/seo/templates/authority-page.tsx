@@ -15,13 +15,13 @@ export function AuthorityPageTemplate({ page }: AuthorityPageTemplateProps) {
       breadcrumbs={page.breadcrumbs}
       hero={
         <div className="space-y-5">
-          <p className="text-sm font-bold uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-400">
+          <p className="text-sm font-bold uppercase tracking-[0.2em] text-primary">
             {page.kind} intelligence
           </p>
-          <h1 className="max-w-4xl text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50 lg:text-6xl">
+          <h1 className="max-w-4xl text-4xl font-extrabold tracking-tight text-foreground lg:text-6xl">
             {page.title}
           </h1>
-          <p className="max-w-3xl text-lg leading-8 text-slate-600 dark:text-slate-400">
+          <p className="max-w-3xl text-lg leading-8 text-muted-foreground">
             {page.aiSummary}
           </p>
         </div>

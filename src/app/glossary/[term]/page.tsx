@@ -43,7 +43,7 @@ export default async function GlossaryPage({ params }: PageProps) {
     <ArticleLayout
       hero={
         <div className="space-y-4">
-          <nav className="text-sm text-indigo-600 dark:text-indigo-400 font-medium mb-4">
+          <nav className="text-sm text-primary font-medium mb-4">
             Glossary &raquo; Tax Terms
           </nav>
           <h1 className="text-4xl lg:text-6xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight">

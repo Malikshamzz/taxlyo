@@ -160,43 +160,86 @@ export function SiteHeader() {
             <MarketingAuthNav />
           </div>
 
+          {/* ── Mobile only: Hamburger → full-height drawer ── */}
           <div className="ml-auto flex items-center gap-2 md:hidden">
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon-sm" aria-label="Open site navigation">
-                  <Menu className="size-4" aria-hidden />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Open site navigation"
+                  className="relative"
+                >
+                  <Menu className="size-5" aria-hidden />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-[min(88vw,26rem)]">
-                <SheetHeader>
-                  <SheetTitle>Taxlyo navigation</SheetTitle>
-                  <SheetDescription>
-                    Public pages, trust content, and a quick path to sign in or get started.
-                  </SheetDescription>
-                </SheetHeader>
 
-                <div className="space-y-5 px-4">
+              <SheetContent
+                side="left"
+                className="flex w-[min(92vw,22rem)] flex-col gap-0 p-0 overflow-hidden"
+              >
+                {/* ── Drawer header ── */}
+                <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-5">
+                  <SheetClose asChild>
+                    <Link href="/" aria-label="Taxlyo home">
+                      <BrandLogo imageClassName="size-8" textClassName="text-lg" />
+                    </Link>
+                  </SheetClose>
+                </div>
+
+                {/* ── Scrollable nav body ── */}
+                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
+                  {/* Quick top-level links */}
+                  <div className="grid grid-cols-2 gap-2">
+                    {primaryMarketingLinks.map((item) => {
+                      const active =
+                        pathname === item.href || pathname.startsWith(`${item.href}/`);
+                      return (
+                        <SheetClose asChild key={item.href}>
+                          <Link
+                            href={item.href}
+                            className={cn(
+                              "flex items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors",
+                              active
+                                ? "border-primary/30 bg-primary/10 text-primary"
+                                : "border-border bg-muted/30 text-foreground hover:bg-muted",
+                            )}
+                          >
+                            {item.label}
+                          </Link>
+                        </SheetClose>
+                      );
+                    })}
+                  </div>
+
+                  {/* Divider */}
+                  <hr className="border-border" />
+
+                  {/* Mega-menu sections */}
                   {marketingMegaMenuSections.map((section) => (
                     <div key={section.title} className="space-y-2">
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">{section.title}</p>
-                        <p className="text-xs text-muted-foreground">{section.description}</p>
+                      <div className="px-1">
+                        <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                          {section.title}
+                        </p>
                       </div>
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         {section.links.map((link) => {
                           const Icon = link.icon;
                           return (
                             <SheetClose asChild key={link.href}>
                               <Link
                                 href={link.href}
-                                className="flex items-start gap-3 rounded-xl border border-border/70 bg-background px-3 py-2 text-sm transition-colors hover:bg-muted"
+                                className="flex items-center gap-3 rounded-xl border border-border/60 bg-background px-3 py-2.5 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
                               >
                                 <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
                                   <Icon className="size-4" aria-hidden />
                                 </span>
                                 <span className="min-w-0">
-                                  <span className="block font-medium text-foreground">{link.label}</span>
-                                  <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                                  <span className="block font-semibold text-foreground leading-tight">
+                                    {link.label}
+                                  </span>
+                                  <span className="mt-0.5 block text-xs leading-snug text-muted-foreground line-clamp-1">
                                     {link.description}
                                   </span>
                                 </span>
@@ -209,19 +252,25 @@ export function SiteHeader() {
                   ))}
                 </div>
 
-                <SheetFooter>
-                  <div className="grid grid-cols-2 gap-3">
+                {/* ── Pinned footer ── */}
+                <div className="shrink-0 border-t border-border bg-muted/20 p-4 space-y-3">
+                  {/* Trust stats */}
+                  <div className="grid grid-cols-2 gap-2">
                     {siteFacts.map((fact) => (
-                      <div key={fact.label} className="rounded-xl border border-border/70 bg-muted/20 p-3">
-                        <p className="text-xs text-muted-foreground">{fact.label}</p>
-                        <p className="mt-1 text-sm font-semibold text-foreground">{fact.value}</p>
+                      <div
+                        key={fact.label}
+                        className="rounded-xl border border-border/70 bg-background p-2.5"
+                      >
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          {fact.label}
+                        </p>
+                        <p className="mt-0.5 text-sm font-bold text-foreground">{fact.value}</p>
                       </div>
                     ))}
                   </div>
-                  <div className="pt-2">
-                    <MarketingAuthNav />
-                  </div>
-                </SheetFooter>
+                  {/* Auth CTA */}
+                  <MarketingAuthNav />
+                </div>
               </SheetContent>
             </Sheet>
           </div>
