@@ -48,12 +48,13 @@ function copySessionResponse(source: NextResponse, target: NextResponse) {
 }
 
 export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const isProtectedRoute = PROTECTED_ROUTES.some((route) => matchesRoute(pathname, route));
+
   try {
     const { response, user } = await updateSession(request);
-    const { pathname, search } = request.nextUrl;
 
     let redirectUrl: URL | null = null;
-    const isProtectedRoute = PROTECTED_ROUTES.some((route) => matchesRoute(pathname, route));
     const isAuthRedirectRoute = AUTH_REDIRECT_ROUTES.some((route) => matchesRoute(pathname, route));
 
     if (isProtectedRoute && !user) {
@@ -73,6 +74,11 @@ export async function proxy(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Proxy error:", error);
+    if (isProtectedRoute) {
+      const redirectUrl = new URL('/auth/login', request.url);
+      redirectUrl.searchParams.set('redirect', sanitizeRedirectPath(`${pathname}${search}`));
+      return NextResponse.redirect(redirectUrl);
+    }
     return NextResponse.next();
   }
 }

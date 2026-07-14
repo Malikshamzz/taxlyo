@@ -32,6 +32,7 @@ export function SecurityForm() {
       try {
         const formData = new FormData();
         formData.append('new_password', password);
+        formData.append('confirm_password', confirmPassword);
 
         await updatePassword(formData);
         setSuccess(true);

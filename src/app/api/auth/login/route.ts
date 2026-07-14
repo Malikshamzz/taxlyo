@@ -1,32 +1,20 @@
 import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
-import { loginSchema } from '@/schemas';
-import { createClient } from '@/services/supabase/server';
+import { loginSchema } from '@/schemas/auth.schema';
+import { withApiSecurity } from '@/lib/api-security';
 
 export async function GET() {
-  return NextResponse.json(
-    { message: 'Use POST to log in.' },
-    { status: 405, headers: { Allow: 'POST' } },
-  );
+  return NextResponse.json({ message: 'Use POST to log in.' }, { status: 405, headers: { Allow: 'POST' } });
 }
 
-export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => null);
-  const parsed = loginSchema.safeParse(body);
+export const POST = withApiSecurity(
+  { requireAuth: false, schema: loginSchema, rateLimit: { max: 5, windowMs: 60_000 } },
+  async (_request, { payload, supabase }) => {
+    const { error } = await supabase.auth.signInWithPassword(payload);
+    if (error) {
+      return NextResponse.json({ message: 'Invalid email or password.' }, { status: 401 });
+    }
 
-  if (!parsed.success) {
-    return NextResponse.json(
-      { message: 'Invalid login payload', errors: parsed.error.flatten().fieldErrors },
-      { status: 400 },
-    );
-  }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
-
-  if (error) {
-    return NextResponse.json({ message: error.message }, { status: 401 });
-  }
-
-  return NextResponse.json({ user: data.user });
-}
+    const response = NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store' } });
+    return response;
+  },
+);

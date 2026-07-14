@@ -12,6 +12,14 @@ const migration = readFileSync(
   path.join(repoRoot, 'supabase', 'migrations', '20260711000000_onboarding_profile_checkpoint.sql'),
   'utf8',
 );
+const simplificationMigration = readFileSync(
+  path.join(repoRoot, 'supabase', 'migrations', '20260711010000_simplify_profile_and_lock_onboarding_writes.sql'),
+  'utf8',
+);
+const terminalCompletionMigration = readFileSync(
+  path.join(repoRoot, 'supabase', 'migrations', '20260711020000_prevent_onboarding_reopen.sql'),
+  'utf8',
+);
 
 describe('onboarding production architecture migration', () => {
   it('makes profiles the durable onboarding source of truth', () => {
@@ -90,5 +98,47 @@ describe('onboarding profile synchronization helpers', () => {
     expect(steps).toEqual(['personal']);
     expect(getCompletionPercentage(steps, 'filing')).toBeGreaterThan(0);
     expect(getCompletionPercentage([...steps, 'complete'], 'complete')).toBe(100);
+  });
+
+  it('persists planning inputs without filing identity, credentials, or bank data', () => {
+    const patch = buildOnboardingProfilePatch({
+      personal: {
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        ssnLast4: '1234',
+        itinLast4: '5678',
+      },
+      filing: {
+        filingStatus: 'single',
+        efileConsent: true,
+        priorYearPin: '12345',
+        identityProtectionPin: '123456',
+        directDepositRouting: '123456789',
+        directDepositAccount: '1234567890',
+      },
+    });
+
+    expect(patch).toMatchObject({
+      personal: { firstName: 'Ada', lastName: 'Lovelace' },
+      filing: { filingStatus: 'single' },
+    });
+    expect(JSON.stringify(patch)).not.toMatch(/1234|5678|12345|123456789/);
+  });
+});
+
+describe('onboarding profile simplification migration', () => {
+  it('adds current-product profile fields and removes direct lifecycle writes', () => {
+    expect(simplificationMigration).toContain('ADD COLUMN IF NOT EXISTS country text');
+    expect(simplificationMigration).toContain('ADD COLUMN IF NOT EXISTS timezone text');
+    expect(simplificationMigration).toContain('ADD COLUMN IF NOT EXISTS tax_residency text');
+    expect(simplificationMigration).toContain('REVOKE INSERT, UPDATE, DELETE ON public.onboarding_progress FROM authenticated');
+    expect(simplificationMigration).toContain('REVOKE INSERT, UPDATE, DELETE ON public.onboarding_events FROM authenticated');
+    expect(simplificationMigration).toContain('REVOKE INSERT, UPDATE, DELETE ON public.onboarding_sessions FROM authenticated');
+    expect(simplificationMigration).toContain('FOR SELECT TO authenticated USING (auth.uid() = user_id)');
+  });
+
+  it('makes completed onboarding terminal against late autosaves', () => {
+    expect(terminalCompletionMigration).toContain('prevent_completed_onboarding_reopen');
+    expect(terminalCompletionMigration).toContain("NEW.current_step <> 'complete'");
   });
 });

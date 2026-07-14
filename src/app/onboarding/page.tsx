@@ -21,14 +21,32 @@ function getSavedStep(step: string | undefined): OnboardingStep {
   return 'welcome';
 }
 
-function OnboardingSetupIssue() {
+function isSchemaOutOfDate(error: unknown) {
+  const message = error instanceof Error
+    ? error.message
+    : error && typeof error === 'object' && 'message' in error
+      ? String(error.message)
+      : String(error);
+
+  return /PGRST202|PGRST204|does not exist|schema cache/i.test(message);
+}
+
+function OnboardingSetupIssue({ schemaOutOfDate = false }: { schemaOutOfDate?: boolean }) {
+  const isDevelopment = process.env.NODE_ENV === 'development';
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-muted px-4 py-12">
       <div className="w-full max-w-md rounded-lg border border-border bg-background p-8 text-center shadow-sm">
         <BrandLogo className="mb-8 justify-center" priority />
-        <h1 className="text-2xl font-semibold">Onboarding is temporarily unavailable</h1>
+        <h1 className="text-2xl font-semibold">
+          {schemaOutOfDate ? 'Onboarding database update required' : 'Onboarding is temporarily unavailable'}
+        </h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          We could not load the profile setup data needed to continue. Please try again, or sign in again if your session expired.
+          {schemaOutOfDate
+            ? isDevelopment
+              ? 'The connected Supabase project is missing the current onboarding schema. Apply migrations 20260711000000 through 20260711020000, then retry.'
+              : 'The profile service needs a database update. Please try again shortly.'
+            : 'We could not load the profile setup data needed to continue. Please try again, or sign in again if your session expired.'}
         </p>
         <div className="mt-8 flex justify-center gap-3">
           <Link
@@ -86,7 +104,7 @@ export default async function OnboardingPage() {
     profile = await ensureUserProfile(supabase, user);
   } catch (error) {
     console.error('[Onboarding] Profile bootstrap failed:', error);
-    return <OnboardingSetupIssue />;
+    return <OnboardingSetupIssue schemaOutOfDate={isSchemaOutOfDate(error)} />;
   }
 
   if (profile.onboarding_completed || profile.onboarding_status === 'completed') {
@@ -103,14 +121,14 @@ export default async function OnboardingPage() {
   } catch (error) {
     unstable_rethrow(error);
     console.error('[Onboarding] Progress load failed:', error);
-    return <OnboardingSetupIssue />;
+    return <OnboardingSetupIssue schemaOutOfDate={isSchemaOutOfDate(error)} />;
   }
 
   const { data: progress, error: progressError } = progressResult;
 
   if (progressError) {
     console.error('[Onboarding] Progress load failed:', progressError);
-    return <OnboardingSetupIssue />;
+    return <OnboardingSetupIssue schemaOutOfDate={isSchemaOutOfDate(progressError)} />;
   }
 
   const onboardingSession = progress as OnboardingSession | null;
@@ -118,7 +136,13 @@ export default async function OnboardingPage() {
   const savedStep = onboardingSession?.is_completed
     ? 'complete'
     : getSavedStep(onboardingSession?.current_step);
-  const parsedMetadata = onboardingDraftSchema.safeParse(onboardingSession?.draft_data ?? {});
+  const profileSource = profile.profile_data;
+  const legacyDraftSource = onboardingSession?.draft_data ?? {};
+  const parsedMetadata = onboardingDraftSchema.safeParse(
+    profileSource && typeof profileSource === 'object' && !Array.isArray(profileSource)
+      ? profileSource
+      : legacyDraftSource,
+  );
   const metadata = parsedMetadata.success ? parsedMetadata.data : {};
 
   return (

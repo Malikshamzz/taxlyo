@@ -1,4 +1,4 @@
-import { getProfile, getTaxIntelligenceProfile } from '@/features/settings';
+import { getProfile } from '@/features/settings';
 import { ProfileForm } from '@/features/settings/components/profile-form';
 import { Suspense } from 'react';
 
@@ -8,20 +8,17 @@ export const metadata = {
 };
 
 async function ProfileContent() {
-  const [profile, taxProfile] = await Promise.all([
-    getProfile(),
-    getTaxIntelligenceProfile(),
-  ]);
+  const profile = await getProfile();
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-semibold">Personal Profile</h2>
         <p className="text-sm text-muted-foreground">
-          Update your onboarding fields, income sources, businesses, residency, and assets.
+          Update the permanent profile Taxlyo uses for planning and personalization.
         </p>
       </div>
-      <ProfileForm initialProfile={profile} initialTaxProfile={taxProfile} />
+      <ProfileForm initialProfile={profile} />
     </div>
   );
 }

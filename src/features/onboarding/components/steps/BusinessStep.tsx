@@ -74,7 +74,6 @@ export function BusinessStep() {
       isFarmer: false,
       isFisherman: false,
       isAirbnbHost: false,
-      einLast4: null,
       stateOfFormation: 'CA',
       startDate: '2026-01-01',
       endDate: null,
@@ -97,7 +96,7 @@ export function BusinessStep() {
           <Briefcase className="h-6 w-6 text-primary" /> Business Profile
         </h2>
         <p className="text-muted-foreground mt-2">
-          Tell us about your businesses. This determines which schedules (Schedule C/E/F, Form 1120-S) you need and opens specific self-employed deductions.
+          Add the business facts used for entity comparisons, state intelligence, and deduction recommendations.
         </p>
       </div>
 
@@ -196,7 +195,7 @@ export function BusinessStep() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-muted-foreground">State of Formation</label>
                       <select
@@ -211,15 +210,9 @@ export function BusinessStep() {
                       </select>
                     </div>
 
-                    <div className="space-y-1 col-span-2">
-                      <label className="text-xs font-semibold text-muted-foreground">EIN Last 4 (Optional)</label>
-                      <input
-                        type="text"
-                        maxLength={4}
-                        placeholder="1234"
-                        {...register(`business.businesses.${index}.einLast4` as const)}
-                        className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary text-center tracking-widest"
-                      />
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-muted-foreground">Business location</label>
+                      <p className="rounded-xl border border-input bg-muted/30 px-3 py-2 text-sm text-muted-foreground">Use the formation state for state-level planning.</p>
                     </div>
                   </div>
 
@@ -321,7 +314,7 @@ export function BusinessStep() {
       <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10 flex items-start gap-2">
         <Landmark className="h-4 w-4 text-primary shrink-0 mt-0.5" />
         <p className="text-xs text-muted-foreground">
-          Single-member LLCs are classified as disregarded entities for tax purposes, meaning business activity flows directly onto your Schedule C (Form 1040). Partnerships and Corporations require separate informational returns (Form 1065 / 1120-S).
+          Your business type and operating state help tailor entity comparisons and state-specific planning insights.
         </p>
       </div>
     </div>

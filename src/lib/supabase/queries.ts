@@ -60,20 +60,6 @@ export async function getOnboardingProgress(supabase: TypedSupabaseClient, userI
   return data;
 }
 
-export async function saveOnboardingProgress(
-  supabase: TypedSupabaseClient,
-  progress: Database['public']['Tables']['onboarding_progress']['Insert']
-) {
-  const { data, error } = await supabase
-    .from('onboarding_progress')
-    .upsert(progress as any)
-    .select()
-    .single();
-
-  if (error) throw error;
-  return data;
-}
-
 // ==========================================
 // 3. SIMULATIONS
 // ==========================================

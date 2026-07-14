@@ -29,7 +29,7 @@ export async function signup(formData: FormData) {
   });
   if (error) {
     const params = new URLSearchParams({
-      error: error.message,
+      error: 'Unable to create an account with these details. Try signing in or reset your password if you already have an account.',
       redirect: nextPath,
     });
     redirect(`/auth/register?${params.toString()}`);

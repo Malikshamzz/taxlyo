@@ -11,7 +11,7 @@ export async function updateSession(request: NextRequest) {
     {
       cookieOptions: {
         path: '/',
-        sameSite: 'strict',
+        sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',
         // HttpOnly is set by Supabase automatically
       },
@@ -24,7 +24,7 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value, options }) => {
             supabaseResponse.cookies.set(name, value, {
               ...options,
-              sameSite: 'strict',
+              sameSite: 'lax',
               secure: process.env.NODE_ENV === 'production',
             });
           });
@@ -39,5 +39,9 @@ export async function updateSession(request: NextRequest) {
 
   // Add CSP header for enhanced security
   supabaseResponse.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none';");
+  supabaseResponse.headers.set('X-Content-Type-Options', 'nosniff');
+  supabaseResponse.headers.set('X-Frame-Options', 'DENY');
+  supabaseResponse.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  supabaseResponse.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   return { response: supabaseResponse, user };
 }

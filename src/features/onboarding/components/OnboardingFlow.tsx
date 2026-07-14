@@ -77,36 +77,17 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
       taxYear: initialData.taxYear || 2026,
       personal: {
         firstName: initialData.personal?.firstName || '',
-        middleName: initialData.personal?.middleName || '',
         lastName: initialData.personal?.lastName || '',
-        suffix: initialData.personal?.suffix || null,
-        dateOfBirth: initialData.personal?.dateOfBirth || null,
-        ssnLast4: initialData.personal?.ssnLast4 || null,
         phone: initialData.personal?.phone || null,
         email: initialData.personal?.email || null,
-        isBlind: initialData.personal?.isBlind ?? false,
-        isDisabled: initialData.personal?.isDisabled ?? false,
-        isUsCitizen: initialData.personal?.isUsCitizen ?? true,
-        isResidentAlien: initialData.personal?.isResidentAlien ?? false,
-        hasItin: initialData.personal?.hasItin ?? false,
-        itinLast4: initialData.personal?.itinLast4 || null,
         metadata: initialData.personal?.metadata || {},
       },
       filing: {
         filingStatus: initialData.filing?.filingStatus || 'single',
-        efileConsent: initialData.filing?.efileConsent ?? true,
-        priorYearAgiCents: initialData.filing?.priorYearAgiCents ?? 0,
-        priorYearPin: initialData.filing?.priorYearPin || null,
-        identityProtectionPin: initialData.filing?.identityProtectionPin || null,
-        directDepositRouting: initialData.filing?.directDepositRouting || null,
-        directDepositAccount: initialData.filing?.directDepositAccount || null,
-        directDepositType: initialData.filing?.directDepositType || 'checking',
         metadata: initialData.filing?.metadata || {},
       },
       household: {
-        members: (initialData.household?.members || []).map((m) =>
-          m ? { ...m, firstName: m.firstName ?? undefined, lastName: m.lastName ?? undefined, middleName: m.middleName ?? undefined, ssnLast4: m.ssnLast4 ?? undefined, dateOfBirth: m.dateOfBirth ?? undefined, monthsLivedInHome: m.monthsLivedInHome ?? undefined, grossIncomeCents: m.grossIncomeCents ?? undefined } : undefined
-        ).filter((m): m is NonNullable<typeof m> => m != null),
+        members: [],
       },
       state_residency: {
         periods: (initialData.state_residency?.periods || []).map((p) =>
@@ -156,36 +137,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
         },
       },
       special_situations: {
-        situation: {
-          hasForeignAccounts: initialData.special_situations?.situation?.hasForeignAccounts ?? false,
-          foreignAccountMaxValueCents: initialData.special_situations?.situation?.foreignAccountMaxValueCents ?? null,
-          hasFbarRequirement: initialData.special_situations?.situation?.hasFbarRequirement ?? false,
-          hasFatcaRequirement: initialData.special_situations?.situation?.hasFatcaRequirement ?? false,
-          foreignCountryCodes: initialData.special_situations?.situation?.foreignCountryCodes || [],
-          isClergy: initialData.special_situations?.situation?.isClergy ?? false,
-          isMilitary: initialData.special_situations?.situation?.isMilitary ?? false,
-          isActiveDuty: initialData.special_situations?.situation?.isActiveDuty ?? false,
-          militaryCombatZone: initialData.special_situations?.situation?.militaryCombatZone ?? false,
-          isEducator: initialData.special_situations?.situation?.isEducator ?? false,
-          isFirstResponder: initialData.special_situations?.situation?.isFirstResponder ?? false,
-          hadHealthCoverageGap: initialData.special_situations?.situation?.hadHealthCoverageGap ?? false,
-          receivedAdvancePtc: initialData.special_situations?.situation?.receivedAdvancePtc ?? false,
-          hadStudentLoans: initialData.special_situations?.situation?.hadStudentLoans ?? false,
-          hadEducationExpenses: initialData.special_situations?.situation?.hadEducationExpenses ?? false,
-          adoptedChild: initialData.special_situations?.situation?.adoptedChild ?? false,
-          receivedEip: initialData.special_situations?.situation?.receivedEip ?? false,
-          isAmtLikely: initialData.special_situations?.situation?.isAmtLikely ?? false,
-          exercisedIso: initialData.special_situations?.situation?.exercisedIso ?? false,
-          hasNetOperatingLoss: initialData.special_situations?.situation?.hasNetOperatingLoss ?? false,
-          nolCarryforwardCents: initialData.special_situations?.situation?.nolCarryforwardCents ?? null,
-          hasEstimatedTaxPenaltyRisk: initialData.special_situations?.situation?.hasEstimatedTaxPenaltyRisk ?? false,
-          hasHobbyIncome: initialData.special_situations?.situation?.hasHobbyIncome ?? false,
-          hasGamblingIncome: initialData.special_situations?.situation?.hasGamblingIncome ?? false,
-          hasAlimony: initialData.special_situations?.situation?.hasAlimony ?? false,
-          alimonyPaidCents: initialData.special_situations?.situation?.alimonyPaidCents ?? 0,
-          alimonyReceivedCents: initialData.special_situations?.situation?.alimonyReceivedCents ?? 0,
-          divorceDateBefore2019: initialData.special_situations?.situation?.divorceDateBefore2019 ?? false,
-        },
+        situation: {},
       },
     },
     mode: 'onChange',
@@ -205,6 +157,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     saveStep,
     saveState,
     flushDraft,
+    markCompleted,
   } = usePersistedForm({ initialStep, initialVersion, watch });
 
   React.useEffect(() => {
@@ -286,6 +239,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     startTransition(async () => {
       try {
         setSaveError(null);
+        await flushDraft();
         const result = await finalizeOnboardingAction(data);
         if (!result.success) {
           setSaveError(result.error);
@@ -300,6 +254,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
           console.warn('[OnboardingFlow] Failed to clear offline cache after finalize:', cacheErr);
         }
 
+        markCompleted();
         router.replace(result.redirectUrl);
         router.refresh();
       } catch (error) {

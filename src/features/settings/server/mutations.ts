@@ -1,158 +1,125 @@
 'use server';
 
-import { createClient } from '@/services/supabase/server';
 import { revalidatePath } from 'next/cache';
-import { loadFullProfile, saveModule } from '@/services/profile/profile.service';
-import type { ProfileModuleName } from '@/types/profile.types';
-import { buildOnboardingProfilePatch } from '@/features/onboarding/sync-profile';
+import { createClient } from '@/services/supabase/server';
+import { resetPasswordSchema } from '@/schemas/auth.schema';
+import { profileSettingsSchema, settingsSchema, type SettingsInput } from '../schemas/settings.schema';
+
+function textValue(value: FormDataEntryValue | null) {
+  return typeof value === 'string' ? value : '';
+}
+
+function asJsonObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
 
 export async function updateProfile(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Unauthorized');
+  if (!user) throw new Error('Authentication required. Please sign in again.');
 
-  // Parse household metadata safely
-  const household = (() => {
-    const value = formData.get('household_metadata') as string | null;
-    if (!value) return [];
-    const trimmed = value.trim();
-    if (trimmed === '' || trimmed === '[]') return [];
-    try {
-      return JSON.parse(trimmed);
-    } catch (e) {
-      console.error('Failed to parse household_metadata JSON:', e);
-      return [];
-    }
-  })();
+  const parsed = profileSettingsSchema.parse({
+    first_name: textValue(formData.get('first_name')),
+    last_name: textValue(formData.get('last_name')),
+    phone: textValue(formData.get('phone')) || null,
+    avatar_url: textValue(formData.get('avatar_url')),
+    country: textValue(formData.get('country')),
+    timezone: textValue(formData.get('timezone')),
+    language: textValue(formData.get('language')),
+    state: textValue(formData.get('state')),
+    tax_residency: textValue(formData.get('tax_residency')),
+    business_location: textValue(formData.get('business_location')),
+    business_type: textValue(formData.get('business_type')) || null,
+    income_range: textValue(formData.get('income_range')) || null,
+    filing_status: textValue(formData.get('filing_status')) || null,
+  });
 
-  // Update basic profile fields
-  const { error: profileError } = await supabase
+  const { data: existingProfile, error: fetchError } = await supabase
+    .from('profiles')
+    .select('profile_data')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (fetchError) throw new Error(`Unable to load profile: ${fetchError.message}`);
+
+  const profileData = asJsonObject(existingProfile?.profile_data);
+  const personal = asJsonObject(profileData.personal);
+  const filing = asJsonObject(profileData.filing);
+  const summary = asJsonObject(profileData.summary);
+  const existingEmail = typeof personal.email === 'string' ? personal.email : null;
+  const nextProfileData = {
+    ...profileData,
+    personal: {
+      ...personal,
+      firstName: parsed.first_name,
+      lastName: parsed.last_name,
+      phone: parsed.phone,
+      email: user.email ?? existingEmail,
+    },
+    filing: { ...filing, filingStatus: parsed.filing_status },
+    summary: {
+      ...summary,
+      primaryState: parsed.state || null,
+      businessType: parsed.business_type,
+      filingStatus: parsed.filing_status,
+      incomeRange: parsed.income_range,
+      lastSyncedAt: new Date().toISOString(),
+    },
+  };
+
+  const { error } = await supabase
     .from('profiles')
     .update({
-      full_name: formData.get('full_name') as string,
-      avatar_url: formData.get('avatar_url') as string | null,
-      state: formData.get('state') as string | null,
-      business_type: formData.get('business_type') as string | null,
-      income_range: formData.get('income_range') as string | null,
-    } as never)
+      full_name: `${parsed.first_name} ${parsed.last_name}`,
+      first_name: parsed.first_name,
+      last_name: parsed.last_name,
+      phone: parsed.phone,
+      avatar_url: parsed.avatar_url || null,
+      country: parsed.country,
+      timezone: parsed.timezone,
+      language: parsed.language,
+      state: parsed.state || null,
+      tax_residency: parsed.tax_residency,
+      business_location: parsed.business_location || null,
+      business_type: parsed.business_type,
+      income_range: parsed.income_range,
+      filing_status: parsed.filing_status,
+      profile_data: nextProfileData,
+    })
     .eq('id', user.id);
 
-  if (profileError) {
-    console.error('Supabase profile update error:', profileError);
-    throw profileError;
-  }
-
-    // Update household metadata in tax_profiles (linked by user_id)
-  const { error: householdError } = await supabase
-    .from('tax_profiles')
-    .update({ household_metadata: household })
-    .eq('user_id', user.id);
-
-
-  if (householdError) {
-    console.error('Supabase household metadata update error:', householdError);
-    throw householdError;
-  }
-
-  const taxProfilePayload = formData.get('tax_profile_payload');
-  if (typeof taxProfilePayload === 'string' && taxProfilePayload.trim()) {
-    let parsedPayload: {
-      taxYear?: number;
-      personal?: unknown;
-      filing?: unknown;
-      household?: unknown;
-      state_residency?: unknown;
-      income?: unknown;
-      business?: unknown;
-      assets?: unknown;
-    };
-
-    try {
-      parsedPayload = JSON.parse(taxProfilePayload);
-    } catch {
-      throw new Error('Invalid tax profile payload');
-    }
-
-    const taxYear = Number(parsedPayload.taxYear || 2026);
-    const personal = parsedPayload.personal as { firstName?: string; lastName?: string; phone?: string } | undefined;
-    const filing = parsedPayload.filing as { filingStatus?: string } | undefined;
-    const profilePatch = buildOnboardingProfilePatch(parsedPayload as Record<string, unknown>);
-    const { data: existingSourceProfile } = await supabase
-      .from('profiles')
-      .select('profile_data')
-      .eq('id', user.id)
-      .maybeSingle();
-    const existingProfileData =
-      existingSourceProfile?.profile_data &&
-      typeof existingSourceProfile.profile_data === 'object' &&
-      !Array.isArray(existingSourceProfile.profile_data)
-        ? existingSourceProfile.profile_data as Record<string, unknown>
-        : {};
-    const mergedProfileData = {
-      ...existingProfileData,
-      ...(profilePatch as Record<string, unknown>),
-    };
-
-    const { error: profileSyncError } = await supabase
-      .from('profiles')
-      .update({
-        first_name: personal?.firstName || null,
-        last_name: personal?.lastName || null,
-        phone: personal?.phone || null,
-        filing_status: filing?.filingStatus || null,
-        profile_data: mergedProfileData,
-        profile_completion: 100,
-      } as never)
-      .eq('id', user.id);
-
-    if (profileSyncError) {
-      console.error('Supabase profile source sync error:', profileSyncError);
-      throw profileSyncError;
-    }
-
-    await loadFullProfile(supabase, user.id, taxYear);
-
-    const modules: Array<[ProfileModuleName, unknown]> = [
-      ['personal', parsedPayload.personal],
-      ['filing', parsedPayload.filing],
-      ['household', parsedPayload.household],
-      ['state_residency', parsedPayload.state_residency],
-      ['income', parsedPayload.income],
-      ['business', parsedPayload.business],
-      ['assets', parsedPayload.assets],
-    ];
-
-    for (const [moduleName, payload] of modules) {
-      if (payload !== undefined) {
-        await saveModule(supabase, user.id, taxYear, moduleName, payload, true);
-      }
-    }
-  }
+  if (error) throw new Error(`Unable to save profile: ${error.message}`);
 
   revalidatePath('/settings/profile');
   revalidatePath('/dashboard');
-  revalidatePath('/income');
+  revalidatePath('/onboarding');
 }
 
 export async function updatePassword(formData: FormData) {
+  const parsed = resetPasswordSchema.parse({
+    password: textValue(formData.get('new_password')),
+    confirm_password: textValue(formData.get('confirm_password')),
+  });
   const supabase = await createClient();
-  const newPassword = formData.get('new_password') as string;
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Authentication required. Please sign in again.');
 
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
-  if (error) throw error;
+  const { error } = await supabase.auth.updateUser({ password: parsed.password });
+  if (error) throw new Error('Unable to update your password. Please retry.');
+
+  await supabase.auth.signOut({ scope: 'others' });
 }
-
-import { settingsSchema, SettingsInput } from '../schemas/settings.schema';
 
 export async function updateUserSettings(settings: SettingsInput) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Unauthorized');
+  if (!user) throw new Error('Authentication required. Please sign in again.');
 
   const parsed = settingsSchema.parse(settings);
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabase.from('user_settings') as any)
+  const { error } = await supabase
+    .from('user_settings')
     .update({
       theme: parsed.theme,
       currency: parsed.currency,
@@ -161,6 +128,6 @@ export async function updateUserSettings(settings: SettingsInput) {
     })
     .eq('user_id', user.id);
 
-  if (error) throw error;
+  if (error) throw new Error(`Unable to save preferences: ${error.message}`);
   revalidatePath('/settings');
 }

@@ -2,9 +2,8 @@
 
 import { createClient } from '@/services/supabase/server';
 import { unstable_rethrow } from 'next/navigation';
-import { AuthenticationError, StateTransitionError } from '@/lib/errors';
+import { AuthenticationError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
-import { createProfileSnapshot, loadFullProfile, saveModule } from '@/services/profile/profile.service';
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import type { Json } from '@/types/database';
 import { onboardingSchema } from '../schemas';
@@ -45,30 +44,11 @@ export async function finalizeOnboardingAction(
     const parsedProfile = onboardingSchema.parse(formData);
     const taxYear = parsedProfile.taxYear;
 
-    await loadFullProfile(supabase, user.id, taxYear);
-
-    try {
-      await saveModule(supabase, user.id, taxYear, 'personal', parsedProfile.personal, false);
-      await saveModule(supabase, user.id, taxYear, 'filing', parsedProfile.filing, false);
-      await saveModule(supabase, user.id, taxYear, 'household', parsedProfile.household, false);
-      await saveModule(supabase, user.id, taxYear, 'state_residency', parsedProfile.state_residency, false);
-      await saveModule(supabase, user.id, taxYear, 'income', parsedProfile.income, false);
-      await saveModule(supabase, user.id, taxYear, 'business', parsedProfile.business, false);
-      await saveModule(supabase, user.id, taxYear, 'assets', parsedProfile.assets, false);
-      await saveModule(supabase, user.id, taxYear, 'investments', parsedProfile.investments, false);
-      await saveModule(supabase, user.id, taxYear, 'rentals', parsedProfile.rentals, false);
-      await saveModule(supabase, user.id, taxYear, 'deductions', parsedProfile.deductions, false);
-      await saveModule(supabase, user.id, taxYear, 'special_situations', parsedProfile.special_situations, false);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      throw new StateTransitionError(`Validation failed on final check: ${message}`);
-    }
-
     await saveOnboardingCheckpoint(supabase, {
       step: 'complete',
       completedSteps: [...STEP_ORDER],
       completionPercentage: 100,
-      draftData: toJson(parsedProfile),
+      draftData: toJson({ finalizedTaxYear: taxYear }),
       profilePatch: buildOnboardingProfilePatch(parsedProfile),
       eventType: 'ONBOARDING_FINISHED',
       eventMetadata: {
@@ -79,12 +59,6 @@ export async function finalizeOnboardingAction(
       },
       isCompleted: true,
     });
-
-    try {
-      await createProfileSnapshot(supabase, user.id, taxYear, 'Initial profile setup via onboarding');
-    } catch (err) {
-      console.error('Failed to create initial profile version snapshot:', err);
-    }
 
     return {
       success: true,

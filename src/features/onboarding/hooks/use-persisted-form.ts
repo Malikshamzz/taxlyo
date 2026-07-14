@@ -29,7 +29,17 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
   const versionRef = useRef(initialVersion);
   const autoSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestValueRef = useRef<Record<string, unknown> | null>(null);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const isOnline = useOnlineStatus();
+
+  const runInSaveOrder = useCallback(<T,>(operation: () => Promise<T>) => {
+    const next = saveQueueRef.current.then(operation, operation);
+    saveQueueRef.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }, []);
 
   const transitionSaveState = useCallback((event: OnboardingPersistenceEvent) => {
     setSaveState((state) => OnboardingStateMachine.transitionPersistence(state, event));
@@ -69,17 +79,20 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     setIsSavingDraft(true);
 
     try {
-      if (isOnline) {
-        transitionSaveState('SAVE');
-        const result = await saveStepAction(
-          currentStep,
-          value,
-          { mode: 'draft', sourceStep: currentStep },
-        );
-        applySavedResult(result);
-      } else {
+      await runInSaveOrder(async () => {
+        if (isOnline) {
+          transitionSaveState('SAVE');
+          const result = await saveStepAction(
+            currentStep,
+            value,
+            { mode: 'draft', sourceStep: currentStep },
+          );
+          applySavedResult(result);
+          return;
+        }
+
         await queueOffline(currentStep, value, 'draft', currentStep);
-      }
+      });
     } catch (error) {
       console.error('[usePersistedForm] Draft save failed, queuing offline:', error);
       transitionSaveState('RETRY');
@@ -94,7 +107,7 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     } finally {
       setIsSavingDraft(false);
     }
-  }, [applySavedResult, currentStep, isOnline, queueOffline, transitionSaveState]);
+  }, [applySavedResult, currentStep, isOnline, queueOffline, runInSaveOrder, transitionSaveState]);
 
   useEffect(() => {
     const subscription = watch((value) => {
@@ -158,22 +171,24 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     try {
       await saveLocalDraftSnapshot(step, saveData);
 
-      if (isOnline) {
-        transitionSaveState('SAVE');
-        const result = await saveStepAction(step, saveData, {
-          mode: 'advance',
-          sourceStep,
-        });
-        applySavedResult(result);
-        return result;
-      }
+      return await runInSaveOrder(async () => {
+        if (isOnline) {
+          transitionSaveState('SAVE');
+          const result = await saveStepAction(step, saveData, {
+            mode: 'advance',
+            sourceStep,
+          });
+          applySavedResult(result);
+          return result;
+        }
 
-      await queueOffline(step, saveData, 'advance', sourceStep);
-      return {
-        success: true as const,
-        currentStep: step,
-        version: versionRef.current,
-      };
+        await queueOffline(step, saveData, 'advance', sourceStep);
+        return {
+          success: true as const,
+          currentStep: step,
+          version: versionRef.current,
+        };
+      });
     } catch (error) {
       try {
         await queueOffline(step, saveData, 'advance', sourceStep);
@@ -196,6 +211,10 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     }
   };
 
+  const markCompleted = useCallback(() => {
+    transitionSaveState('COMPLETE');
+  }, [transitionSaveState]);
+
   return {
     currentStep,
     setCurrentStep,
@@ -208,5 +227,6 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     startTransition,
     saveStep,
     flushDraft: saveDraftNow,
+    markCompleted,
   };
 }

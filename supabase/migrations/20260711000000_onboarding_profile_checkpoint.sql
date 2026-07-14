@@ -41,9 +41,16 @@ CREATE INDEX IF NOT EXISTS idx_profiles_onboarding_completed
 CREATE INDEX IF NOT EXISTS idx_profiles_profile_data_gin
   ON public.profiles USING gin(profile_data);
 
+-- Normalize legacy checkpoints before the expanded state-machine constraint is
+-- installed. Earlier deployments used `profile` and `completion` for the
+-- first and final steps respectively.
 UPDATE public.onboarding_progress
-SET current_step = 'welcome'
-WHERE current_step = 'profile';
+SET current_step = CASE current_step
+  WHEN 'profile' THEN 'welcome'
+  WHEN 'completion' THEN 'complete'
+  ELSE current_step
+END
+WHERE current_step IN ('profile', 'completion');
 
 ALTER TABLE public.onboarding_progress
   ADD COLUMN IF NOT EXISTS completed_steps text[] NOT NULL DEFAULT '{}'::text[],
@@ -79,6 +86,12 @@ CREATE INDEX IF NOT EXISTS idx_onboarding_progress_resume
   ON public.onboarding_progress(user_id, is_completed, current_step);
 CREATE INDEX IF NOT EXISTS idx_onboarding_progress_last_saved
   ON public.onboarding_progress(last_saved_at DESC);
+
+-- The first production onboarding schema used a restricted enum. Convert it
+-- to text so the checkpoint's broader event vocabulary can be enforced with a
+-- forward-compatible check constraint instead.
+ALTER TABLE public.onboarding_events
+  ALTER COLUMN event_type TYPE text USING event_type::text;
 
 ALTER TABLE public.onboarding_events
   DROP CONSTRAINT IF EXISTS onboarding_events_event_type_check;

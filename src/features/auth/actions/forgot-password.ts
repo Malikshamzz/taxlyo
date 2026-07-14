@@ -25,7 +25,7 @@ export async function forgotPassword(formData: FormData) {
   });
 
   if (error) {
-    redirect(`/auth/forgot-password?error=${encodeURIComponent(error.message)}`);
+    redirect('/auth/forgot-password?error=Unable+to+send+a+recovery+email.+Please+try+again+shortly.');
   }
   redirect(emailRecoveryVerifyPath(parsed.email));
 }
@@ -46,7 +46,7 @@ export async function verifyEmailRecovery(formData: FormData) {
   });
 
   if (error) {
-    redirect(emailRecoveryVerifyPath(parsed.email, error.message));
+    redirect(emailRecoveryVerifyPath(parsed.email, 'This recovery code is invalid or has expired.'));
   }
 
   redirect(nextPath);

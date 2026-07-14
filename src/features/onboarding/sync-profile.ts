@@ -8,9 +8,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function pruneUndefined(value: unknown): Json | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
+  if (value === undefined) return undefined;
 
   if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return value;
@@ -26,9 +24,7 @@ function pruneUndefined(value: unknown): Json | undefined {
     const output: JsonRecord = {};
     for (const [key, nestedValue] of Object.entries(value)) {
       const pruned = pruneUndefined(nestedValue);
-      if (pruned !== undefined) {
-        output[key] = pruned;
-      }
+      if (pruned !== undefined) output[key] = pruned;
     }
     return output;
   }
@@ -55,7 +51,6 @@ function getTotalIncomeCents(data: Partial<OnboardingFormRawData>) {
 
 function getIncomeRange(totalIncomeCents: number) {
   const dollars = totalIncomeCents / 100;
-
   if (dollars <= 0) return null;
   if (dollars < 50_000) return 'under_50k';
   if (dollars < 100_000) return '50k_100k';
@@ -64,6 +59,11 @@ function getIncomeRange(totalIncomeCents: number) {
   return 'over_500k';
 }
 
+/**
+ * Keeps onboarding aligned with the product's planning scope. Filing identity,
+ * submission credentials, and bank details are intentionally excluded even if
+ * an older browser cache still contains them.
+ */
 export function buildOnboardingProfilePatch(
   formData: Partial<OnboardingFormRawData> | Record<string, unknown>,
 ): Json {
@@ -71,26 +71,97 @@ export function buildOnboardingProfilePatch(
   const totalIncomeCents = getTotalIncomeCents(data);
   const primaryState = getPrimaryState(data);
   const businessType = getBusinessType(data);
-  const filingStatus = data.filing?.filingStatus ?? null;
 
   const patch = {
     source: 'onboarding',
     taxYear: data.taxYear ?? 2026,
-    personal: data.personal ?? null,
-    filing: data.filing ?? null,
-    household: data.household ?? { members: [] },
-    state_residency: data.state_residency ?? { periods: [] },
-    income: data.income ?? { sources: [] },
-    business: data.business ?? { businesses: [] },
-    assets: data.assets ?? { assets: [] },
-    investments: data.investments ?? { accounts: [] },
-    rentals: data.rentals ?? { properties: [] },
-    deductions: data.deductions ?? null,
-    special_situations: data.special_situations ?? null,
+    personal: data.personal ? {
+      firstName: data.personal.firstName,
+      lastName: data.personal.lastName,
+      phone: data.personal.phone,
+      email: data.personal.email,
+    } : null,
+    filing: data.filing ? {
+      // This value is needed by the calculator; this is not an e-file setting.
+      filingStatus: data.filing.filingStatus,
+    } : null,
+    state_residency: {
+      periods: (data.state_residency?.periods ?? []).map((period) => ({
+        stateCode: period?.stateCode,
+        residencyType: period?.residencyType,
+        isPrimary: period?.isPrimary,
+        workedInState: period?.workedInState,
+      })),
+    },
+    income: {
+      sources: (data.income?.sources ?? []).map((source) => ({
+        incomeType: source?.incomeType,
+        payerName: source?.payerName,
+        amountCents: source?.amountCents,
+        stateCode: source?.stateCode,
+        isRecurring: source?.isRecurring,
+        recurringFrequency: source?.recurringFrequency,
+      })),
+    },
+    business: {
+      businesses: (data.business?.businesses ?? []).map((business) => ({
+        businessName: business?.businessName,
+        entityType: business?.entityType,
+        industry: business?.industry,
+        occupation: business?.occupation,
+        stateOfFormation: business?.stateOfFormation,
+        usesHomeOffice: business?.usesHomeOffice,
+      })),
+    },
+    assets: {
+      assets: (data.assets?.assets ?? []).map((asset) => ({
+        assetType: asset?.assetType,
+        description: asset?.description,
+        acquisitionCostCents: asset?.acquisitionCostCents,
+        currentValueCents: asset?.currentValueCents,
+        businessUsePercentage: asset?.businessUsePercentage,
+        isDepreciable: asset?.isDepreciable,
+      })),
+    },
+    investments: {
+      accounts: (data.investments?.accounts ?? []).map((account) => ({
+        accountType: account?.accountType,
+        balanceCents: account?.balanceCents,
+        annualContributionCents: account?.annualContributionCents,
+        employerMatchCents: account?.employerMatchCents,
+      })),
+    },
+    rentals: {
+      properties: (data.rentals?.properties ?? []).map((property) => ({
+        propertyType: property?.propertyType,
+        stateCode: property?.stateCode,
+        grossRentalIncomeCents: property?.grossRentalIncomeCents,
+        mortgageInterestCents: property?.mortgageInterestCents,
+        propertyTaxCents: property?.propertyTaxCents,
+        insuranceCents: property?.insuranceCents,
+        repairsMaintenanceCents: property?.repairsMaintenanceCents,
+        managementFeesCents: property?.managementFeesCents,
+        utilitiesCents: property?.utilitiesCents,
+        otherExpensesCents: property?.otherExpensesCents,
+      })),
+    },
+    deductions: data.deductions ? {
+      preferences: {
+        deductionMethodPreference: data.deductions.preferences?.deductionMethodPreference,
+        homeOfficeDeductionCents: data.deductions.preferences?.homeOfficeDeductionCents,
+        vehicleDeductionCents: data.deductions.preferences?.vehicleDeductionCents,
+        travelDeductionCents: data.deductions.preferences?.travelDeductionCents,
+        equipmentDeductionCents: data.deductions.preferences?.equipmentDeductionCents,
+        otherBusinessDeductionCents: data.deductions.preferences?.otherBusinessDeductionCents,
+        expenseCategories: data.deductions.preferences?.expenseCategories,
+        hasHsa: data.deductions.preferences?.hasHsa,
+        hsaContributionCents: data.deductions.preferences?.hsaContributionCents,
+      },
+    } : null,
     summary: {
       primaryState,
       businessType,
-      filingStatus,
+      filingStatus: data.filing?.filingStatus ?? null,
       totalIncomeCents,
       incomeRange: getIncomeRange(totalIncomeCents),
       lastSyncedAt: new Date().toISOString(),

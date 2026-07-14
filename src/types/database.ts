@@ -20,6 +20,11 @@ export interface Database {
           first_name: string | null
           last_name: string | null
           phone: string | null
+          country: string
+          timezone: string
+          language: string
+          tax_residency: string
+          business_location: string | null
           state: string | null
           business_type: 'sole_proprietorship' | 'llc' | 's_corp' | 'c_corp' | 'partnership' | 'other' | null
           income_range: string | null
@@ -39,6 +44,11 @@ export interface Database {
           | 'first_name'
           | 'last_name'
           | 'phone'
+          | 'country'
+          | 'timezone'
+          | 'language'
+          | 'tax_residency'
+          | 'business_location'
           | 'state'
           | 'business_type'
           | 'income_range'

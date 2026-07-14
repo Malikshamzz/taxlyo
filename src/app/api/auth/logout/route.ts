@@ -13,8 +13,8 @@ export async function POST() {
   const { error } = await supabase.auth.signOut();
 
   if (error) {
-    return NextResponse.json({ message: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Unable to sign out. Please retry.' }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store' } });
 }

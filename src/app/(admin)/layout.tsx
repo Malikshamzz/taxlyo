@@ -2,12 +2,15 @@ import Link from "next/link";
 import { adminNav } from "@/config/navigation";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
+import { requireAdmin } from "@/lib/auth";
 
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  await requireAdmin();
+
   return (
     <div className="min-h-screen bg-muted/30">
       <div className="border-b bg-card">

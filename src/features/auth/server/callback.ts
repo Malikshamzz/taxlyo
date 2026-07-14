@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sanitizeRedirectPath } from "@/lib/env/site-url";
 import { createClient } from "@/services/supabase/server";
+import { ensureUserProfile } from "@/features/auth/server/profile-bootstrap";
 
 const RESET_PASSWORD_PATH = "/auth/reset-password";
 const LOGIN_PATH = "/auth/login";
@@ -46,6 +47,17 @@ export async function handleAuthCallback(request: NextRequest) {
       failurePath,
       exchangeError.message || "This sign-in link is invalid or has expired.",
     );
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user) {
+    try {
+      await ensureUserProfile(supabase, user);
+    } catch (profileError) {
+      console.error('[Auth] Profile bootstrap after callback failed:', profileError);
+    }
   }
 
   const redirectUrl = new URL(nextPath, requestUrl.origin);

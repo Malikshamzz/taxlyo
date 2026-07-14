@@ -5,7 +5,6 @@ import { unstable_rethrow } from 'next/navigation';
 import { AuthenticationError, DatabaseError, StateTransitionError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
-import { loadFullProfile, saveModule } from '@/services/profile/profile.service';
 import { STEP_ORDER, type OnboardingStep } from '../types';
 import { OnboardingStateMachine } from '../state-machine';
 import type { Database, Json } from '@/types/database';
@@ -46,41 +45,6 @@ function toJson(value: unknown): Json {
   return value === undefined ? null : value as Json;
 }
 
-async function saveStepModule(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  taxYear: number,
-  step: OnboardingStep,
-  formData: Record<string, unknown>,
-) {
-  if (step === 'personal' && formData?.personal) {
-    await saveModule(supabase, userId, taxYear, 'personal', formData.personal, true);
-  } else if (step === 'filing' && formData?.filing) {
-    await saveModule(supabase, userId, taxYear, 'filing', formData.filing, true);
-  } else if (step === 'household' && formData?.household) {
-    await saveModule(supabase, userId, taxYear, 'household', formData.household, true);
-  } else if (step === 'state-residency' && formData?.state_residency) {
-    await saveModule(supabase, userId, taxYear, 'state_residency', formData.state_residency, true);
-  } else if (step === 'income' && formData?.income) {
-    await saveModule(supabase, userId, taxYear, 'income', formData.income, true);
-  } else if (step === 'business' && formData?.business) {
-    await saveModule(supabase, userId, taxYear, 'business', formData.business, true);
-  } else if (step === 'assets-investments') {
-    if (formData?.assets) {
-      await saveModule(supabase, userId, taxYear, 'assets', formData.assets, true);
-    }
-    if (formData?.investments) {
-      await saveModule(supabase, userId, taxYear, 'investments', formData.investments, true);
-    }
-  } else if (step === 'rentals' && formData?.rentals) {
-    await saveModule(supabase, userId, taxYear, 'rentals', formData.rentals, true);
-  } else if (step === 'deductions' && formData?.deductions) {
-    await saveModule(supabase, userId, taxYear, 'deductions', formData.deductions, true);
-  } else if (step === 'special-situations' && formData?.special_situations) {
-    await saveModule(supabase, userId, taxYear, 'special_situations', formData.special_situations, true);
-  }
-}
-
 export async function saveStepAction(
   targetStep: OnboardingStep,
   formData: Record<string, unknown>,
@@ -105,9 +69,6 @@ export async function saveStepAction(
 
     await ensureUserProfile(supabase, user);
 
-    const taxYear = Number(formData?.taxYear || 2026);
-    await loadFullProfile(supabase, user.id, taxYear);
-
     const { data: progress, error: progressError } = await supabase
       .from('onboarding_progress')
       .select('current_step, completed_steps, version')
@@ -129,8 +90,6 @@ export async function saveStepAction(
       OnboardingStateMachine.validateTransition(currentStep, targetStep, formData);
     }
 
-    await saveStepModule(supabase, user.id, taxYear, sourceStep, formData);
-
     const completedSteps = getCompletedStepsForSave(
       existingProgress?.completed_steps,
       sourceStep,
@@ -143,7 +102,9 @@ export async function saveStepAction(
       step: mode === 'draft' ? currentStep : targetStep,
       completedSteps,
       completionPercentage,
-      draftData: toJson(formData),
+      // All durable onboarding values live in profiles.profile_data. The progress
+      // record deliberately stores only a small resume marker, not a second copy.
+      draftData: toJson({ lastEditedStep: sourceStep }),
       profilePatch,
       eventType: mode === 'draft' ? 'AUTO_SAVE' : 'STEP_COMPLETED',
       eventMetadata: {

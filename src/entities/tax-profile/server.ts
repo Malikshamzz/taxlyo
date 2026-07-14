@@ -74,9 +74,9 @@ function mergeOnboardingInput(
   const preferences = asJsonObject(profile.preferences);
   const onboardingPreferences = asJsonObject(preferences.onboarding);
   const onboardingSource = {
+    ...progressDraft,
     ...onboardingPreferences,
     ...profileData,
-    ...progressDraft,
   } as JsonObject;
   const summary = asJsonObject(onboardingSource.summary);
   const filing = asJsonObject(onboardingSource.filing);

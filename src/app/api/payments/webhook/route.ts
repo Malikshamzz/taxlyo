@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { billingPlanIdSchema } from "@/billing/plans";
@@ -25,11 +26,18 @@ function asJsonRecord(value: Json | null | undefined): Record<string, Json> {
   return value as Record<string, Json>;
 }
 
+function hasValidWebhookSecret(received: string | null, expected: string | undefined) {
+  if (!received || !expected) return false;
+  const receivedBuffer = Buffer.from(received);
+  const expectedBuffer = Buffer.from(expected);
+  return receivedBuffer.length === expectedBuffer.length && timingSafeEqual(receivedBuffer, expectedBuffer);
+}
+
 export async function POST(req: Request) {
   const secretHeader = (await headers()).get("x-webhook-secret");
   const expectedSecret = process.env.PAYMENTS_WEBHOOK_SECRET;
 
-  if (!expectedSecret || secretHeader !== expectedSecret) {
+  if (!hasValidWebhookSecret(secretHeader, expectedSecret)) {
     return NextResponse.json({ error: "Invalid webhook secret" }, { status: 403 });
   }
 

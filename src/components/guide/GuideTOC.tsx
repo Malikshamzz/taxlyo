@@ -15,13 +15,10 @@ interface GuideTOCProps {
 }
 
 function useTocItems(initialItems?: TocItem[], contentSelector?: string) {
-  const [items, setItems] = useState<TocItem[]>(initialItems ?? []);
+  const [discoveredItems, setDiscoveredItems] = useState<TocItem[]>([]);
 
   useEffect(() => {
-    if (initialItems && initialItems.length > 0) {
-      setItems(initialItems);
-      return;
-    }
+    if (initialItems && initialItems.length > 0) return;
 
     const container = contentSelector
       ? document.querySelector(contentSelector)
@@ -47,10 +44,11 @@ function useTocItems(initialItems?: TocItem[], contentSelector?: string) {
       })
       .filter((item) => item.id);
 
-    setItems(found);
+    const timer = window.setTimeout(() => setDiscoveredItems(found), 0);
+    return () => window.clearTimeout(timer);
   }, [initialItems, contentSelector]);
 
-  return items;
+  return initialItems && initialItems.length > 0 ? initialItems : discoveredItems;
 }
 
 function useActiveSection(items: TocItem[]) {
@@ -223,15 +221,12 @@ export function GuideTOC({ items: initialItems, contentSelector }: GuideTOCProps
   const [visitedIds, setVisitedIds] = useState<Set<string>>(new Set());
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Track visited sections
   useEffect(() => {
-    if (activeId) {
-      setVisitedIds((prev) => {
-        const next = new Set(prev);
-        next.add(activeId);
-        return next;
-      });
-    }
+    if (!activeId) return;
+    const timer = window.setTimeout(() => {
+      setVisitedIds((previous) => new Set(previous).add(activeId));
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [activeId]);
 
   const handleItemClick = useCallback(

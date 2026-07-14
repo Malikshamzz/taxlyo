@@ -11,7 +11,9 @@ export async function createClient() {
     {
       cookieOptions: {
         path: '/',
-        sameSite: 'strict',
+        // Lax preserves CSRF protection while allowing PKCE email and OAuth
+        // callback navigations to establish the refreshed session.
+        sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',
       },
       cookies: {

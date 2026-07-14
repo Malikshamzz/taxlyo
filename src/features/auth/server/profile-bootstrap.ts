@@ -14,6 +14,11 @@ export type BootstrappedProfile = Pick<
   | 'email'
   | 'full_name'
   | 'avatar_url'
+  | 'country'
+  | 'timezone'
+  | 'language'
+  | 'tax_residency'
+  | 'business_location'
   | 'state'
   | 'business_type'
   | 'income_range'
@@ -27,7 +32,7 @@ export type BootstrappedProfile = Pick<
 >;
 
 const PROFILE_COLUMNS =
-  'id, email, full_name, avatar_url, state, business_type, income_range, filing_status, profile_data, onboarding_status, onboarding_completed, onboarding_completed_at, profile_completion, preferences';
+  'id, email, full_name, avatar_url, country, timezone, language, tax_residency, business_location, state, business_type, income_range, filing_status, profile_data, onboarding_status, onboarding_completed, onboarding_completed_at, profile_completion, preferences';
 
 type ProfileInsertQuery = {
   select(columns: typeof PROFILE_COLUMNS): {
@@ -50,6 +55,11 @@ export function buildDefaultProfile(user: User): ProfileInsert {
     email: user.email ?? '',
     full_name: readUserMetadataString(user, 'full_name') ?? readUserMetadataString(user, 'name'),
     avatar_url: readUserMetadataString(user, 'avatar_url') ?? readUserMetadataString(user, 'picture'),
+    country: 'US',
+    timezone: 'UTC',
+    language: 'en',
+    tax_residency: 'US',
+    business_location: null,
     state: null,
     business_type: null,
     income_range: null,

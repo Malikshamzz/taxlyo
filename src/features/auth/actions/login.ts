@@ -19,7 +19,7 @@ export async function login(formData: FormData) {
   const { error } = await supabase.auth.signInWithPassword(parsed);
   if (error) {
     const params = new URLSearchParams({
-      error: error.message,
+      error: 'Invalid email or password.',
       redirect: nextPath,
     });
     redirect(`/auth/login?${params.toString()}`);
