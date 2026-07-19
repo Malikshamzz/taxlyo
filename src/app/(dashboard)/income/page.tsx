@@ -5,26 +5,30 @@ import {
   addIncomeEntry,
   deleteIncomeEntry,
   getIncomeEntries,
+  updateIncomeEntry,
 } from '@/features/income';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatCurrency } from '@/features/dashboard/utils/format';
-import { Trash2, Plus, Receipt } from 'lucide-react';
+import { Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 
 export const metadata = {
   title: 'Income Sources | Taxlyo',
-  description: 'Manage and categorize your self-employment and W2 income streams.',
+  description: 'Manage and categorize your income sources for tax planning.',
 };
+
+function dollars(cents: number | null | undefined) {
+  return cents == null ? '' : (cents / 100).toFixed(2);
+}
 
 export default async function IncomePage() {
   const entries = await getIncomeEntries();
-  const totalIncome = entries.reduce((sum, item) => sum + item.amount, 0);
+  const totalIncome = entries.reduce((sum, item) => sum + item.amountCents, 0);
 
   async function handleDelete(formData: FormData) {
     'use server';
-    const id = formData.get('id') as string;
-    await deleteIncomeEntry(id);
+    await deleteIncomeEntry(String(formData.get('id') ?? ''));
   }
 
   async function handleAdd(formData: FormData) {
@@ -32,130 +36,138 @@ export default async function IncomePage() {
     await addIncomeEntry(formData);
   }
 
+  async function handleUpdate(formData: FormData) {
+    'use server';
+    await updateIncomeEntry(formData);
+  }
+
   return (
     <DashboardShell>
       <PageHeader
         eyebrow="Income Streams"
-        title="Track and classify your revenue"
-        description="Review W-2, 1099-NEC, and other income sources dynamically linked to your tax simulations."
+        title="Track and classify your income"
+        description="Every source below feeds your tax-intelligence profile. Add, edit, or remove entries at any time."
       />
 
       <div className="grid gap-6 md:grid-cols-3">
-        {/* Metric Card */}
-        <div className="rounded-xl border bg-card text-card-foreground p-6 shadow-sm col-span-1">
+        <div className="col-span-1 rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
           <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Gross Revenue</span>
-            <h3 className="text-3xl font-bold mt-1 text-primary">{formatCurrency(totalIncome)}</h3>
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Gross income</span>
+            <h3 className="mt-1 text-3xl font-bold text-primary">{formatCurrency(totalIncome / 100)}</h3>
           </div>
-          <p className="text-xs text-muted-foreground mt-3">
-            Aggregated across all active simulation income sources.
-          </p>
+          <p className="mt-3 text-xs text-muted-foreground">Across {entries.length} income source{entries.length === 1 ? '' : 's'} for tax year 2026.</p>
         </div>
 
-        {/* Info Card */}
-        <div className="rounded-xl border bg-card text-card-foreground p-6 shadow-sm col-span-2 flex items-start space-x-4">
-          <div className="p-2 rounded-lg bg-primary/10 text-primary mt-1">
-            <Receipt className="h-5 w-5" />
-          </div>
+        <div className="col-span-2 flex items-start space-x-4 rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
+          <div className="mt-1 rounded-lg bg-primary/10 p-2 text-primary"><Receipt className="h-5 w-5" /></div>
           <div>
-            <h4 className="font-semibold">Income Optimization Note</h4>
-            <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-              Your self-employment tax (FICA) is computed directly on 1099 income streams after deductions. W-2 salary streams are taxed differently. Classifying sources correctly ensures accurate simulations.
+            <h4 className="font-semibold">Accurate inputs, better planning</h4>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              Keep gross pay, withholding, state, and recurring income current. Taxlyo uses this information when preparing planning scenarios.
             </p>
           </div>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px] mt-6">
-        {/* Income List */}
-        <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-border bg-muted/45">
-            <h3 className="font-semibold">Active Income Entries</h3>
-          </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
+          <div className="border-b border-border bg-muted/45 px-6 py-4"><h3 className="font-semibold">Income sources</h3></div>
           <div className="divide-y divide-border">
             {entries.length === 0 ? (
-              <div className="p-8 text-center text-muted-foreground">
-                No active income entries. Add your first revenue stream below.
-              </div>
-            ) : (
-              entries.map((item) => (
-                <div key={item.id} className="p-6 flex items-center justify-between gap-4">
+              <div className="p-8 text-center text-muted-foreground">No income sources yet. Add your first source to begin planning.</div>
+            ) : entries.map((item) => (
+              <div key={item.id} className="p-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <p className="font-semibold text-foreground">{item.description || 'Revenue Source'}</p>
+                    <p className="font-semibold text-foreground">{item.payerName || item.description || 'Income source'}</p>
                     <p className="text-xs text-muted-foreground">
-                      {INCOME_TYPE_LABELS[item.income_type]}
+                      {INCOME_TYPE_LABELS[item.incomeType]}{item.stateCode ? ` · ${item.stateCode}` : ''}{item.isRecurring ? ' · Recurring' : ''}
                     </p>
                   </div>
-                  <div className="flex items-center space-x-6">
-                    <span className="text-lg font-bold text-foreground">{formatCurrency(item.amount)}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-lg font-bold text-foreground">{formatCurrency(item.amountCents / 100)}</span>
                     <form action={handleDelete}>
                       <input type="hidden" name="id" value={item.id} />
-                      <Button
-                        type="submit"
-                        variant="ghost"
-                        size="icon"
-                        className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                      >
+                      <Button type="submit" variant="ghost" size="icon" aria-label={`Delete ${item.payerName || item.description || 'income source'}`} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </form>
                   </div>
                 </div>
-              ))
-            )}
+
+                <details className="mt-4 rounded-lg border border-border bg-muted/20 p-4">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary">
+                    <Pencil className="h-4 w-4" /> Edit source
+                  </summary>
+                  <form action={handleUpdate} className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <input type="hidden" name="id" value={item.id} />
+                    <IncomeFields item={item} prefix={`income-${item.id}`} />
+                    <div className="sm:col-span-2"><Button type="submit">Save changes</Button></div>
+                  </form>
+                </details>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Add Entry Card */}
-        <div className="rounded-xl border bg-card text-card-foreground p-6 shadow-sm h-fit">
-          <h3 className="font-semibold text-lg mb-4">Add Revenue Source</h3>
-          <form action={handleAdd} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="income_type">Income Classification</Label>
-              <select
-                id="income_type"
-                name="income_type"
-                required
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                {INCOME_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="amount">Gross Amount ($)</Label>
-              <Input
-                id="amount"
-                name="amount"
-                type="number"
-                placeholder="50000"
-                min="0"
-                step="0.01"
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="description">Source Description</Label>
-              <Input
-                id="description"
-                name="description"
-                type="text"
-                placeholder="Freelance Consulting Retainer"
-                required
-              />
-            </div>
-
-            <Button type="submit" className="w-full mt-2">
-              <Plus className="mr-2 h-4 w-4" /> Add Income Source
-            </Button>
+        <div className="h-fit rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
+          <h3 className="mb-4 text-lg font-semibold">Add income source</h3>
+          <form action={handleAdd} className="grid gap-4">
+            <IncomeFields prefix="new-income" />
+            <Button type="submit" className="mt-2 w-full"><Plus className="mr-2 h-4 w-4" /> Add income source</Button>
           </form>
         </div>
       </div>
     </DashboardShell>
+  );
+}
+
+function IncomeFields({
+  item,
+  prefix,
+}: {
+  item?: Awaited<ReturnType<typeof getIncomeEntries>>[number];
+  prefix: string;
+}) {
+  return (
+    <>
+      <div className="space-y-2">
+        <Label htmlFor={`${prefix}-type`}>Classification</Label>
+        <select id={`${prefix}-type`} name="income_type" defaultValue={item?.incomeType ?? '1099_nec'} required className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+          {INCOME_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${prefix}-amount`}>Gross amount ($)</Label>
+        <Input id={`${prefix}-amount`} name="amount" type="number" min="0" step="0.01" defaultValue={dollars(item?.amountCents)} required />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${prefix}-payer`}>Payer or employer</Label>
+        <Input id={`${prefix}-payer`} name="payer_name" maxLength={180} defaultValue={item?.payerName ?? ''} placeholder="Acme Inc." />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${prefix}-state`}>Income state</Label>
+        <Input id={`${prefix}-state`} name="state_code" maxLength={2} defaultValue={item?.stateCode ?? ''} placeholder="CA" className="uppercase" />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${prefix}-federal`}>Federal withholding ($)</Label>
+        <Input id={`${prefix}-federal`} name="federal_withheld" type="number" min="0" step="0.01" defaultValue={dollars(item?.federalTaxWithheldCents)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${prefix}-state-withheld`}>State withholding ($)</Label>
+        <Input id={`${prefix}-state-withheld`} name="state_withheld" type="number" min="0" step="0.01" defaultValue={dollars(item?.stateTaxWithheldCents)} />
+      </div>
+      <div className="space-y-2 sm:col-span-2">
+        <Label htmlFor={`${prefix}-description`}>Description</Label>
+        <Input id={`${prefix}-description`} name="description" maxLength={300} defaultValue={item?.description ?? ''} placeholder="Optional note or source detail" />
+      </div>
+      <div className="flex items-center gap-2 sm:col-span-2">
+        <input id={`${prefix}-recurring`} name="is_recurring" type="checkbox" defaultChecked={item?.isRecurring ?? false} className="size-4 rounded border-input" />
+        <Label htmlFor={`${prefix}-recurring`} className="font-normal">This income recurs</Label>
+        <select aria-label="Recurring frequency" name="recurring_frequency" defaultValue={item?.recurringFrequency ?? 'monthly'} className="ml-auto h-9 rounded-md border border-input bg-background px-2 text-sm">
+          <option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual</option>
+        </select>
+      </div>
+    </>
   );
 }

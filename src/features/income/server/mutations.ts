@@ -1,178 +1,151 @@
 'use server';
 
-import { createClient } from '@/services/supabase/server';
 import { revalidatePath } from 'next/cache';
-import { loadFullProfile } from '@/services/profile/profile.service';
-import type { IncomeEntryInsert, IncomeType, SimulationInsert } from '../types';
-import type { Json } from '@/types/database';
+import { createClient } from '@/services/supabase/server';
+import { loadFullProfile, saveModule } from '@/services/profile/profile.service';
+import type { IncomeSource, IncomeType } from '@/types/profile.types';
 
 const INCOME_TYPES = new Set<IncomeType>([
   'w2',
-  '1099_misc',
   '1099_nec',
-  'dividend',
-  'interest',
-  'capital_gains',
+  '1099_k',
+  '1099_misc',
+  'self_employment',
   'rental',
+  'royalties',
+  'dividends_ordinary',
+  'dividends_qualified',
+  'interest',
+  'crypto',
+  'stock_gains',
+  'stock_losses',
+  'foreign_income',
+  'unemployment',
+  'retirement_distribution',
+  'social_security',
+  'alimony',
+  'gambling',
+  'partnership_k1',
+  's_corp_k1',
+  'trust_k1',
   'other',
 ]);
 
-function parseIncomeType(value: FormDataEntryValue | null): IncomeType {
-  return typeof value === 'string' && INCOME_TYPES.has(value as IncomeType)
-    ? (value as IncomeType)
-    : 'other';
+function getString(formData: FormData, field: string) {
+  const value = formData.get(field);
+  return typeof value === 'string' ? value.trim() : '';
 }
 
-function createPrimarySimulation(userId: string): SimulationInsert {
+function parseMoneyCents(formData: FormData, field: string, fallback = 0) {
+  const value = getString(formData, field);
+  if (!value) return fallback;
+
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error(`${field.replace(/_/g, ' ')} must be a non-negative amount`);
+  }
+
+  return Math.round(amount * 100);
+}
+
+function parseIncomeType(formData: FormData): IncomeType {
+  const value = getString(formData, 'income_type');
+  if (!INCOME_TYPES.has(value as IncomeType)) {
+    throw new Error('Select a valid income classification');
+  }
+  return value as IncomeType;
+}
+
+function parseStateCode(formData: FormData) {
+  const value = getString(formData, 'state_code').toUpperCase();
+  return value || null;
+}
+
+function fromForm(formData: FormData, existing?: IncomeSource) {
+  const description = getString(formData, 'description');
+  const payerName = getString(formData, 'payer_name');
+  const isRecurring = formData.get('is_recurring') === 'on';
+
   return {
-    user_id: userId,
-    name: 'Primary Simulation',
-    tax_year: 2026,
-    status: 'active',
-    is_primary: true,
-    filing_status: 'single',
-    calculation_snapshot: {},
-    ai_context: {},
+    ...(existing ?? {}),
+    businessProfileId: existing?.businessProfileId ?? null,
+    incomeType: parseIncomeType(formData),
+    payerName: payerName || null,
+    amountCents: parseMoneyCents(formData, 'amount'),
+    federalTaxWithheldCents: parseMoneyCents(formData, 'federal_withheld'),
+    stateTaxWithheldCents: parseMoneyCents(formData, 'state_withheld'),
+    currency: 'USD',
+    stateCode: parseStateCode(formData),
+    locality: existing?.locality ?? null,
+    isRecurring,
+    recurringFrequency: isRecurring ? (getString(formData, 'recurring_frequency') || 'monthly') as IncomeSource['recurringFrequency'] : null,
+    taxYearEarned: 2026,
+    description: description || null,
+    dataSource: 'user_entered',
+    confidenceScore: 1,
+    sortOrder: existing?.sortOrder ?? 0,
+    metadata: existing?.metadata ?? { source: 'income_workspace' },
   };
 }
 
-function toCanonicalIncomeType(type: IncomeType) {
-  switch (type) {
-    case 'dividend':
-      return 'dividends_ordinary';
-    case 'capital_gains':
-      return 'stock_gains';
-    default:
-      return type;
-  }
+async function getWritableProfile() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error('Unauthorized');
+
+  const profile = await loadFullProfile(supabase, user.id, 2026);
+  return { supabase, user, profile };
 }
 
-function metadataObject(value: Json | null | undefined): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+function revalidateIncomePaths() {
+  revalidatePath('/income');
+  revalidatePath('/dashboard');
+  revalidatePath('/settings/profile');
 }
 
 export async function addIncomeEntry(formData: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Unauthorized');
+  const { supabase, user, profile } = await getWritableProfile();
+  const entry = fromForm(formData);
 
-  const type = parseIncomeType(formData.get('income_type'));
-  const amount = parseFloat(formData.get('amount') as string);
-  const description = formData.get('description') as string;
-  const amountCents = Math.round((Number.isFinite(amount) ? amount : 0) * 100);
+  await saveModule(
+    supabase,
+    user.id,
+    2026,
+    'income',
+    { sources: [...profile.income.sources, { ...entry, sortOrder: profile.income.sources.length }] },
+  );
+  revalidateIncomePaths();
+}
 
-  // 1. Get primary simulation or create one
-  let { data: primarySimulation } = await supabase
-    .from('simulations')
-    .select('id')
-    .eq('user_id', user.id)
-    .eq('is_primary', true)
-    .maybeSingle();
+export async function updateIncomeEntry(formData: FormData) {
+  const id = getString(formData, 'id');
+  if (!id) throw new Error('Income source id is required');
 
-  if (!primarySimulation) {
-    const { data: newSim, error: newSimError } = await supabase
-      .from('simulations')
-      .insert(createPrimarySimulation(user.id))
-      .select('id')
-      .single();
+  const { supabase, user, profile } = await getWritableProfile();
+  let found = false;
+  const sources = profile.income.sources.map((entry) => {
+    if (entry.id !== id) return entry;
+    found = true;
+    return fromForm(formData, entry);
+  });
 
-    if (newSimError) throw newSimError;
-    primarySimulation = newSim;
-  }
+  if (!found) throw new Error('Income source was not found');
 
-  const taxProfile = await loadFullProfile(supabase, user.id, 2026);
-  const { data: canonicalIncome, error: canonicalIncomeError } = await supabase
-    .from('income_sources')
-    .insert({
-      tax_profile_id: taxProfile.taxProfileId,
-      income_type: toCanonicalIncomeType(type),
-      payer_name: description || null,
-      amount_cents: amountCents,
-      federal_tax_withheld_cents: 0,
-      state_tax_withheld_cents: 0,
-      currency: 'USD',
-      state_code: taxProfile.stateResidency.periods.find((period) => period.isPrimary)?.stateCode ?? null,
-      is_recurring: false,
-      tax_year_earned: 2026,
-      description,
-      data_source: 'user_entered',
-      confidence_score: 0.85,
-      sort_order: taxProfile.income.sources.length,
-      metadata: { source: 'income_page' },
-    })
-    .select('id')
-    .single();
-
-  if (canonicalIncomeError || !canonicalIncome) {
-    throw canonicalIncomeError ?? new Error('Failed to create canonical income source');
-  }
-
-  // 2. Insert income entry
-  const incomeInsert: IncomeEntryInsert = {
-    simulation_id: primarySimulation.id,
-    income_type: type,
-    amount: Number.isFinite(amount) ? amount : 0,
-    description,
-    metadata: {
-      canonicalIncomeSourceId: canonicalIncome.id,
-      source: 'income_page',
-    },
-  };
-
-  const { error } = await supabase.from('simulation_income').insert(incomeInsert);
-
-  if (error) throw error;
-  revalidatePath('/income');
+  await saveModule(supabase, user.id, 2026, 'income', { sources });
+  revalidateIncomePaths();
 }
 
 export async function deleteIncomeEntry(id: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Unauthorized');
+  if (!id) throw new Error('Income source id is required');
 
-  const { data: simulations, error: simulationsError } = await supabase
-    .from('simulations')
-    .select('id')
-    .eq('user_id', user.id);
-
-  if (simulationsError) throw simulationsError;
-
-  const simulationIds = (simulations || []).map((simulation) => simulation.id);
-  if (simulationIds.length === 0) return;
-
-  const { data: incomeEntry, error: incomeFetchError } = await supabase
-    .from('simulation_income')
-    .select('metadata')
-    .eq('id', id)
-    .in('simulation_id', simulationIds)
-    .maybeSingle();
-
-  if (incomeFetchError) throw incomeFetchError;
-
-  const metadata = metadataObject(incomeEntry?.metadata);
-  const canonicalIncomeSourceId =
-    typeof metadata.canonicalIncomeSourceId === 'string' ? metadata.canonicalIncomeSourceId : null;
-
-  const { error } = await supabase
-    .from('simulation_income')
-    .delete()
-    .eq('id', id)
-    .in('simulation_id', simulationIds);
-
-  if (error) throw error;
-
-  if (canonicalIncomeSourceId) {
-    const { error: canonicalDeleteError } = await supabase
-      .from('income_sources')
-      .delete()
-      .eq('id', canonicalIncomeSourceId);
-
-    if (canonicalDeleteError) throw canonicalDeleteError;
+  const { supabase, user, profile } = await getWritableProfile();
+  const sources = profile.income.sources.filter((entry) => entry.id !== id);
+  if (sources.length === profile.income.sources.length) {
+    throw new Error('Income source was not found');
   }
 
-  revalidatePath('/income');
-  revalidatePath('/settings/profile');
-  revalidatePath('/dashboard');
+  await saveModule(supabase, user.id, 2026, 'income', { sources });
+  revalidateIncomePaths();
 }

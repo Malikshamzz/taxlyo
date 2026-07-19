@@ -256,7 +256,6 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
 
         markCompleted();
         router.replace(result.redirectUrl);
-        router.refresh();
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : 'Failed to complete onboarding');
       }

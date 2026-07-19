@@ -30,7 +30,15 @@ export default async function DashboardLayout({
     redirect('/onboarding');
   }
 
-  const taxProfileState = await loadCentralTaxProfileState(supabase, user, profile);
+  // The dashboard is available as soon as onboarding is complete. Planning
+  // state improves the experience, but a transient read failure must never
+  // turn into an inaccessible dashboard or a redirect loop.
+  let taxProfileState: Awaited<ReturnType<typeof loadCentralTaxProfileState>> | undefined;
+  try {
+    taxProfileState = await loadCentralTaxProfileState(supabase, user, profile);
+  } catch (error) {
+    console.error('[Dashboard] Failed to load central tax-profile state:', error);
+  }
 
   return (
     <div className="flex min-h-screen">

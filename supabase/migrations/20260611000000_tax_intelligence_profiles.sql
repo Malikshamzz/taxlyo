@@ -2,6 +2,40 @@
 -- Normalized profile module tables for the central source of truth.
 -- Every future engine reads from these tables.
 
+-- This policy helper is intentionally security-definer: profile-module RLS
+-- needs to resolve the parent tax profile without recursively evaluating the
+-- tax_profiles policy. It still authorizes only the profile owner or an active
+-- member of the owning organization.
+CREATE OR REPLACE FUNCTION public.can_access_tax_profile(profile_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.tax_profiles tp
+    WHERE tp.id = profile_id
+      AND (
+        tp.user_id = auth.uid()
+        OR (
+          tp.organization_id IS NOT NULL
+          AND EXISTS (
+            SELECT 1
+            FROM public.organization_members om
+            WHERE om.organization_id = tp.organization_id
+              AND om.user_id = auth.uid()
+              AND om.status = 'active'
+          )
+        )
+      )
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.can_access_tax_profile(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.can_access_tax_profile(uuid) TO authenticated;
+
 -- ============================================================
 -- 1. personal_profiles
 -- ============================================================

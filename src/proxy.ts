@@ -9,6 +9,7 @@ const PROTECTED_ROUTES = [
   "/tax-returns",
   "/documents",
   "/income",
+  "/assets",
   "/deductions",
   "/payments",
   "/reports",
