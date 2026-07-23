@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sanitizeRedirectPath } from "@/lib/env/site-url";
 import { updateSession } from "@/services/supabase/middleware";
+import {
+  canAccessAdminPath,
+  getAdminRole,
+  getRoleDefaultPath,
+} from "@/lib/auth/admin-rbac";
 
 const PROTECTED_ROUTES = [
   "/dashboard",
@@ -64,6 +69,17 @@ export async function proxy(request: NextRequest) {
     } else if (isAuthRedirectRoute && user) {
       const nextPath = sanitizeRedirectPath(request.nextUrl.searchParams.get("redirect"), "/dashboard");
       redirectUrl = new URL(nextPath, request.url);
+    } else if (pathname.startsWith('/admin') && user) {
+      // Admin RBAC Check
+      const role = getAdminRole(user);
+      if (!role) {
+        redirectUrl = new URL('/dashboard', request.url);
+      } else {
+        if (!canAccessAdminPath(role, pathname)) {
+          const defaultPath = getRoleDefaultPath(role);
+          redirectUrl = new URL(defaultPath, request.url);
+        }
+      }
     }
 
     if (redirectUrl) {

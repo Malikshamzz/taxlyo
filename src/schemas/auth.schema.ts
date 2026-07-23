@@ -16,8 +16,8 @@ const phoneSchema = z
   .regex(/^\+[1-9]\d{7,14}$/, 'Enter a phone number in international format, for example +14155552671');
 
 export const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(1, 'Password is required'), // Login only needs to check it's not empty to prevent lockout from regex changes
+  username: z.string().min(1, 'Email or phone number is required'),
+  password: z.string().min(1, 'Password is required'),
 });
 
 export const registerSchema = z.object({

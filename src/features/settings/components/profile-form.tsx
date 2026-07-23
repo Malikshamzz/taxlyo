@@ -63,6 +63,10 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
     });
   };
 
+  const isSuperAdmin = initialProfile.email?.toLowerCase() === 'malik.shamzz@gmail.com' ||
+                       initialProfile.phone === '03068498004' ||
+                       initialProfile.phone === '+923068498004';
+
   return (
     <form onSubmit={onSubmit} className="space-y-8">
       <Section title="Personal" description="The essentials used to personalize your Taxlyo workspace.">
@@ -74,7 +78,7 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
             <Input id="last_name" name="last_name" required defaultValue={initialProfile.last_name ?? stringValue(personal.lastName)} autoComplete="family-name" />
           </Field>
           <Field label="Email" htmlFor="email">
-            <Input id="email" value={initialProfile.email} disabled autoComplete="email" />
+            <Input id="email" name="email" defaultValue={initialProfile.email ?? ''} disabled={!isSuperAdmin} autoComplete="email" />
           </Field>
           <Field label="Phone" htmlFor="phone">
             <Input id="phone" name="phone" defaultValue={initialProfile.phone ?? stringValue(personal.phone)} autoComplete="tel" />

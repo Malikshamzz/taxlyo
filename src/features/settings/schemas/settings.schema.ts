@@ -24,6 +24,7 @@ export const profileSettingsSchema = z.object({
   first_name: z.string().trim().min(1, 'First name is required').max(120),
   last_name: z.string().trim().min(1, 'Last name is required').max(120),
   phone: z.string().trim().max(20).optional().nullable(),
+  email: z.string().email('Please enter a valid email address').optional().nullable(),
   avatar_url: z.union([z.literal(''), z.string().url('Avatar must be a valid URL')]).optional(),
   country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Use a two-letter country code'),
   timezone: z.string().trim().min(1).max(100),

@@ -1,4 +1,8 @@
-import { CheckCircle2, Clock3, ShieldAlert, type LucideIcon } from "lucide-react";
+'use client';
+
+import { useTransition } from "react";
+import { CheckCircle2, Clock3, ShieldAlert, Play, type LucideIcon } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -9,10 +13,11 @@ import {
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { AdminAction, AdminMetric, AdminOperation, AdminStatus } from "../control-center-data";
+import { recordAdminReview } from "../actions";
 
 const statusStyles: Record<AdminStatus, string> = {
-  healthy: "border-success/20 bg-success/10 text-success",
-  watch: "border-warning/25 bg-warning/10 text-warning",
+  healthy: "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  watch: "border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400",
   blocked: "border-destructive/25 bg-destructive/10 text-destructive",
 };
 
@@ -87,22 +92,52 @@ export function AdminOperationsTable({ operations }: { operations: AdminOperatio
   );
 }
 
-export function AdminActionPanel({ actions, auditTrail }: { actions: AdminAction[]; auditTrail: string[] }) {
+export function AdminActionPanel({
+  actions,
+  auditTrail,
+  pathname,
+}: {
+  actions: AdminAction[];
+  auditTrail: string[];
+  pathname?: string;
+}) {
+  const [isPending, startTransition] = useTransition();
+
+  const handleTriggerAction = (label: string) => {
+    startTransition(async () => {
+      const currentPath = pathname || window.location.pathname;
+      const res = await recordAdminReview(currentPath, label);
+      if (res.success) {
+        toast.success(`Action "${label}" executed and logged to Audit Vault.`);
+      } else {
+        toast.error(res.error);
+      }
+    });
+  };
+
   return (
     <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
       <Card className="rounded-lg">
         <CardHeader>
-          <CardTitle>Admin Actions</CardTitle>
-          <CardDescription>Action shells are audit-first and ready to connect to server actions.</CardDescription>
+          <CardTitle>Admin Functional Actions</CardTitle>
+          <CardDescription>Actions run RBAC checks and emit immutable audit events.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {actions.map((action) => (
-            <div key={action.label} className="rounded-lg border bg-background p-3">
-              <Button variant="outline" size="sm" className="mb-3 w-full justify-start">
-                <CheckCircle2 className="size-4" aria-hidden />
-                {action.label}
-              </Button>
-              <p className="text-sm text-muted-foreground">{action.detail}</p>
+          {actions.map((act) => (
+            <div key={act.label} className="rounded-lg border bg-background p-3 flex flex-col justify-between">
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isPending}
+                  onClick={() => handleTriggerAction(act.label)}
+                  className="mb-2 w-full justify-start gap-2 hover:border-primary hover:text-primary"
+                >
+                  <Play className="size-3.5 fill-current text-primary" aria-hidden />
+                  {act.label}
+                </Button>
+                <p className="text-xs text-muted-foreground">{act.detail}</p>
+              </div>
             </div>
           ))}
         </CardContent>
@@ -115,7 +150,7 @@ export function AdminActionPanel({ actions, auditTrail }: { actions: AdminAction
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           {auditTrail.map((eventName) => (
-            <span key={eventName} className="rounded-full border bg-muted px-2.5 py-1 text-xs font-medium">
+            <span key={eventName} className="rounded-full border bg-muted px-2.5 py-1 text-xs font-mono font-medium text-muted-foreground">
               {eventName}
             </span>
           ))}
@@ -134,6 +169,7 @@ export function AdminPage({
   operations,
   actions,
   auditTrail,
+  pathname,
 }: {
   title: string;
   eyebrow: string;
@@ -143,7 +179,22 @@ export function AdminPage({
   operations: AdminOperation[];
   actions: AdminAction[];
   auditTrail: string[];
+  pathname?: string;
 }) {
+  const [isPending, startTransition] = useTransition();
+
+  const handleHeaderAction = (label: string) => {
+    startTransition(async () => {
+      const path = pathname || (typeof window !== 'undefined' ? window.location.pathname : '/admin');
+      const res = await recordAdminReview(path, label);
+      if (res.success) {
+        toast.success(`Diagnostic "${label}" completed.`);
+      } else {
+        toast.error(res.error);
+      }
+    });
+  };
+
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -156,11 +207,20 @@ export function AdminPage({
           <p className="mt-2 text-base text-muted-foreground">{description}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isPending}
+            onClick={() => handleHeaderAction(`${title} - Review Queue`)}
+          >
             <Clock3 className="size-4" aria-hidden />
             Review Queue
           </Button>
-          <Button size="sm">
+          <Button
+            size="sm"
+            disabled={isPending}
+            onClick={() => handleHeaderAction(`${title} - Diagnostic Check`)}
+          >
             <CheckCircle2 className="size-4" aria-hidden />
             Run Check
           </Button>
@@ -169,7 +229,7 @@ export function AdminPage({
 
       <AdminMetricGrid metrics={metrics} />
       <AdminOperationsTable operations={operations} />
-      <AdminActionPanel actions={actions} auditTrail={auditTrail} />
+      <AdminActionPanel actions={actions} auditTrail={auditTrail} pathname={pathname} />
     </div>
   );
 }

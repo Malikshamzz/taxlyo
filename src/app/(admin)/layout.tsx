@@ -2,14 +2,22 @@ import Link from "next/link";
 import { adminNav } from "@/config/navigation";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, getAdminRole, ROUTE_PERMISSIONS } from "@/lib/auth/require-admin";
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const role = getAdminRole(admin) || 'developer-admin';
+
+  // Filter navigation items based on active role permissions
+  const filteredNav = adminNav.filter((item) => {
+    const allowedRoles = ROUTE_PERMISSIONS[item.href];
+    if (!allowedRoles) return role === 'super-admin';
+    return allowedRoles.includes(role);
+  });
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -18,8 +26,8 @@ export default async function AdminLayout({
           <BrandLogo priority imageClassName="size-8" textClassName="text-lg" />
           <div className="flex items-center gap-3">
             <ThemeSwitcher variant="outline" />
-            <div className="rounded-full border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
-              Internal operations
+            <div className="rounded-full border bg-background px-3 py-1 text-xs font-semibold uppercase tracking-wider text-primary shadow-sm">
+              {role.replace('-', ' ')}
             </div>
           </div>
         </div>
@@ -27,8 +35,8 @@ export default async function AdminLayout({
 
       <div className="mx-auto grid max-w-[1600px] gap-4 px-4 py-4 lg:grid-cols-[260px_1fr] lg:px-6">
         <aside className="lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]">
-          <nav className="grid max-h-[calc(100vh-2rem)] gap-1 overflow-y-auto rounded-lg border bg-card p-2">
-            {adminNav.map((item) => {
+          <nav className="grid max-h-[calc(100vh-2rem)] gap-1 overflow-y-auto rounded-lg border bg-card p-2 shadow-sm">
+            {filteredNav.map((item) => {
               const Icon = item.icon;
               return (
                 <Link

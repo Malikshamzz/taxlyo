@@ -13,6 +13,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Loader2 } from 'lucide-react';
 import { OAuthButtons } from '@/features/auth/components/oauth-buttons';
 
+import { motion } from 'framer-motion';
+
 export function LoginForm() {
   const searchParams = useSearchParams();
   const errorParam = searchParams.get('error');
@@ -20,11 +22,12 @@ export function LoginForm() {
 
   const [serverError, setServerError] = useState<string | null>(errorParam);
   const [isPending, startTransition] = useTransition();
+  const [activeTab, setActiveTab] = useState<'email' | 'phone'>('email');
 
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: '',
+      username: '',
       password: '',
     },
   });
@@ -34,14 +37,13 @@ export function LoginForm() {
     startTransition(async () => {
       try {
         const formData = new FormData();
-        formData.append('email', data.email);
+        formData.append('username', data.username);
         formData.append('password', data.password);
         if (redirectParam) {
           formData.append('redirect', redirectParam);
         }
         await login(formData);
       } catch (error) {
-        // Since Server Actions might redirect, error catching handles cases where redirect doesn't happen
         if (error instanceof Error && error.message !== 'NEXT_REDIRECT') {
           setServerError(error.message);
         }
@@ -58,18 +60,61 @@ export function LoginForm() {
           </Alert>
         )}
 
+        <div className="flex rounded-lg border bg-muted p-1 text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('email');
+              form.setValue('username', '');
+            }}
+            className={`relative w-full rounded-md py-1.5 text-sm font-medium transition-all ${
+              activeTab === 'email' ? 'text-foreground font-semibold' : ''
+            }`}
+          >
+            {activeTab === 'email' && (
+              <motion.div
+                layoutId="active-login-tab"
+                className="absolute inset-0 rounded-md bg-background shadow-sm"
+                transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+              />
+            )}
+            <span className="relative z-10">Email Address</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('phone');
+              form.setValue('username', '');
+            }}
+            className={`relative w-full rounded-md py-1.5 text-sm font-medium transition-all ${
+              activeTab === 'phone' ? 'text-foreground font-semibold' : ''
+            }`}
+          >
+            {activeTab === 'phone' && (
+              <motion.div
+                layoutId="active-login-tab"
+                className="absolute inset-0 rounded-md bg-background shadow-sm"
+                transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+              />
+            )}
+            <span className="relative z-10">Phone Number</span>
+          </button>
+        </div>
+
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="username">
+            {activeTab === 'email' ? 'Email Address' : 'Phone Number'}
+          </Label>
           <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            placeholder="name@example.com"
-            {...form.register('email')}
-            aria-invalid={!!form.formState.errors.email}
+            id="username"
+            type={activeTab === 'email' ? 'email' : 'text'}
+            autoComplete={activeTab === 'email' ? 'email' : 'tel'}
+            placeholder={activeTab === 'email' ? 'name@example.com' : '03068498004'}
+            {...form.register('username')}
+            aria-invalid={!!form.formState.errors.username}
           />
-          {form.formState.errors.email && (
-            <p className="text-sm text-destructive">{form.formState.errors.email.message}</p>
+          {form.formState.errors.username && (
+            <p className="text-sm text-destructive">{form.formState.errors.username.message}</p>
           )}
         </div>
 

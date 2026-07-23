@@ -15,6 +15,20 @@ function asJsonObject(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function normalizePhone(phone: string): string {
+  let cleaned = phone.replace(/\s+/g, '').replace(/[-\(\)]/g, '');
+  if (cleaned.startsWith('0')) {
+    cleaned = '+92' + cleaned.substring(1);
+  } else if (!cleaned.startsWith('+')) {
+    if (cleaned.startsWith('3') && cleaned.length === 10) {
+      cleaned = '+92' + cleaned;
+    } else {
+      cleaned = '+' + cleaned;
+    }
+  }
+  return cleaned;
+}
+
 export async function updateProfile(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -24,6 +38,7 @@ export async function updateProfile(formData: FormData) {
     first_name: textValue(formData.get('first_name')),
     last_name: textValue(formData.get('last_name')),
     phone: textValue(formData.get('phone')) || null,
+    email: textValue(formData.get('email')) || null,
     avatar_url: textValue(formData.get('avatar_url')),
     country: textValue(formData.get('country')),
     timezone: textValue(formData.get('timezone')),
@@ -35,6 +50,20 @@ export async function updateProfile(formData: FormData) {
     income_range: textValue(formData.get('income_range')) || null,
     filing_status: textValue(formData.get('filing_status')) || null,
   });
+
+  const normalizedPhoneVal = parsed.phone ? normalizePhone(parsed.phone) : null;
+
+  // Update Supabase Auth email if it has changed
+  if (parsed.email && parsed.email !== user.email) {
+    const { error: authEmailError } = await supabase.auth.updateUser({ email: parsed.email });
+    if (authEmailError) throw new Error(`Unable to update auth email: ${authEmailError.message}`);
+  }
+
+  // Update Supabase Auth phone if it has changed
+  if (normalizedPhoneVal && normalizedPhoneVal !== user.phone) {
+    const { error: authPhoneError } = await supabase.auth.updateUser({ phone: normalizedPhoneVal });
+    if (authPhoneError) throw new Error(`Unable to update auth phone: ${authPhoneError.message}`);
+  }
 
   const { data: existingProfile, error: fetchError } = await supabase
     .from('profiles')
@@ -55,8 +84,8 @@ export async function updateProfile(formData: FormData) {
       ...personal,
       firstName: parsed.first_name,
       lastName: parsed.last_name,
-      phone: parsed.phone,
-      email: user.email ?? existingEmail,
+      phone: normalizedPhoneVal,
+      email: parsed.email ?? user.email ?? existingEmail,
     },
     filing: { ...filing, filingStatus: parsed.filing_status },
     summary: {
@@ -75,7 +104,8 @@ export async function updateProfile(formData: FormData) {
       full_name: `${parsed.first_name} ${parsed.last_name}`,
       first_name: parsed.first_name,
       last_name: parsed.last_name,
-      phone: parsed.phone,
+      phone: normalizedPhoneVal,
+      email: parsed.email ?? user.email,
       avatar_url: parsed.avatar_url || null,
       country: parsed.country,
       timezone: parsed.timezone,

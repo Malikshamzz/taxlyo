@@ -285,6 +285,76 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['audit_logs']['Insert']>
         Relationships: []
       }
+      admin_feature_flags: {
+        Row: {
+          id: string
+          key: string
+          label: string
+          enabled: boolean
+          rollout_pct: number
+          description: string | null
+          is_kill_switch: boolean
+          updated_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['admin_feature_flags']['Row'],
+          | 'id'
+          | 'enabled'
+          | 'rollout_pct'
+          | 'description'
+          | 'is_kill_switch'
+          | 'updated_by'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['admin_feature_flags']['Insert']>
+        Relationships: []
+      }
+      admin_notifications: {
+        Row: {
+          id: string
+          title: string
+          body: string
+          type: 'announcement' | 'maintenance' | 'security' | 'billing' | 'product'
+          audience: 'all' | 'users' | 'admins'
+          status: 'draft' | 'published' | 'archived'
+          created_by: string | null
+          published_at: string | null
+          expires_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['admin_notifications']['Row'],
+          | 'id'
+          | 'type'
+          | 'audience'
+          | 'status'
+          | 'created_by'
+          | 'published_at'
+          | 'expires_at'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['admin_notifications']['Insert']>
+        Relationships: []
+      }
+      admin_action_rate_limits: {
+        Row: {
+          actor_user_id: string
+          action: string
+          window_started_at: string
+          attempts: number
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['admin_action_rate_limits']['Row'],
+          'attempts'
+        >
+        Update: Partial<Database['public']['Tables']['admin_action_rate_limits']['Insert']>
+        Relationships: []
+      }
       organizations: {
         Row: {
           id: string
@@ -1537,6 +1607,10 @@ export interface Database {
       can_access_business_entity: {
         Args: { entity_id: string }
         Returns: boolean
+      }
+      consume_admin_action_rate_limit: {
+        Args: { p_actor_user_id: string; p_action: string; p_limit: number }
+        Returns: undefined
       }
     }
   }
