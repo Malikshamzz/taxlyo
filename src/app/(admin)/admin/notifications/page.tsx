@@ -11,5 +11,5 @@ export default async function Page() {
   const { role } = await requireAdminRole(['super-admin', 'marketing-admin']);
   const { notifications, total } = await getAdminNotifications(1, 25);
 
-  return <NotificationsDashboard initialNotifications={notifications} totalCount={total} actorRole={role} />;
+  return <NotificationsDashboard notifications={notifications} total={total} actorRole={role} />;
 }

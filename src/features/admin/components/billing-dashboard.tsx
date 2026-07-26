@@ -1,21 +1,22 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { CreditCard, DollarSign, RefreshCw, AlertCircle, CheckCircle, RotateCcw } from 'lucide-react';
+import { CreditCard, DollarSign, AlertCircle, CheckCircle, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { AdminStatCard } from './admin-stat-card';
 import { AdminDataTable, Column } from './admin-data-table';
 import { AdminActionModal } from './admin-action-modal';
-import { refundPayment, recordAdminReview } from '../actions';
+import { refundPayment } from '../actions';
 
 interface PaymentRecord {
   id: string;
   user_id: string;
   amount: number;
   currency: string;
-  status: 'succeeded' | 'failed' | 'refunded';
-  provider: string;
+  status: 'pending' | 'paid' | 'failed' | 'refunded';
+  provider: string | null;
+  provider_payment_id: string | null;
   created_at: string;
 }
 
@@ -26,15 +27,7 @@ interface BillingDashboardProps {
 }
 
 export function BillingDashboard({ payments: initialPayments, total, actorRole }: BillingDashboardProps) {
-  const [payments, setPayments] = useState<PaymentRecord[]>(
-    initialPayments.length > 0
-      ? initialPayments
-      : [
-          { id: 'pay_9011', user_id: 'usr_101', amount: 14900, currency: 'usd', status: 'succeeded', provider: 'stripe', created_at: '2026-07-23T11:00:00Z' },
-          { id: 'pay_9012', user_id: 'usr_102', amount: 1900, currency: 'usd', status: 'succeeded', provider: 'stripe', created_at: '2026-07-23T10:15:00Z' },
-          { id: 'pay_9013', user_id: 'usr_103', amount: 1900, currency: 'usd', status: 'failed', provider: 'stripe', created_at: '2026-07-23T09:30:00Z' },
-        ]
-  );
+  const [payments, setPayments] = useState<PaymentRecord[]>(initialPayments);
   const [selectedPayment, setSelectedPayment] = useState<PaymentRecord | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -77,14 +70,14 @@ export function BillingDashboard({ payments: initialPayments, total, actorRole }
       cell: (row) => (
         <span
           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium border ${
-            row.status === 'succeeded'
+            row.status === 'paid'
               ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
               : row.status === 'failed'
               ? 'bg-rose-500/10 text-rose-500 border-rose-500/20'
               : 'bg-amber-500/10 text-amber-500 border-amber-500/20'
           }`}
         >
-          {row.status === 'succeeded' ? <CheckCircle className="size-3" /> : <AlertCircle className="size-3" />}
+          {row.status === 'paid' ? <CheckCircle className="size-3" /> : <AlertCircle className="size-3" />}
           {row.status}
         </span>
       ),
@@ -98,7 +91,7 @@ export function BillingDashboard({ payments: initialPayments, total, actorRole }
       className: 'text-right',
       cell: (row) => (
         <div className="flex items-center justify-end gap-1.5">
-          {row.status === 'succeeded' && (
+          {actorRole === 'super-admin' && row.status === 'paid' && row.provider?.toLowerCase() === 'stripe' && row.provider_payment_id?.startsWith('pi_') && (
             <Button variant="outline" size="xs" onClick={() => handleRefundClick(row)}>
               <RotateCcw className="size-3 mr-1" />
               Refund
@@ -119,21 +112,21 @@ export function BillingDashboard({ payments: initialPayments, total, actorRole }
           </div>
           <h1 className="text-3xl font-semibold tracking-normal">Billing & Payments</h1>
           <p className="mt-2 text-base text-muted-foreground">
-            Monitor transactions, issue Stripe refunds, grant manual sub overrides, and audit failed charges.
+            View payment records. The permanently designated Super Admin can issue an audited Stripe PaymentIntent refund.
           </p>
         </div>
       </header>
 
       <div className="grid gap-4 sm:grid-cols-4">
         <AdminStatCard title="Total Payments" value={total || payments.length} status="healthy" icon={DollarSign} />
-        <AdminStatCard title="Successful Charges" value={payments.filter((p) => p.status === 'succeeded').length} status="healthy" icon={CheckCircle} />
+        <AdminStatCard title="Paid Charges" value={payments.filter((p) => p.status === 'paid').length} status="healthy" icon={CheckCircle} />
         <AdminStatCard title="Failed Payments" value={payments.filter((p) => p.status === 'failed').length} status="watch" icon={AlertCircle} />
         <AdminStatCard title="Refunded Charges" value={payments.filter((p) => p.status === 'refunded').length} status="neutral" icon={RotateCcw} />
       </div>
 
       <AdminDataTable
         title="Payment Transactions"
-        description="Real-time transaction history connected to payment gateways."
+        description="Recorded payment activity. Unsupported provider references remain read-only."
         columns={columns}
         data={payments}
       />

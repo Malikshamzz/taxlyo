@@ -10,7 +10,7 @@ import {
 } from './admin-rbac';
 
 export { getAdminRole, getRoleDefaultPath, type AdminRole } from './admin-rbac';
-export { ROUTE_PERMISSIONS } from './admin-rbac';
+export { canAccessAdminPath, ROUTE_PERMISSIONS } from './admin-rbac';
 
 export class AdminAuthorizationError extends Error {
   constructor(

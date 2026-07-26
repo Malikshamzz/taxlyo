@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { getAdminRole, ROUTE_PERMISSIONS } from '@/lib/auth/require-admin';
+import {
+  canAccessAdminPath,
+  getAdminRole,
+  ROUTE_PERMISSIONS,
+} from '@/lib/auth/require-admin';
 import type { User } from '@supabase/supabase-js';
 
 describe('RBAC Authorization Rules', () => {
@@ -51,6 +55,11 @@ describe('RBAC Authorization Rules', () => {
     expect(getAdminRole(standardUserWithMeta)).toBeNull();
   });
 
+  it('never allows metadata to create another Super Admin', () => {
+    const forgedSuperAdmin = createMockUser('attacker@example.com', undefined, 'super-admin');
+    expect(getAdminRole(forgedSuperAdmin)).toBeNull();
+  });
+
   it('should verify route permission mappings', () => {
     // Super admin should be allowed everywhere
     expect(ROUTE_PERMISSIONS['/admin/access']).toContain('super-admin');
@@ -70,5 +79,14 @@ describe('RBAC Authorization Rules', () => {
     expect(ROUTE_PERMISSIONS['/admin/users']).toContain('support-admin');
     expect(ROUTE_PERMISSIONS['/admin/support']).toContain('support-admin');
     expect(ROUTE_PERMISSIONS['/admin/security']).not.toContain('support-admin');
+  });
+
+  it('enforces the least-privileged paths across nested admin routes', () => {
+    expect(canAccessAdminPath('marketing-admin', '/admin/seo/technical')).toBe(true);
+    expect(canAccessAdminPath('marketing-admin', '/admin/users')).toBe(false);
+    expect(canAccessAdminPath('developer-admin', '/admin/feature-flags')).toBe(true);
+    expect(canAccessAdminPath('developer-admin', '/admin/security')).toBe(false);
+    expect(canAccessAdminPath('support-admin', '/admin/billing')).toBe(true);
+    expect(canAccessAdminPath('support-admin', '/admin/revenue')).toBe(false);
   });
 });

@@ -71,7 +71,7 @@ export async function getAuditLog(input: { page?: number; pageSize?: number; act
 
   let query = admin
     .from('audit_logs')
-    .select('id, user_id, actor_user_id, action, entity_type, entity_id, old_data, new_data, created_at', { count: 'exact' })
+    .select('id, user_id, action, entity_type, entity_id, old_data, new_data, created_at', { count: 'exact' })
     .order('created_at', { ascending: false });
   if (action) query = query.eq('action', action);
   if (entityType) query = query.eq('entity_type', entityType);
@@ -127,13 +127,7 @@ export async function getFeatureFlags() {
     .select('*')
     .order('key');
   if (error) {
-    // Fallback if table doesn't exist yet in Supabase
-    return [
-      { id: '1', key: 'tax_engine_v2', label: 'Tax Engine V2', enabled: true, rollout_pct: 100, is_kill_switch: false, description: 'Next-gen calculation core' },
-      { id: '2', key: 'ai_copilot', label: 'AI Tax Assistant', enabled: true, rollout_pct: 50, is_kill_switch: false, description: 'LLM tax advisory integration' },
-      { id: '3', key: 'ocr_extraction', label: 'W2/1099 OCR Scanner', enabled: false, rollout_pct: 0, is_kill_switch: false, description: 'Document text recognition' },
-      { id: '4', key: 'kill_switch_tax_calc', label: 'Global Tax Calc Kill Switch', enabled: false, rollout_pct: 0, is_kill_switch: true, description: 'Emergency calculation freeze' },
-    ];
+    throw new Error(`Failed to load feature flags: ${error.message}`);
   }
   return data ?? [];
 }
@@ -149,7 +143,7 @@ export async function getAdminNotifications(page = 1, pageSize = 25) {
     .order('created_at', { ascending: false })
     .range((parsedPage - 1) * parsedPageSize, parsedPage * parsedPageSize - 1);
   if (error) {
-    return { notifications: [], total: 0, page: parsedPage, pageSize: parsedPageSize };
+    throw new Error(`Failed to load notifications: ${error.message}`);
   }
   return { notifications: data ?? [], total: count ?? 0, page: parsedPage, pageSize: parsedPageSize };
 }

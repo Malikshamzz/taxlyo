@@ -21,19 +21,15 @@ interface NotificationRecord {
   created_at: string;
 }
 
+type NotificationType = 'announcement' | 'maintenance' | 'security' | 'billing' | 'product';
+type NotificationAudience = 'all' | 'users' | 'admins';
+
 export function NotificationsDashboard({ notifications: initialNotifs, total, actorRole }: { notifications: NotificationRecord[]; total: number; actorRole: string }) {
-  const [notifications, setNotifications] = useState<NotificationRecord[]>(
-    initialNotifs.length > 0
-      ? initialNotifs
-      : [
-          { id: 'notif_1', title: '2025 Tax Season Preparation Guide Live', body: 'Read our updated state and federal deduction changes.', type: 'announcement', audience: 'all', status: 'published', created_at: '2026-07-23T10:00:00Z' },
-          { id: 'notif_2', title: 'Scheduled Database Maintenance', body: 'Brief 5 min window of read-only mode tonight at 2 AM EST.', type: 'maintenance', audience: 'users', status: 'published', created_at: '2026-07-22T14:00:00Z' },
-        ]
-  );
+  const [notifications, setNotifications] = useState<NotificationRecord[]>(initialNotifs);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [type, setType] = useState<'announcement' | 'maintenance' | 'security' | 'billing' | 'product'>('announcement');
-  const [audience, setAudience] = useState<'all' | 'users' | 'admins'>('all');
+  const [type, setType] = useState<NotificationType>('announcement');
+  const [audience, setAudience] = useState<NotificationAudience>('all');
   const [isPending, startTransition] = useTransition();
 
   const handleBroadcast = (e: React.FormEvent) => {
@@ -132,7 +128,7 @@ export function NotificationsDashboard({ notifications: initialNotifs, total, ac
                   <select
                     id="type"
                     value={type}
-                    onChange={(e) => setType(e.target.value as any)}
+                    onChange={(e) => setType(e.target.value as NotificationType)}
                     className="w-full rounded-md border bg-background p-2 text-sm"
                   >
                     <option value="announcement">Announcement</option>
@@ -147,7 +143,7 @@ export function NotificationsDashboard({ notifications: initialNotifs, total, ac
                   <select
                     id="audience"
                     value={audience}
-                    onChange={(e) => setAudience(e.target.value as any)}
+                    onChange={(e) => setAudience(e.target.value as NotificationAudience)}
                     className="w-full rounded-md border bg-background p-2 text-sm"
                   >
                     <option value="all">All Users</option>

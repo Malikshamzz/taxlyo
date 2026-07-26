@@ -7,7 +7,11 @@ import {
   AdminAuthorizationError,
   requireAdminRole,
 } from '@/lib/auth/require-admin';
-import { isPermanentSuperAdmin, type AdminRole } from '@/lib/auth/admin-rbac';
+import {
+  getAllowedRolesForAdminPath,
+  isPermanentSuperAdmin,
+  type AdminRole,
+} from '@/lib/auth/admin-rbac';
 import { createAdminClient } from '@/services/supabase/admin';
 import { logAdminAction } from '@/lib/admin/admin-audit';
 
@@ -16,7 +20,7 @@ export type AdminActionResult<T = undefined> =
   | { success: false; error: string };
 
 const userIdSchema = z.string().uuid();
-const reasonSchema = z.string().trim().min(5).max(500);
+const reasonSchema = z.string().trim().min(10).max(500);
 const roleSchema = z.enum(['none', 'marketing-admin', 'developer-admin', 'support-admin']);
 
 function safeErrorMessage(error: unknown) {
@@ -35,16 +39,13 @@ async function executeAdminAction<T>(operation: () => Promise<T>): Promise<Admin
 }
 
 async function consumeRateLimit(actorUserId: string, action: string, limitPerHour: number) {
-  try {
-    const admin = createAdminClient();
-    await admin.rpc('consume_admin_action_rate_limit', {
-      p_actor_user_id: actorUserId,
-      p_action: action,
-      p_limit: limitPerHour,
-    });
-  } catch {
-    // Graceful continuation if rpc not available
-  }
+  const admin = createAdminClient();
+  const { error } = await admin.rpc('consume_admin_action_rate_limit', {
+    p_actor_user_id: actorUserId,
+    p_action: action,
+    p_limit: limitPerHour,
+  });
+  if (error) throw new Error(`Administrative action was blocked: ${error.message}`);
 }
 
 async function getMutableTarget(userId: string, actorUserId: string) {
@@ -198,7 +199,7 @@ export async function deleteUser(
 }
 
 const featureFlagSchema = z.object({
-  id: z.string(),
+  id: z.string().uuid(),
   enabled: z.boolean(),
   rolloutPct: z.number().int().min(0).max(100),
   reason: reasonSchema,
@@ -207,14 +208,30 @@ const featureFlagSchema = z.object({
 export async function updateFeatureFlag(input: unknown): Promise<AdminActionResult<{ id: string }>> {
   return executeAdminAction(async () => {
     const payload = featureFlagSchema.parse(input);
-    const { user: actor } = await requireAdminRole(['super-admin', 'developer-admin']);
-    
+    const { user: actor, role } = await requireAdminRole(['super-admin', 'developer-admin']);
+    const admin = createAdminClient();
+    const { data: existing, error: lookupError } = await admin
+      .from('admin_feature_flags')
+      .select('id, enabled, rollout_pct, is_kill_switch')
+      .eq('id', payload.id)
+      .single();
+    if (lookupError || !existing) throw new Error('Feature flag was not found.');
+    if (existing.is_kill_switch && role !== 'super-admin') {
+      throw new Error('Only the permanently designated Super Admin can change a kill switch.');
+    }
+    await consumeRateLimit(actor.id, 'FEATURE_FLAG_UPDATED', existing.is_kill_switch ? 5 : 30);
+    const { error: updateError } = await admin
+      .from('admin_feature_flags')
+      .update({ enabled: payload.enabled, rollout_pct: payload.rolloutPct, updated_by: actor.id })
+      .eq('id', payload.id);
+    if (updateError) throw new Error(`Failed to update feature flag: ${updateError.message}`);
+
     await logAdminAction({
       actorUserId: actor.id,
       action: 'FEATURE_FLAG_UPDATED',
       entityType: 'admin_feature_flag',
       entityId: payload.id,
-      before: { enabled: !payload.enabled },
+      before: { enabled: existing.enabled, rolloutPct: existing.rollout_pct },
       after: { enabled: payload.enabled, rolloutPct: payload.rolloutPct, reason: payload.reason },
     });
     revalidatePath('/admin/feature-flags');
@@ -235,35 +252,110 @@ export async function createAdminNotification(input: unknown): Promise<AdminActi
   return executeAdminAction(async () => {
     const payload = notificationSchema.parse(input);
     const { user: actor } = await requireAdminRole(['super-admin', 'marketing-admin']);
-    const notifId = `notif-${Date.now()}`;
+    const admin = createAdminClient();
+    await consumeRateLimit(actor.id, 'ADMIN_NOTIFICATION_CREATED', 20);
+    const { data: notification, error: insertError } = await admin
+      .from('admin_notifications')
+      .insert({
+        title: payload.title,
+        body: payload.body,
+        type: payload.type,
+        audience: payload.audience,
+        status: payload.publish ? 'published' : 'draft',
+        published_at: payload.publish ? new Date().toISOString() : null,
+        created_by: actor.id,
+      })
+      .select('id')
+      .single();
+    if (insertError || !notification) {
+      throw new Error(`Failed to create notification: ${insertError?.message ?? 'no record returned'}`);
+    }
 
     await logAdminAction({
       actorUserId: actor.id,
       action: 'ADMIN_NOTIFICATION_CREATED',
       entityType: 'admin_notification',
-      entityId: notifId,
+      entityId: notification.id,
       before: {},
       after: { title: payload.title, type: payload.type, audience: payload.audience, status: payload.publish ? 'published' : 'draft' },
     });
     revalidatePath('/admin/notifications');
-    return { id: notifId };
+    return { id: notification.id };
   });
 }
 
 /** Domain specific admin mutations */
 export async function refundPayment(paymentId: string, reason: string): Promise<AdminActionResult> {
   return executeAdminAction(async () => {
-    const pId = z.string().min(1).parse(paymentId);
+    const pId = userIdSchema.parse(paymentId);
     const validatedReason = reasonSchema.parse(reason);
-    const { user: actor } = await requireAdminRole(['super-admin', 'support-admin']);
+    const { user: actor } = await requireAdminRole(['super-admin']);
+    const admin = createAdminClient();
+    const { data: payment, error: paymentError } = await admin
+      .from('payments')
+      .select('id, status, provider, provider_payment_id, amount, currency')
+      .eq('id', pId)
+      .single();
+    if (paymentError || !payment) throw new Error('Payment was not found.');
+    if (payment.status !== 'paid') throw new Error('Only settled payments can be refunded.');
+    if (payment.provider?.toLowerCase() !== 'stripe' || !payment.provider_payment_id?.startsWith('pi_')) {
+      throw new Error('This payment cannot be refunded automatically because it lacks a verified Stripe PaymentIntent ID.');
+    }
+
+    const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+    if (!stripeSecretKey) throw new Error('Stripe refunds are not configured in this environment.');
+    await consumeRateLimit(actor.id, 'PAYMENT_REFUNDED', 5);
+    await logAdminAction({
+      actorUserId: actor.id,
+      action: 'PAYMENT_REFUND_REQUESTED',
+      entityType: 'payment',
+      entityId: payment.id,
+      before: { status: payment.status, amount: payment.amount, currency: payment.currency },
+      after: { requested: true, reason: validatedReason },
+    });
+
+    const body = new URLSearchParams({
+      payment_intent: payment.provider_payment_id,
+      'metadata[taxlyo_payment_id]': payment.id,
+      'metadata[requested_by]': actor.id,
+    });
+    const stripeResponse = await fetch('https://api.stripe.com/v1/refunds', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${stripeSecretKey}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Idempotency-Key': `taxlyo-admin-refund-${payment.id}`,
+      },
+      body,
+      cache: 'no-store',
+    });
+    const stripePayload = await stripeResponse.json().catch(() => null) as {
+      id?: string;
+      status?: string;
+      error?: { message?: string };
+    } | null;
+    if (!stripeResponse.ok || stripePayload?.status !== 'succeeded' || !stripePayload.id) {
+      throw new Error(stripePayload?.error?.message ?? 'Stripe did not confirm the refund. No local payment record was changed.');
+    }
+
+    const { data: updatedPayment, error: updateError } = await admin
+      .from('payments')
+      .update({ status: 'refunded' })
+      .eq('id', payment.id)
+      .eq('status', 'paid')
+      .select('id')
+      .maybeSingle();
+    if (updateError || !updatedPayment) {
+      throw new Error(`Stripe confirmed the refund but the local payment record needs reconciliation: ${updateError?.message ?? 'payment status changed concurrently'}`);
+    }
 
     await logAdminAction({
       actorUserId: actor.id,
       action: 'PAYMENT_REFUNDED',
       entityType: 'payment',
-      entityId: pId,
-      before: { status: 'succeeded' },
-      after: { status: 'refunded', reason: validatedReason },
+      entityId: payment.id,
+      before: { status: payment.status, amount: payment.amount, currency: payment.currency },
+      after: { status: 'refunded', stripeRefundId: stripePayload.id, reason: validatedReason },
     });
     revalidatePath('/admin/billing');
     return undefined;
@@ -331,27 +423,7 @@ export async function recordAdminReview(pathname: string, label: string): Promis
   return executeAdminAction(async () => {
     const path = z.string().regex(/^\/admin(?:\/[a-z-]+)?$/).parse(pathname);
     const actionLabel = z.string().trim().min(2).max(120).parse(label);
-    const allowedByPath: Record<string, readonly AdminRole[]> = {
-      '/admin/seo': ['super-admin', 'marketing-admin'],
-      '/admin/analytics': ['super-admin', 'marketing-admin'],
-      '/admin/notifications': ['super-admin', 'marketing-admin'],
-      '/admin/users': ['super-admin', 'support-admin'],
-      '/admin/support': ['super-admin', 'support-admin'],
-      '/admin/documents': ['super-admin', 'support-admin'],
-      '/admin/reports': ['super-admin', 'support-admin'],
-      '/admin/simulations': ['super-admin', 'support-admin'],
-      '/admin/billing': ['super-admin', 'support-admin'],
-      '/admin/tax-engine': ['super-admin', 'developer-admin'],
-      '/admin/datasets': ['super-admin', 'developer-admin'],
-      '/admin/feature-flags': ['super-admin', 'developer-admin'],
-      '/admin/observability': ['super-admin', 'developer-admin'],
-      '/admin/jobs': ['super-admin', 'developer-admin'],
-      '/admin/system': ['super-admin', 'developer-admin'],
-      '/admin/compliance': ['super-admin', 'developer-admin'],
-      '/admin': ['super-admin'],
-    };
-    const allowedRoles = allowedByPath[path] ?? ['super-admin'];
-    const { user: actor } = await requireAdminRole(allowedRoles);
+    const { user: actor } = await requireAdminRole(getAllowedRolesForAdminPath(path));
     await logAdminAction({
       actorUserId: actor.id,
       action: 'ADMIN_REVIEW_RECORDED',

@@ -175,7 +175,6 @@ export function AccessPanel({ initialUsers, currentUserEmail }: AccessPanelProps
                 <tbody className="divide-y divide-border/60">
                   {users.map((user) => {
                     const isCurrentUser = user.email === currentUserEmail;
-                    const isIdentityLocked = user.role === 'super-admin' || isCurrentUser;
                     const badge = user.role ? roleBadges[user.role] : null;
                     const RoleIcon = badge?.icon;
                     return (

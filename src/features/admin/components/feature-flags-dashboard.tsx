@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { ToggleLeft, ToggleRight, Sliders, ShieldAlert, CheckCircle2, RefreshCw } from 'lucide-react';
+import { ToggleLeft, ToggleRight, Sliders, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,6 +29,7 @@ interface FeatureFlagItem {
   enabled: boolean;
   rollout_pct: number;
   description: string | null;
+  is_kill_switch: boolean;
 }
 
 interface FeatureFlagsDashboardProps {
@@ -48,6 +49,10 @@ export function FeatureFlagsDashboard({
   const [isPending, startTransition] = useTransition();
 
   const handleOpenEdit = (flag: FeatureFlagItem) => {
+    if (flag.is_kill_switch && actorRole !== 'super-admin') {
+      toast.error('Only the permanently designated Super Admin can change a kill switch.');
+      return;
+    }
     setSelectedFlag(flag);
     setEnabledState(!flag.enabled); // Default action is toggle
     setRolloutPctState(flag.rollout_pct);
@@ -110,7 +115,15 @@ export function FeatureFlagsDashboard({
           <Card key={flag.id} className="relative flex flex-col justify-between">
             <CardHeader className="pb-3">
               <div className="flex items-start justify-between gap-2">
-                <CardTitle className="text-lg">{flag.label}</CardTitle>
+                <div>
+                  <CardTitle className="text-lg">{flag.label}</CardTitle>
+                  {flag.is_kill_switch && (
+                    <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                      <ShieldAlert className="size-3" aria-hidden />
+                      Super Admin only
+                    </span>
+                  )}
+                </div>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
                     flag.enabled
