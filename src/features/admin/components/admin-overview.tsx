@@ -39,7 +39,7 @@ export function AdminOverview({ stats, actorRole }: AdminOverviewProps) {
 
   const liveMetrics: AdminMetric[] = [
     { label: "Live System Users", value: stats.totalUsers.toString(), detail: "Registered auth profiles in Supabase", status: "healthy" },
-    { label: "Completed Payments", value: stats.totalPayments.toString(), detail: "Subscription and document transactions", status: "healthy font-semibold text-emerald-500" },
+    { label: "Completed Payments", value: stats.totalPayments.toString(), detail: "Subscription and document transactions", status: "healthy" },
     { label: "Tax Reports Built", value: stats.totalReports.toString(), detail: "PDF and tax returns generated", status: "healthy" },
     { label: "Simulations Executed", value: stats.totalSimulations.toString(), detail: "Scenario calculations run", status: "healthy" },
     { label: "Audit Ledger Events", value: stats.totalAuditEvents.toString(), detail: "Immutable audit log records", status: "healthy" },

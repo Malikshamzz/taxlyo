@@ -29,7 +29,7 @@ export interface AdminDataTableProps<T> {
   emptyText?: string;
 }
 
-export function AdminDataTable<T extends { id?: string | number }>({
+export function AdminDataTable<T extends object>({
   title,
   description,
   columns,
@@ -93,7 +93,7 @@ export function AdminDataTable<T extends { id?: string | number }>({
                 </tr>
               ) : (
                 data.map((row, rowIdx) => (
-                  <tr key={row.id ?? rowIdx} className="transition-colors hover:bg-muted/30">
+                  <tr key={rowIdx} className="transition-colors hover:bg-muted/30">
                     {columns.map((col, colIdx) => (
                       <td key={colIdx} className={`py-3.5 px-4 ${col.className ?? ''}`}>
                         {col.cell ? col.cell(row) : col.accessorKey ? (row[col.accessorKey] as ReactNode) : null}

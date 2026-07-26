@@ -12,13 +12,13 @@ import { recordAdminReview } from '../actions';
 
 interface AuditLogEntry {
   id: string;
-  user_id: string;
-  actor_user_id?: string;
+  user_id: string | null;
+  actor_user_id?: string | null;
   action: string;
   entity_type: string;
   entity_id: string | null;
-  old_data: Record<string, unknown> | null;
-  new_data: Record<string, unknown> | null;
+  old_data: unknown;
+  new_data: unknown;
   created_at: string;
 }
 
