@@ -39,7 +39,7 @@ export function SupportDashboard({ actorRole }: { actorRole: string }) {
   const handleConfirmResolve = async (reason: string) => {
     if (!selectedTicket) return;
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/support', `Resolved Ticket ${selectedTicket.id}: ${reason}`);
+      const res = await recordAdminReview('/ms-admin/support', `Resolved Ticket ${selectedTicket.id}: ${reason}`);
       if (res.success) {
         setTickets((prev) => prev.map((t) => (t.id === selectedTicket.id ? { ...t, status: 'resolved' } : t)));
         toast.success(`Ticket ${selectedTicket.id} marked as resolved.`);

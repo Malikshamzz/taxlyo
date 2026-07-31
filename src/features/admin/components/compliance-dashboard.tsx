@@ -27,7 +27,7 @@ export function ComplianceDashboard({ actorRole }: { actorRole: string }) {
 
   const handleAuditExport = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/compliance', 'Generated SOC2 Compliance Audit Artifact Package');
+      const res = await recordAdminReview('/ms-admin/compliance', 'Generated SOC2 Compliance Audit Artifact Package');
       if (res.success) {
         toast.success('SOC2 Type II & GDPR Compliance Audit Package generated.');
       } else {

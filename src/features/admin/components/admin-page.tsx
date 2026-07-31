@@ -185,7 +185,7 @@ export function AdminPage({
 
   const handleHeaderAction = (label: string) => {
     startTransition(async () => {
-      const path = pathname || (typeof window !== 'undefined' ? window.location.pathname : '/admin');
+      const path = pathname || (typeof window !== 'undefined' ? window.location.pathname : '/ms-admin');
       const res = await recordAdminReview(path, label);
       if (res.success) {
         toast.success(`Diagnostic "${label}" completed.`);

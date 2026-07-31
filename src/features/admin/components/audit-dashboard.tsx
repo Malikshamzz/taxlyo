@@ -48,7 +48,7 @@ export function AuditDashboard({ entries, total, actorRole }: AuditDashboardProp
       downloadAnchor.click();
       downloadAnchor.remove();
 
-      await recordAdminReview('/admin/audit', 'Exported Audit Vault Log JSON');
+      await recordAdminReview('/ms-admin/audit', 'Exported Audit Vault Log JSON');
       toast.success('Audit Log exported to JSON successfully.');
     });
   };

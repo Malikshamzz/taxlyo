@@ -28,7 +28,7 @@ export function SeoDashboard({ actorRole }: { actorRole: string }) {
 
   const handleValidateSitemap = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/seo', 'Validated Sitemap Health and XML Schema');
+      const res = await recordAdminReview('/ms-admin/seo', 'Validated Sitemap Health and XML Schema');
       if (res.success) {
         toast.success('Sitemap XML validated cleanly! 512 routes active, 0 broken links.');
       } else {

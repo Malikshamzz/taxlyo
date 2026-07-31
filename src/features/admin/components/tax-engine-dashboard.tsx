@@ -29,7 +29,7 @@ export function TaxEngineDashboard({ actorRole }: { actorRole: string }) {
 
   const handleRunRegression = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/tax-engine', 'Ran Full Tax Engine Regression Test Suite');
+      const res = await recordAdminReview('/ms-admin/tax-engine', 'Ran Full Tax Engine Regression Test Suite');
       if (res.success) {
         toast.success('Regression Suite Passed! 1,160 calculation test cases verified (100% deterministic parity).');
       } else {

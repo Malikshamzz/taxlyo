@@ -30,7 +30,7 @@ export function SimulationsDashboard({ simulations: initialSims, total, actorRol
 
   const handleReplaySim = (sim: SimulationRecord) => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/simulations', `Replayed Simulation Run ${sim.id}`);
+      const res = await recordAdminReview('/ms-admin/simulations', `Replayed Simulation Run ${sim.id}`);
       if (res.success) {
         toast.success(`Simulation ${sim.id} replayed on server. Trace verified.`);
       } else {

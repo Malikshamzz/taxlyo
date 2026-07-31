@@ -29,7 +29,7 @@ export function CustomerSuccessDashboard({ actorRole }: { actorRole: string }) {
 
   const handleSendOutreach = (email: string) => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/customer-success', `Triggered CS Email Outreach to ${email}`);
+      const res = await recordAdminReview('/ms-admin/customer-success', `Triggered CS Email Outreach to ${email}`);
       if (res.success) {
         toast.success(`Outreach email queued for ${email}`);
       } else {

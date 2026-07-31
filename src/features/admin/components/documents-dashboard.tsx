@@ -55,7 +55,7 @@ export function DocumentsDashboard({ documents: initialDocs, total, actorRole }:
           toast.error(res.error);
         }
       } else if (actionType === 'delete') {
-        const res = await recordAdminReview('/admin/documents', `Soft Deleted Document ${selectedDoc.id}: ${reason}`);
+        const res = await recordAdminReview('/ms-admin/documents', `Soft Deleted Document ${selectedDoc.id}: ${reason}`);
         if (res.success) {
           setDocuments((prev) => prev.map((d) => (d.id === selectedDoc.id ? { ...d, status: 'deleted' } : d)));
           toast.success(`Document ${selectedDoc.file_name} soft deleted.`);

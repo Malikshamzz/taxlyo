@@ -13,7 +13,7 @@ export function AnalyticsDashboard({ actorRole }: { actorRole: string }) {
 
   const handleRefreshAnalytics = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/analytics', 'Refreshed Realtime Product Funnel Aggregates');
+      const res = await recordAdminReview('/ms-admin/analytics', 'Refreshed Realtime Product Funnel Aggregates');
       if (res.success) {
         toast.success('Analytics pipeline refreshed cleanly. 48,200 events processed.');
       } else {

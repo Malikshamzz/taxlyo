@@ -28,7 +28,7 @@ export function DatasetsDashboard({ actorRole }: { actorRole: string }) {
 
   const handleRollback = (dataset: TaxDataset) => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/datasets', `Rolled back dataset ${dataset.name} to previous revision`);
+      const res = await recordAdminReview('/ms-admin/datasets', `Rolled back dataset ${dataset.name} to previous revision`);
       if (res.success) {
         toast.success(`Dataset ${dataset.name} rolled back successfully.`);
       } else {

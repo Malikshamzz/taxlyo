@@ -28,7 +28,7 @@ export function AccuracyDashboard({ actorRole }: { actorRole: string }) {
 
   const handleRunAccuracyCheck = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/accuracy', 'Executed Tax Calculation Accuracy Verification Battery');
+      const res = await recordAdminReview('/ms-admin/accuracy', 'Executed Tax Calculation Accuracy Verification Battery');
       if (res.success) {
         toast.success('Accuracy Verification Passed! 0 calculation variance against IRS benchmarks.');
       } else {

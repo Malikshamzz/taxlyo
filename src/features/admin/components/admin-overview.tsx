@@ -48,7 +48,7 @@ export function AdminOverview({ stats, actorRole }: AdminOverviewProps) {
 
   const handleRunLaunchGate = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin', 'Executed Full Launch Gate Diagnostic Check');
+      const res = await recordAdminReview('/ms-admin', 'Executed Full Launch Gate Diagnostic Check');
       if (res.success) {
         toast.success('Launch Gate Diagnostic completed successfully! All 103 test suites & dataset versions verified.');
       } else {
@@ -59,7 +59,7 @@ export function AdminOverview({ stats, actorRole }: AdminOverviewProps) {
 
   const handleReviewAlerts = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin', 'Reviewed Operational System Alerts');
+      const res = await recordAdminReview('/ms-admin', 'Reviewed Operational System Alerts');
       if (res.success) {
         toast.info('System Alerts Reviewed: 0 critical incidents, 2 watch items (Queue backlog & State reconciliation).');
       } else {

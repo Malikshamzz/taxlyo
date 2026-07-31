@@ -28,7 +28,7 @@ export function ObservabilityDashboard({ actorRole }: { actorRole: string }) {
 
   const handleFlushLogs = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/observability', 'Flushed Log Buffer & Telemetry Traces');
+      const res = await recordAdminReview('/ms-admin/observability', 'Flushed Log Buffer & Telemetry Traces');
       if (res.success) {
         toast.success('Log buffer flushed cleanly. Operational stream active.');
       } else {

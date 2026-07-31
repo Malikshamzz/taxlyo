@@ -28,7 +28,7 @@ export function SystemDashboard({ actorRole }: { actorRole: string }) {
 
   const handleHealthCheck = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/system', 'Executed Full System Infrastructure Health Ping');
+      const res = await recordAdminReview('/ms-admin/system', 'Executed Full System Infrastructure Health Ping');
       if (res.success) {
         toast.success('System Infrastructure Health: 100% operational. DB connection pool healthy.');
       } else {

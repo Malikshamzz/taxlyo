@@ -18,7 +18,7 @@ export function RevenueDashboard({ actorRole }: RevenueDashboardProps) {
 
   const handleRefreshForecast = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/revenue', 'Recalculated Monthly Revenue Forecast');
+      const res = await recordAdminReview('/ms-admin/revenue', 'Recalculated Monthly Revenue Forecast');
       if (res.success) {
         toast.success('MRR & ARR projections recalculated cleanly based on active Stripe subscriptions.');
       } else {

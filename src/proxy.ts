@@ -9,7 +9,7 @@ import {
 
 const PROTECTED_ROUTES = [
   "/dashboard",
-  "/admin",
+  "/ms-admin",
   "/settings",
   "/tax-returns",
   "/documents",
@@ -69,7 +69,7 @@ export async function proxy(request: NextRequest) {
     } else if (isAuthRedirectRoute && user) {
       const nextPath = sanitizeRedirectPath(request.nextUrl.searchParams.get("redirect"), "/dashboard");
       redirectUrl = new URL(nextPath, request.url);
-    } else if (pathname.startsWith('/admin') && user) {
+    } else if (pathname.startsWith('/ms-admin') && user) {
       // Admin RBAC Check
       const role = getAdminRole(user);
       if (!role) {

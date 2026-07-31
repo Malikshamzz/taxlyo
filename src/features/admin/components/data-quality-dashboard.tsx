@@ -28,7 +28,7 @@ export function DataQualityDashboard({ actorRole }: { actorRole: string }) {
 
   const handleRunAssertions = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/data-quality', 'Executed Full Database Integrity & Data Quality Assertions');
+      const res = await recordAdminReview('/ms-admin/data-quality', 'Executed Full Database Integrity & Data Quality Assertions');
       if (res.success) {
         toast.success('Database Integrity Assertions Passed! 0 orphan records or schema mismatches.');
       } else {

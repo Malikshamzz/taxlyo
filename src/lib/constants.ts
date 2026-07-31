@@ -30,5 +30,5 @@ export const ROUTES = {
   TAX_RETURNS: '/tax-returns',
   DOCUMENTS: '/documents',
   SETTINGS: '/settings',
-  ADMIN: '/admin',
+  ADMIN: '/ms-admin',
 } as const;

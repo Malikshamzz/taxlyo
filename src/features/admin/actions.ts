@@ -60,10 +60,10 @@ async function getMutableTarget(userId: string, actorUserId: string) {
 }
 
 function revalidateAdminUsers() {
-  revalidatePath('/admin/users');
-  revalidatePath('/admin/access');
-  revalidatePath('/admin/audit');
-  revalidatePath('/admin/audit-log');
+  revalidatePath('/ms-admin/users');
+  revalidatePath('/ms-admin/access');
+  revalidatePath('/ms-admin/audit');
+  revalidatePath('/ms-admin/audit-log');
 }
 
 export async function updateUserRole(userId: string, requestedRole: string): Promise<AdminActionResult<{ role: AdminRole | null }>> {
@@ -234,8 +234,8 @@ export async function updateFeatureFlag(input: unknown): Promise<AdminActionResu
       before: { enabled: existing.enabled, rolloutPct: existing.rollout_pct },
       after: { enabled: payload.enabled, rolloutPct: payload.rolloutPct, reason: payload.reason },
     });
-    revalidatePath('/admin/feature-flags');
-    revalidatePath('/admin/audit');
+    revalidatePath('/ms-admin/feature-flags');
+    revalidatePath('/ms-admin/audit');
     return { id: payload.id };
   });
 }
@@ -279,7 +279,7 @@ export async function createAdminNotification(input: unknown): Promise<AdminActi
       before: {},
       after: { title: payload.title, type: payload.type, audience: payload.audience, status: payload.publish ? 'published' : 'draft' },
     });
-    revalidatePath('/admin/notifications');
+    revalidatePath('/ms-admin/notifications');
     return { id: notification.id };
   });
 }
@@ -357,7 +357,7 @@ export async function refundPayment(paymentId: string, reason: string): Promise<
       before: { status: payment.status, amount: payment.amount, currency: payment.currency },
       after: { status: 'refunded', stripeRefundId: stripePayload.id, reason: validatedReason },
     });
-    revalidatePath('/admin/billing');
+    revalidatePath('/ms-admin/billing');
     return undefined;
   });
 }
@@ -376,7 +376,7 @@ export async function reprocessDocument(documentId: string, reason: string): Pro
       before: { status: 'failed' },
       after: { status: 'queued_reprocess', reason: validatedReason },
     });
-    revalidatePath('/admin/documents');
+    revalidatePath('/ms-admin/documents');
     return undefined;
   });
 }
@@ -395,7 +395,7 @@ export async function archiveReport(reportId: string, reason: string): Promise<A
       before: { is_archived: false },
       after: { is_archived: true, reason: validatedReason },
     });
-    revalidatePath('/admin/reports');
+    revalidatePath('/ms-admin/reports');
     return undefined;
   });
 }
@@ -414,14 +414,14 @@ export async function triggerJob(jobName: string, reason: string): Promise<Admin
       before: { status: 'idle' },
       after: { status: 'running', reason: validatedReason },
     });
-    revalidatePath('/admin/jobs');
+    revalidatePath('/ms-admin/jobs');
     return undefined;
   });
 }
 
 export async function recordAdminReview(pathname: string, label: string): Promise<AdminActionResult> {
   return executeAdminAction(async () => {
-    const path = z.string().regex(/^\/admin(?:\/[a-z-]+)?$/).parse(pathname);
+    const path = z.string().regex(/^\/ms-admin(?:\/[a-z-]+)?$/).parse(pathname);
     const actionLabel = z.string().trim().min(2).max(120).parse(label);
     const { user: actor } = await requireAdminRole(getAllowedRolesForAdminPath(path));
     await logAdminAction({
@@ -432,7 +432,7 @@ export async function recordAdminReview(pathname: string, label: string): Promis
       before: {},
       after: { label: actionLabel },
     });
-    revalidatePath('/admin/audit');
+    revalidatePath('/ms-admin/audit');
     return undefined;
   });
 }

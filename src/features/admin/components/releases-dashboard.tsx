@@ -27,7 +27,7 @@ export function ReleasesDashboard({ actorRole }: { actorRole: string }) {
 
   const handleVerifyBuild = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/releases', 'Verified Active Production Build Integrity');
+      const res = await recordAdminReview('/ms-admin/releases', 'Verified Active Production Build Integrity');
       if (res.success) {
         toast.success('Production build v2026.7.23 verified cleanly. 0 active regression bugs.');
       } else {

@@ -27,7 +27,7 @@ export function AiGovernanceDashboard({ actorRole }: { actorRole: string }) {
 
   const handleRunSafetyAudit = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/ai-governance', 'Ran AI Response Guardrail Verification Battery');
+      const res = await recordAdminReview('/ms-admin/ai-governance', 'Ran AI Response Guardrail Verification Battery');
       if (res.success) {
         toast.success('AI Governance Audit Passed! 0 hallucinations detected across 500 tax queries.');
       } else {

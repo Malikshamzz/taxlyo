@@ -36,7 +36,7 @@ export function SecurityDashboard({ actorRole }: { actorRole: string }) {
   const handleConfirmBlock = async (reason: string) => {
     if (!selectedThreat) return;
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/security', `Blocked IP ${selectedThreat.ipAddress}: ${reason}`);
+      const res = await recordAdminReview('/ms-admin/security', `Blocked IP ${selectedThreat.ipAddress}: ${reason}`);
       if (res.success) {
         toast.success(`IP address ${selectedThreat.ipAddress} added to edge firewall blocklist.`);
       } else {

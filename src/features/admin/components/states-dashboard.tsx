@@ -30,7 +30,7 @@ export function StatesDashboard({ actorRole }: { actorRole: string }) {
 
   const handleSyncStates = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/states', 'Synchronized 50-State Jurisdiction Matrix');
+      const res = await recordAdminReview('/ms-admin/states', 'Synchronized 50-State Jurisdiction Matrix');
       if (res.success) {
         toast.success('All 50 state tax rate tables + DC synchronized and verified!');
       } else {

@@ -20,42 +20,40 @@ export type AdminRole = (typeof ADMIN_ROLES)[number];
 export type AssignableAdminRole = (typeof ASSIGNABLE_ADMIN_ROLES)[number];
 
 export const ROUTE_PERMISSIONS: Record<string, readonly AdminRole[]> = {
-  '/admin': ['super-admin'],
-  '/admin/revenue': ['super-admin'],
-  '/admin/access': ['super-admin'],
-  '/admin/audit': ['super-admin'],
-  '/admin/audit-log': ['super-admin'],
+  '/ms-admin': ['super-admin'],
+  '/ms-admin/revenue': ['super-admin'],
+  '/ms-admin/access': ['super-admin'],
+  '/ms-admin/audit': ['super-admin'],
+  '/ms-admin/audit-log': ['super-admin'],
 
-  '/admin/seo': ['super-admin', 'marketing-admin'],
-  '/admin/analytics': ['super-admin', 'marketing-admin'],
-  '/admin/notifications': ['super-admin', 'marketing-admin'],
+  '/ms-admin/seo': ['super-admin', 'marketing-admin'],
+  '/ms-admin/analytics': ['super-admin', 'marketing-admin'],
+  '/ms-admin/notifications': ['super-admin', 'marketing-admin'],
 
-  '/admin/users': ['super-admin', 'support-admin'],
-  '/admin/customer-success': ['super-admin', 'support-admin'],
-  '/admin/support': ['super-admin', 'support-admin'],
-  '/admin/documents': ['super-admin', 'support-admin'],
-  '/admin/reports': ['super-admin', 'support-admin'],
-  '/admin/simulations': ['super-admin', 'support-admin'],
-  '/admin/billing': ['super-admin', 'support-admin'],
+  '/ms-admin/users': ['super-admin', 'support-admin'],
+  '/ms-admin/customer-success': ['super-admin', 'support-admin'],
+  '/ms-admin/support': ['super-admin', 'support-admin'],
+  '/ms-admin/documents': ['super-admin', 'support-admin'],
+  '/ms-admin/reports': ['super-admin', 'support-admin'],
+  '/ms-admin/simulations': ['super-admin', 'support-admin'],
+  '/ms-admin/billing': ['super-admin', 'support-admin'],
 
-  '/admin/tax-engine': ['super-admin', 'developer-admin'],
-  '/admin/datasets': ['super-admin', 'developer-admin'],
-  '/admin/feature-flags': ['super-admin', 'developer-admin'],
-  '/admin/observability': ['super-admin', 'developer-admin'],
-  '/admin/jobs': ['super-admin', 'developer-admin'],
-  '/admin/system': ['super-admin', 'developer-admin'],
-  '/admin/compliance': ['super-admin', 'developer-admin'],
+  '/ms-admin/tax-engine': ['super-admin', 'developer-admin'],
+  '/ms-admin/datasets': ['super-admin', 'developer-admin'],
+  '/ms-admin/feature-flags': ['super-admin', 'developer-admin'],
+  '/ms-admin/observability': ['super-admin', 'developer-admin'],
+  '/ms-admin/jobs': ['super-admin', 'developer-admin'],
+  '/ms-admin/system': ['super-admin', 'developer-admin'],
+  '/ms-admin/compliance': ['super-admin', 'developer-admin'],
 
-  // These operational controls remain Super Admin only until a narrower,
-  // auditable approval workflow exists for them.
-  '/admin/irs': ['super-admin'],
-  '/admin/states': ['super-admin'],
-  '/admin/accuracy': ['super-admin'],
-  '/admin/ai-governance': ['super-admin'],
-  '/admin/security': ['super-admin'],
-  '/admin/releases': ['super-admin'],
-  '/admin/data-quality': ['super-admin'],
-  '/admin/ai': ['super-admin'],
+  '/ms-admin/irs': ['super-admin'],
+  '/ms-admin/states': ['super-admin'],
+  '/ms-admin/accuracy': ['super-admin'],
+  '/ms-admin/ai-governance': ['super-admin'],
+  '/ms-admin/security': ['super-admin'],
+  '/ms-admin/releases': ['super-admin'],
+  '/ms-admin/data-quality': ['super-admin'],
+  '/ms-admin/ai': ['super-admin'],
 };
 
 export function normalizePakistanPhone(phone?: string | null): string | null {
@@ -74,9 +72,6 @@ export function isPermanentSuperAdmin(user: Pick<User, 'email' | 'phone'> | null
   const emailMatches = user.email?.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
   const phoneMatches = normalizePakistanPhone(user.phone) === SUPER_ADMIN_PHONE;
 
-  // Auth stores verified email and phone identities. Either registered identity
-  // is sufficient for the permanently designated operator; no metadata role can
-  // ever elevate another account to Super Admin.
   return emailMatches || phoneMatches;
 }
 
@@ -89,8 +84,6 @@ export function getAdminRole(user: User | null | undefined): AdminRole | null {
     return role;
   }
 
-  // Preserve existing server-controlled legacy administrators without creating
-  // an unbounded "admin" role. They receive the least-privileged migration path.
   return role === 'admin' ? 'developer-admin' : null;
 }
 
@@ -113,12 +106,12 @@ export function canAccessAdminPath(role: AdminRole | null, pathname: string) {
 export function getRoleDefaultPath(role: AdminRole) {
   switch (role) {
     case 'super-admin':
-      return '/admin';
+      return '/ms-admin';
     case 'marketing-admin':
-      return '/admin/seo';
+      return '/ms-admin/seo';
     case 'developer-admin':
-      return '/admin/system';
+      return '/ms-admin/system';
     case 'support-admin':
-      return '/admin/support';
+      return '/ms-admin/support';
   }
 }

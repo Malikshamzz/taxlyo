@@ -28,7 +28,7 @@ export function IrsDashboard({ actorRole }: { actorRole: string }) {
 
   const handleTestSchema = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/irs', 'Tested IRS MeF Gateway Schema Validation');
+      const res = await recordAdminReview('/ms-admin/irs', 'Tested IRS MeF Gateway Schema Validation');
       if (res.success) {
         toast.success('IRS Modernized e-File (MeF) schema validation check passed!');
       } else {

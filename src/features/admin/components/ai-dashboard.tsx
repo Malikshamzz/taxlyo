@@ -27,7 +27,7 @@ export function AiDashboard({ actorRole }: { actorRole: string }) {
 
   const handleTestAi = () => {
     startTransition(async () => {
-      const res = await recordAdminReview('/admin/ai', 'Pinged AI Inference Endpoint Health');
+      const res = await recordAdminReview('/ms-admin/ai', 'Pinged AI Inference Endpoint Health');
       if (res.success) {
         toast.success('AI Inference Models pinged cleanly! Gemini & Claude latency nominal.');
       } else {
