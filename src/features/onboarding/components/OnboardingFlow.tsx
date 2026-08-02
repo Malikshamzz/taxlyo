@@ -35,6 +35,7 @@ interface Props {
   initialStep?: OnboardingStep;
   initialVersion?: number;
   initialData?: OnboardingDraftData;
+  editMode?: boolean;
 }
 
 const STEP_FIELDS: Record<OnboardingStep, Array<keyof OnboardingFormRawData>> = {
@@ -66,7 +67,7 @@ function getReachableSteps(formData?: Partial<OnboardingFormRawData>) {
   return steps;
 }
 
-export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, initialData = {} }: Props) {
+export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, initialData = {}, editMode = false }: Props) {
   const router = useRouter();
   const isOnline = useOnlineStatus();
   const { isFlushingQueue, queueLength } = useOfflineSync();
@@ -76,6 +77,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     defaultValues: {
       taxYear: initialData.taxYear || 2026,
       personal: {
+        ...(initialData.personal ?? {}),
         firstName: initialData.personal?.firstName || '',
         lastName: initialData.personal?.lastName || '',
         phone: initialData.personal?.phone || null,
@@ -83,11 +85,18 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
         metadata: initialData.personal?.metadata || {},
       },
       filing: {
+        ...initialData.filing,
         filingStatus: initialData.filing?.filingStatus || 'single',
         metadata: initialData.filing?.metadata || {},
       },
       household: {
-        members: [],
+        members: (initialData.household?.members || []).map((member) =>
+          member ? {
+            ...member,
+            firstName: member.firstName ?? undefined,
+            lastName: member.lastName ?? undefined,
+          } : undefined,
+        ).filter((member): member is NonNullable<typeof member> => member != null),
       },
       state_residency: {
         periods: (initialData.state_residency?.periods || []).map((p) =>
@@ -134,10 +143,11 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
           hsaContributionCents: initialData.deductions?.preferences?.hsaContributionCents ?? 0,
           hasFsa: initialData.deductions?.preferences?.hasFsa ?? false,
           fsaContributionCents: initialData.deductions?.preferences?.fsaContributionCents ?? 0,
+          metadata: initialData.deductions?.preferences?.metadata || {},
         },
       },
       special_situations: {
-        situation: {},
+        situation: initialData.special_situations?.situation || {},
       },
     },
     mode: 'onChange',
@@ -275,7 +285,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
       case 'rentals': return <RentalsStep />;
       case 'deductions': return <DeductionsStep />;
       case 'special-situations': return <SpecialSituationsStep />;
-      case 'complete': return <CompletionStep isSubmitting={isPending} />;
+      case 'complete': return <CompletionStep isSubmitting={isPending} editMode={editMode} />;
       default: return null;
     }
   };
@@ -320,6 +330,10 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
             imageClassName="size-8"
             textClassName="hidden text-base sm:inline-block"
           />
+
+          {editMode && (
+            <span className="hidden text-xs font-medium text-muted-foreground sm:inline">Editing tax profile</span>
+          )}
 
           <div className="flex-1 max-w-xs mx-4">
             <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">

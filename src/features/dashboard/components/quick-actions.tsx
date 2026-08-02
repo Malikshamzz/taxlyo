@@ -7,7 +7,7 @@ const actions = [
   { label: "Compare States", href: "/state-compare", icon: Map },
   { label: "Explore Deductions", href: "/deductions", icon: Receipt },
   { label: "Generate Report", href: "/reports", icon: FileText },
-  { label: "Continue Onboarding", href: "/onboarding", icon: ShieldCheck },
+  { label: "Update Tax Profile", href: "/onboarding?edit=1&step=personal", icon: ShieldCheck },
 ];
 
 export function QuickActions() {

@@ -1,11 +1,8 @@
 import { DashboardShell, PageHeader } from '@/features/dashboard';
-import { getProfile } from '@/features/settings';
-import { getTaxProfileFromDbProfile } from '@/features/dashboard';
-import { runTaxCalculationPipeline } from '@/services/tax-engine';
 import { createClient } from '@/services/supabase/server';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/features/dashboard/utils/format';
-import { CreditCard, Calendar, ArrowUpRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { CreditCard, Calendar, ArrowUpRight, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 
 interface Payment { id: string; provider?: string; amount: number; created_at: string; }
@@ -19,19 +16,12 @@ export default async function PaymentsPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
 
-  // 1. Get profile and run tax projections
-  let profileData;
-  try {
-    profileData = await getProfile();
-  } catch {
-    profileData = null;
-  }
+  // Subscription billing is separate from tax payments. The former dashboard
+  // divided an invented tax estimate by four and marked Q1 as paid. Keep the
+  // actual payment ledger visibly incomplete until withholding, estimates,
+  // extensions, refundable credits, and safe-harbor facts are reconciled.
 
-  const taxProfile = profileData ? getTaxProfileFromDbProfile(profileData) : null;
-  const output = taxProfile ? runTaxCalculationPipeline(taxProfile) : null;
-  const quarterlyPaymentValue = output ? Math.round(output.taxLiability.total / 4) : 8500;
-
-  // 2. Fetch payments history
+  // 1. Fetch subscription payment history
   const { data: dbPayments } = await supabase
     .from('payments')
     .select('*')
@@ -40,12 +30,12 @@ export default async function PaymentsPage() {
 
   const paymentsList: Payment[] = (dbPayments as Payment[]) || [];
 
-  // 3. Define quarterly estimates calendar
+  // 2. Define dates only. No amount or payment status is inferred.
   const ESTIMATED_CALENDAR = [
-    { period: 'Q1 Estimated Payment', due: 'April 15, 2026', amount: quarterlyPaymentValue, status: 'paid' },
-    { period: 'Q2 Estimated Payment', due: 'June 15, 2026', amount: quarterlyPaymentValue, status: 'pending' },
-    { period: 'Q3 Estimated Payment', due: 'September 15, 2026', amount: quarterlyPaymentValue, status: 'pending' },
-    { period: 'Q4 Estimated Payment', due: 'January 15, 2027', amount: quarterlyPaymentValue, status: 'pending' },
+    { period: 'Q1 Estimated Payment', due: 'April 15, 2026', amount: null, status: 'needs payment data' },
+    { period: 'Q2 Estimated Payment', due: 'June 15, 2026', amount: null, status: 'needs payment data' },
+    { period: 'Q3 Estimated Payment', due: 'September 15, 2026', amount: null, status: 'needs payment data' },
+    { period: 'Q4 Estimated Payment', due: 'January 15, 2027', amount: null, status: 'needs payment data' },
   ];
 
   return (
@@ -60,11 +50,11 @@ export default async function PaymentsPage() {
         {/* Safe harbor card */}
         <div className="rounded-xl border bg-card text-card-foreground p-6 shadow-sm col-span-1 space-y-4">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Safe Harbor Estimator</span>
-            <h3 className="text-3xl font-bold mt-1 text-primary">{formatCurrency(quarterlyPaymentValue * 4)}</h3>
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Safe Harbor Status</span>
+            <h3 className="text-2xl font-bold mt-1 text-primary">Payment data required</h3>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Your projected safe harbor annual obligation is split into four equal quarterly payments of {formatCurrency(quarterlyPaymentValue)} to avoid IRS penalties.
+            A projected liability is not a safe-harbor payment calculation. Add prior-year tax, federal and state withholding, estimated payments, extensions, and refundable-credit facts before Taxlyo can propose a payment schedule.
           </p>
         </div>
 
@@ -76,7 +66,7 @@ export default async function PaymentsPage() {
           <div className="flex-1">
             <h4 className="font-semibold">Estimated Payment Calendar</h4>
             <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-              We estimate your quarterly obligations based on active simulations. Ensure payments are submitted to the IRS and state authorities by the respective deadlines.
+              Dates are shown as a planning reminder only. No payment amount or paid status is inferred from a tax projection.
             </p>
             <div className="mt-4 flex items-center space-x-3">
               <Link href="/reports" className="text-xs font-bold text-primary flex items-center gap-1 hover:underline">
@@ -98,22 +88,16 @@ export default async function PaymentsPage() {
             {ESTIMATED_CALENDAR.map((item, idx) => (
               <div key={idx} className="p-6 flex items-center justify-between gap-4">
                 <div className="flex items-center space-x-3">
-                  {item.status === 'paid' ? (
-                    <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-                  ) : (
-                    <AlertCircle className="h-5 w-5 text-muted-foreground/55" />
-                  )}
+                  <AlertCircle className="h-5 w-5 text-muted-foreground/55" />
                   <div>
                     <p className="font-semibold text-foreground">{item.period}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">Due date: {item.due}</p>
                   </div>
                 </div>
                 <div className="flex items-center space-x-4">
-                  <span className="font-bold text-foreground">{formatCurrency(item.amount)}</span>
+                  <span className="font-bold text-foreground">Amount pending</span>
                   <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize border ${
-                    item.status === 'paid'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
-                      : 'bg-muted text-muted-foreground border-border'
+                    'bg-muted text-muted-foreground border-border'
                   }`}>
                     {item.status}
                   </span>

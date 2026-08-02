@@ -20,41 +20,48 @@ export type AdminRole = (typeof ADMIN_ROLES)[number];
 export type AssignableAdminRole = (typeof ASSIGNABLE_ADMIN_ROLES)[number];
 
 export const ROUTE_PERMISSIONS: Record<string, readonly AdminRole[]> = {
-  '/ms-admin': ['super-admin'],
-  '/ms-admin/revenue': ['super-admin'],
-  '/ms-admin/access': ['super-admin'],
-  '/ms-admin/audit': ['super-admin'],
-  '/ms-admin/audit-log': ['super-admin'],
+  '/admin': ['super-admin'],
+  '/admin/revenue': ['super-admin'],
+  '/admin/access': ['super-admin'],
+  '/admin/audit': ['super-admin'],
+  '/admin/audit-log': ['super-admin'],
 
-  '/ms-admin/seo': ['super-admin', 'marketing-admin'],
-  '/ms-admin/analytics': ['super-admin', 'marketing-admin'],
-  '/ms-admin/notifications': ['super-admin', 'marketing-admin'],
+  '/admin/seo': ['super-admin', 'marketing-admin'],
+  '/admin/analytics': ['super-admin', 'marketing-admin'],
+  '/admin/notifications': ['super-admin', 'marketing-admin'],
 
-  '/ms-admin/users': ['super-admin', 'support-admin'],
-  '/ms-admin/customer-success': ['super-admin', 'support-admin'],
-  '/ms-admin/support': ['super-admin', 'support-admin'],
-  '/ms-admin/documents': ['super-admin', 'support-admin'],
-  '/ms-admin/reports': ['super-admin', 'support-admin'],
-  '/ms-admin/simulations': ['super-admin', 'support-admin'],
-  '/ms-admin/billing': ['super-admin', 'support-admin'],
+  '/admin/users': ['super-admin', 'support-admin'],
+  '/admin/customer-success': ['super-admin', 'support-admin'],
+  '/admin/support': ['super-admin', 'support-admin'],
+  '/admin/documents': ['super-admin', 'support-admin'],
+  '/admin/reports': ['super-admin', 'support-admin'],
+  '/admin/simulations': ['super-admin', 'support-admin'],
+  '/admin/billing': ['super-admin', 'support-admin'],
 
-  '/ms-admin/tax-engine': ['super-admin', 'developer-admin'],
-  '/ms-admin/datasets': ['super-admin', 'developer-admin'],
-  '/ms-admin/feature-flags': ['super-admin', 'developer-admin'],
-  '/ms-admin/observability': ['super-admin', 'developer-admin'],
-  '/ms-admin/jobs': ['super-admin', 'developer-admin'],
-  '/ms-admin/system': ['super-admin', 'developer-admin'],
-  '/ms-admin/compliance': ['super-admin', 'developer-admin'],
+  '/admin/tax-engine': ['super-admin', 'developer-admin'],
+  '/admin/datasets': ['super-admin', 'developer-admin'],
+  '/admin/feature-flags': ['super-admin', 'developer-admin'],
+  '/admin/observability': ['super-admin', 'developer-admin'],
+  '/admin/jobs': ['super-admin', 'developer-admin'],
+  '/admin/system': ['super-admin', 'developer-admin'],
+  '/admin/compliance': ['super-admin', 'developer-admin'],
 
-  '/ms-admin/irs': ['super-admin'],
-  '/ms-admin/states': ['super-admin'],
-  '/ms-admin/accuracy': ['super-admin'],
-  '/ms-admin/ai-governance': ['super-admin'],
-  '/ms-admin/security': ['super-admin'],
-  '/ms-admin/releases': ['super-admin'],
-  '/ms-admin/data-quality': ['super-admin'],
-  '/ms-admin/ai': ['super-admin'],
+  '/admin/irs': ['super-admin'],
+  '/admin/states': ['super-admin'],
+  '/admin/accuracy': ['super-admin'],
+  '/admin/ai-governance': ['super-admin'],
+  '/admin/security': ['super-admin'],
+  '/admin/releases': ['super-admin'],
+  '/admin/data-quality': ['super-admin'],
+  '/admin/ai': ['super-admin'],
 };
+
+/** Keep legacy bookmarked /ms-admin URLs authorized while /admin is canonical. */
+export function normalizeAdminPath(pathname: string): string {
+  return pathname === '/ms-admin' || pathname.startsWith('/ms-admin/')
+    ? `/admin${pathname.slice('/ms-admin'.length)}`
+    : pathname;
+}
 
 export function normalizePakistanPhone(phone?: string | null): string | null {
   if (!phone) return null;
@@ -92,9 +99,10 @@ export function isAssignableAdminRole(role: unknown): role is AssignableAdminRol
 }
 
 export function getAllowedRolesForAdminPath(pathname: string): readonly AdminRole[] {
+  const normalizedPathname = normalizeAdminPath(pathname);
   const matchedRoute = Object.keys(ROUTE_PERMISSIONS)
     .sort((left, right) => right.length - left.length)
-    .find((route) => pathname === route || pathname.startsWith(`${route}/`));
+    .find((route) => normalizedPathname === route || normalizedPathname.startsWith(`${route}/`));
 
   return matchedRoute ? ROUTE_PERMISSIONS[matchedRoute] : ['super-admin'];
 }
@@ -106,12 +114,12 @@ export function canAccessAdminPath(role: AdminRole | null, pathname: string) {
 export function getRoleDefaultPath(role: AdminRole) {
   switch (role) {
     case 'super-admin':
-      return '/ms-admin';
+      return '/admin';
     case 'marketing-admin':
-      return '/ms-admin/seo';
+      return '/admin/seo';
     case 'developer-admin':
-      return '/ms-admin/system';
+      return '/admin/system';
     case 'support-admin':
-      return '/ms-admin/support';
+      return '/admin/support';
   }
 }

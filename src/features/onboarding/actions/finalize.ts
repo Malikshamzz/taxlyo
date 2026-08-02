@@ -10,6 +10,7 @@ import { onboardingSchema } from '../schemas';
 import { STEP_ORDER } from '../types';
 import { buildOnboardingProfilePatch } from '../sync-profile';
 import { saveOnboardingCheckpoint } from '../server/progress';
+import { syncOnboardingStepToTaxProfile } from '../server/sync-tax-profile';
 import {
   describeActionError,
   toOnboardingActionFailure,
@@ -43,6 +44,17 @@ export async function finalizeOnboardingAction(
 
     const parsedProfile = onboardingSchema.parse(formData);
     const taxYear = parsedProfile.taxYear;
+
+    // Re-validate and mirror every supported planning module before marking
+    // onboarding complete. A completion redirect must never leave the
+    // canonical profile behind the checkpoint data.
+    await syncOnboardingStepToTaxProfile(
+      supabase,
+      user.id,
+      parsedProfile,
+      'complete',
+      false,
+    );
 
     await saveOnboardingCheckpoint(supabase, {
       step: 'complete',

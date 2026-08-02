@@ -1,82 +1,33 @@
-"use client";
-
-import * as React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FintechComparisonChart } from "@/components/charts";
-import { demoTaxProfiles, runTaxCalculationPipeline } from "@/services/tax-engine";
-import { trackProductEvent } from "@/lib/analytics/product-events";
-import type { Profile } from "@/features/settings/types";
+import Link from "next/link";
 
-import { getTaxProfileFromDbProfile } from "@/features/dashboard";
-
-export function StateCompareView({ initialProfile }: { initialProfile?: Profile | null }) {
-  const profile = React.useMemo(() => {
-    if (initialProfile) {
-      return getTaxProfileFromDbProfile(initialProfile);
-    }
-    return demoTaxProfiles.agencyOwner;
-  }, [initialProfile]);
-
-  const output = React.useMemo(() => runTaxCalculationPipeline(profile), [profile]);
-  const [baseState, setBaseState] = React.useState(profile.state);
-  const [targetState, setTargetState] = React.useState(profile.state === "TX" ? "CA" : "TX");
-  const base = output.comparisonData.stateComparisons.find((item) => item.stateCode === baseState);
-  const target = output.comparisonData.stateComparisons.find((item) => item.stateCode === targetState);
-  const savingsDelta = Math.max(0, (base?.totalStateTaxes ?? 0) - (target?.totalStateTaxes ?? 0));
-  const costDifference = targetState === "TX" || targetState === "FL" ? -3200 : 4200;
-
-  React.useEffect(() => {
-    trackProductEvent("state_compared", { baseState, targetState, savingsDelta });
-  }, [baseState, targetState, savingsDelta]);
+export function StateCompareView({
+  primaryState,
+  currentStateLiability,
+  message,
+}: {
+  primaryState: string | null;
+  currentStateLiability: number | null;
+  message: string;
+}) {
 
   return (
     <div className="space-y-5">
       <Card className="rounded-lg">
-        <CardHeader><CardTitle>Which state saves more?</CardTitle></CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-          <select value={baseState} onChange={(event) => setBaseState(event.target.value)} className="h-10 rounded-lg border bg-background px-3 text-sm">
-            {["CA", "NY", "TX", "FL", "WA"].map((state) => <option key={state} value={state}>{state}</option>)}
-          </select>
-          <select value={targetState} onChange={(event) => setTargetState(event.target.value)} className="h-10 rounded-lg border bg-background px-3 text-sm">
-            {["CA", "NY", "TX", "FL", "WA"].map((state) => <option key={state} value={state}>{state}</option>)}
-          </select>
-          <Button type="button" variant="outline">Save scenario</Button>
+        <CardHeader><CardTitle>State comparison needs scenario facts</CardTitle></CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p>{message}</p>
+          <p>Taxlyo no longer compares a taxpayer to an invented agency-owner profile or guesses relocation savings from a state name. A valid relocation model needs target residency dates, source-income allocation, property/business location, reciprocity, credits for tax paid, and local-tax facts.</p>
+          <Button asChild type="button" variant="outline"><Link href="/onboarding">Review residency facts</Link></Button>
         </CardContent>
       </Card>
 
       <div className="grid gap-3 md:grid-cols-3">
-        <StateMetric label="Base tax" value={`$${Math.round(base?.totalStateTaxes ?? 0).toLocaleString()}`} />
-        <StateMetric label="Target tax" value={`$${Math.round(target?.totalStateTaxes ?? 0).toLocaleString()}`} />
-        <StateMetric label="Savings delta" value={`$${Math.round(savingsDelta).toLocaleString()}`} />
+        <StateMetric label="Current resident state" value={primaryState ?? "Not set"} />
+        <StateMetric label="Current state liability" value={currentStateLiability === null ? "Pending facts" : `$${Math.round(currentStateLiability).toLocaleString()}`} />
+        <StateMetric label="Relocation result" value="Needs scenario" />
       </div>
-
-      <Card className="rounded-lg">
-        <CardHeader><CardTitle>Tax versus cost difference</CardTitle></CardHeader>
-        <CardContent className="grid gap-4 lg:grid-cols-[1fr_260px]">
-          <FintechComparisonChart
-            height={260}
-            xAxisKey="state"
-            data={output.comparisonData.stateComparisons.map((item) => ({
-              state: item.stateCode,
-              tax: item.totalStateTaxes,
-              cost: item.stateCode === "TX" || item.stateCode === "FL" ? 2500 : 6500,
-            }))}
-            current={{ key: "tax", name: "State Tax", color: "#0f766e" }}
-            previous={{ key: "cost", name: "Cost Difference" }}
-            valueFormatter={(value) => `$${Math.round(value).toLocaleString()}`}
-          />
-          <div className="rounded-lg border p-4">
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">Modeled cost difference</p>
-            <p className="mt-2 text-3xl font-semibold">
-              {costDifference < 0 ? "-" : ""}${Math.abs(costDifference).toLocaleString()}
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Cost of living is directional and separate from tax liability.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

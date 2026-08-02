@@ -14,6 +14,22 @@ export function DeductionsStep() {
   const deductionMethod = watch('deductions.preferences.deductionMethodPreference') || 'undecided';
   const hasHsa = watch('deductions.preferences.hasHsa') ?? false;
   const hasFsa = watch('deductions.preferences.hasFsa') ?? false;
+  const deductionMetadata = (watch('deductions.preferences.metadata') ?? {}) as Record<string, unknown>;
+  const schedule1AStatus = typeof deductionMetadata.schedule1AStatus === 'string'
+    ? deductionMetadata.schedule1AStatus
+    : '';
+
+  const setDeductionMetadata = (key: string, value: unknown) => {
+    const setUnknownField = setValue as unknown as (
+      name: string,
+      fieldValue: unknown,
+      options: { shouldDirty: boolean; shouldValidate: boolean },
+    ) => void;
+    setUnknownField(`deductions.preferences.metadata.${key}`, value, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
 
   const handleMethodSelect = (method: 'standard' | 'itemized' | 'undecided') => {
     setValue('deductions.preferences.deductionMethodPreference', method, { shouldValidate: true });
@@ -196,6 +212,34 @@ export function DeductionsStep() {
         </div>
       </div>
 
+      {/* Schedule 1-A screening */}
+      <div className="border border-amber-500/30 bg-amber-500/5 p-5 rounded-2xl space-y-4 shadow-sm">
+        <h3 className="font-semibold text-base text-foreground flex items-center gap-2 border-b border-amber-500/20 pb-2">
+          <Info className="h-5 w-5 text-amber-700 dark:text-amber-400" /> 2026 Schedule 1-A Screening
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          Review this before Taxlyo shows a liability. Qualified tips, FLSA overtime premiums, qualifying passenger-vehicle loan interest, and the senior deduction can change taxable income even when you use the standard deduction.
+        </p>
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-muted-foreground">Did any Schedule 1-A deduction potentially apply to you or your spouse?</label>
+          <select
+            value={schedule1AStatus}
+            onChange={(event) => setDeductionMetadata('schedule1AStatus', event.target.value)}
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            <option value="">Choose after reviewing</option>
+            <option value="none">No — none of these potentially apply</option>
+            <option value="possible">Yes or unsure — I need Schedule 1-A review</option>
+          </select>
+        </div>
+        {schedule1AStatus === 'possible' && (
+          <div className="rounded-xl border border-amber-500/25 bg-background/70 p-3 text-xs text-muted-foreground space-y-2">
+            <p className="font-medium text-foreground">Taxlyo will hold the liability until these facts are verified.</p>
+            <p>Keep the reported tip or overtime amounts, tax-document source, valid-employment-SSN status, vehicle VIN and loan facts if relevant, and each qualifying taxpayer’s age. Income phaseouts and filing-status rules still apply.</p>
+          </div>
+        )}
+      </div>
+
       {/* HSA & FSA Section */}
       <div className="border border-border p-5 rounded-2xl bg-card space-y-4 shadow-sm">
         <h3 className="font-semibold text-base text-foreground flex items-center gap-2 border-b border-border pb-2">
@@ -218,7 +262,7 @@ export function DeductionsStep() {
 
             {hasHsa && (
               <div className="space-y-1 pl-6 pt-1">
-                <label className="text-xs font-semibold text-muted-foreground">Total HSA Contribution Amount (USD)</label>
+                <label className="text-xs font-semibold text-muted-foreground">HSA Contributions Reported for the Year (USD)</label>
                 <input
                   type="number"
                   placeholder="e.g. 4150"
@@ -229,6 +273,7 @@ export function DeductionsStep() {
                   }}
                   defaultValue={centsToDisplay(watch('deductions.preferences.hsaContributionCents'))}
                 />
+                <p className="text-[10px] text-muted-foreground">Do not count the same contribution twice here and in Assets &amp; Investments. Coverage type, eligible months, and employer/payroll contributions are reviewed before Taxlyo applies an HSA deduction.</p>
               </div>
             )}
           </div>

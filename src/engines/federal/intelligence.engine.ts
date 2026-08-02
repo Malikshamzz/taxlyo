@@ -35,6 +35,47 @@ function fromCents(value: number | null | undefined): number {
   return money(positive(value) / 100);
 }
 
+function metadataCents(metadata: Record<string, unknown>, key: string): number | null {
+  const value = metadata[key];
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.round(value)
+    : null;
+}
+
+/**
+ * Taxable capital gain/loss is proceeds less basis. The amount shown in a
+ * generic income-row input is retained for reconciliation, but it must not
+ * override the transaction facts once both are available.
+ */
+function realizedAssetGainOrLoss(metadata: Record<string, unknown>): number | null {
+  const proceedsCents = metadataCents(metadata, 'proceedsCents');
+  const costBasisCents = metadataCents(metadata, 'costBasisCents');
+  if (proceedsCents === null || costBasisCents === null) return null;
+  return money((proceedsCents - costBasisCents) / 100);
+}
+
+function applyCapitalGainOrLoss(
+  facts: FederalTaxFacts,
+  gainOrLoss: number,
+  holdingPeriod: unknown,
+  kind: 'stock' | 'crypto',
+) {
+  if (gainOrLoss < 0) {
+    facts.capitalLossCarryover = positive(facts.capitalLossCarryover) + Math.abs(gainOrLoss);
+    return;
+  }
+
+  const isLongTerm = holdingPeriod === 'long_term';
+  if (kind === 'crypto') {
+    if (isLongTerm) facts.cryptoLongTermGains = positive(facts.cryptoLongTermGains) + gainOrLoss;
+    else facts.cryptoShortTermGains = positive(facts.cryptoShortTermGains) + gainOrLoss;
+    return;
+  }
+
+  if (isLongTerm) facts.longTermCapitalGains = positive(facts.longTermCapitalGains) + gainOrLoss;
+  else facts.shortTermCapitalGains = positive(facts.shortTermCapitalGains) + gainOrLoss;
+}
+
 function normalizeFederalFilingStatus(status: FederalFilingStatusInput | string | null | undefined): FilingStatus {
   const normalized = status?.trim().replace(/-/g, '_');
   if (normalized === 'qualifying_surviving_spouse' || normalized === 'qualifying_widow') return 'married_jointly';
@@ -102,12 +143,15 @@ function mergeFacts(base: FederalTaxFacts, override: FederalTaxFacts | undefined
 
 export function createFederalFactsFromProfile(input: FederalTaxIntelligenceInput): FederalTaxFacts {
   const profile = input.profile;
+  const hasDetailedRentalProperties = (profile?.rentals?.properties.length ?? 0) > 0;
   const facts: FederalTaxFacts = {
     taxYear: normalizeTaxYear(profile?.taxYear ?? input.facts?.taxYear),
     filingStatus: profile?.filing?.filingStatus ?? input.facts?.filingStatus ?? 'single',
     adjustments: {},
     credits: {},
   };
+
+  let businessGrossReceipts = 0;
 
   for (const source of profile?.income?.sources ?? []) {
     const amount = fromCents(source.amountCents);
@@ -116,13 +160,31 @@ export function createFederalFactsFromProfile(input: FederalTaxIntelligenceInput
         facts.w2Wages = positive(facts.w2Wages) + amount;
         break;
       case '1099_nec':
-      case '1099_k':
-      case '1099_misc':
       case 'self_employment':
-        facts.selfEmploymentIncome = positive(facts.selfEmploymentIncome) + amount;
+        businessGrossReceipts += amount;
         break;
+      case '1099_k':
+        if (source.metadata.isBusinessActivity !== false) {
+          businessGrossReceipts += amount;
+        } else {
+          facts.otherIncome = positive(facts.otherIncome) + amount;
+        }
+        break;
+      case '1099_misc': {
+        const treatment = source.metadata.taxTreatment;
+        if (treatment === 'business') businessGrossReceipts += amount;
+        else if (treatment === 'rental') facts.rentalIncome = positive(facts.rentalIncome) + amount;
+        else if (treatment === 'royalty') facts.royalties = positive(facts.royalties) + amount;
+        else facts.otherIncome = positive(facts.otherIncome) + amount;
+        break;
+      }
       case 'rental':
-        facts.rentalIncome = positive(facts.rentalIncome) + amount;
+        // Detailed rental records are authoritative because they contain the
+        // associated expenses and depreciation inputs. Do not count a summary
+        // income source again when both representations are present.
+        if (!hasDetailedRentalProperties) {
+          facts.rentalIncome = positive(facts.rentalIncome) + amount;
+        }
         break;
       case 'royalties':
         facts.royalties = positive(facts.royalties) + amount;
@@ -137,18 +199,47 @@ export function createFederalFactsFromProfile(input: FederalTaxIntelligenceInput
         facts.interestIncome = positive(facts.interestIncome) + amount;
         break;
       case 'crypto':
-        facts.cryptoShortTermGains = positive(facts.cryptoShortTermGains) + amount;
+        {
+          const proceedsCents = metadataCents(source.metadata, 'proceedsCents');
+          const costBasisCents = metadataCents(source.metadata, 'costBasisCents');
+          if (proceedsCents !== null) facts.cryptoProceeds = positive(facts.cryptoProceeds) + fromCents(proceedsCents);
+          if (costBasisCents !== null) facts.cryptoCostBasis = positive(facts.cryptoCostBasis) + fromCents(costBasisCents);
+          applyCapitalGainOrLoss(
+            facts,
+            realizedAssetGainOrLoss(source.metadata) ?? amount,
+            source.metadata.holdingPeriod,
+            'crypto',
+          );
+        }
         break;
       case 'stock_gains':
-        facts.longTermCapitalGains = positive(facts.longTermCapitalGains) + amount;
+        applyCapitalGainOrLoss(
+          facts,
+          realizedAssetGainOrLoss(source.metadata) ?? amount,
+          source.metadata.holdingPeriod,
+          'stock',
+        );
         break;
       case 'stock_losses':
-        facts.capitalLossCarryover = positive(facts.capitalLossCarryover) + amount;
+        applyCapitalGainOrLoss(
+          facts,
+          realizedAssetGainOrLoss(source.metadata) ?? -amount,
+          source.metadata.holdingPeriod,
+          'stock',
+        );
         break;
       case 'foreign_income':
-      case 'other':
         facts.otherIncome = positive(facts.otherIncome) + amount;
         break;
+      case 'other': {
+        const treatment = source.metadata.taxTreatment;
+        if (treatment === 'business') businessGrossReceipts += amount;
+        else if (treatment === 'rental') facts.rentalIncome = positive(facts.rentalIncome) + amount;
+        else if (treatment === 'royalty') facts.royalties = positive(facts.royalties) + amount;
+        else if (treatment === 'interest') facts.interestIncome = positive(facts.interestIncome) + amount;
+        else facts.otherIncome = positive(facts.otherIncome) + amount;
+        break;
+      }
       case 'unemployment':
         facts.unemploymentIncome = positive(facts.unemploymentIncome) + amount;
         break;
@@ -173,7 +264,17 @@ export function createFederalFactsFromProfile(input: FederalTaxIntelligenceInput
   }
 
   const preferences = profile?.deductions?.preferences;
+  const hasDeclaredHsaContribution = (preferences?.hsaContributionCents ?? 0) > 0;
   if (preferences) {
+    const businessExpenses = [
+      preferences.homeOfficeDeductionCents,
+      preferences.vehicleDeductionCents,
+      preferences.travelDeductionCents,
+      preferences.equipmentDeductionCents,
+      preferences.otherBusinessDeductionCents,
+    ].reduce((sum, value) => sum + fromCents(value), 0);
+
+    facts.businessExpenses = money(businessExpenses);
     facts.itemizedDeductions = [
       preferences.mortgageInterestCents,
       preferences.stateLocalTaxesCents,
@@ -189,6 +290,13 @@ export function createFederalFactsFromProfile(input: FederalTaxIntelligenceInput
       educatorExpenses: fromCents(preferences.educatorExpensesCents),
     };
   }
+
+  facts.businessGrossReceipts = money(businessGrossReceipts);
+  // The normalized profile stores receipts and deductible expenses separately.
+  // The federal engine must use Schedule C net profit for SE tax and QBI, not
+  // gross 1099 receipts. A loss is deliberately kept at zero here and is gated
+  // by the calculation-readiness layer until at-risk/passive/NOL facts exist.
+  facts.selfEmploymentIncome = money(Math.max(0, businessGrossReceipts - positive(facts.businessExpenses)));
 
   for (const property of profile?.rentals?.properties ?? []) {
     facts.rentalIncome = positive(facts.rentalIncome) + fromCents(property.grossRentalIncomeCents);
@@ -208,7 +316,11 @@ export function createFederalFactsFromProfile(input: FederalTaxIntelligenceInput
   for (const account of profile?.investments?.accounts ?? []) {
     facts.longTermCapitalGains = positive(facts.longTermCapitalGains) + fromCents(account.realizedGainsCents);
     facts.capitalLossCarryover = positive(facts.capitalLossCarryover) + fromCents(account.realizedLossesCents);
-    if (account.accountType === 'hsa') {
+    // A deduction-preferences HSA amount is the explicit taxpayer entry and
+    // takes precedence over the account summary. Adding both silently doubles
+    // the same contribution when onboarding persists the account and the
+    // deduction screen together.
+    if (account.accountType === 'hsa' && !hasDeclaredHsaContribution) {
       facts.adjustments = {
         ...facts.adjustments,
         hsa: positive(facts.adjustments?.hsa) + fromCents(account.annualContributionCents),

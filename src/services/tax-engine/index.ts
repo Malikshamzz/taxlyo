@@ -1,4 +1,5 @@
 export * from "./cache";
+export * from "./canonical-calculation";
 export * from "./comparison-service";
 export * from "./deduction-service";
 export * from "./demo-scenarios";

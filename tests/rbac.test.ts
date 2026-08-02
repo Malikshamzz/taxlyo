@@ -62,31 +62,32 @@ describe('RBAC Authorization Rules', () => {
 
   it('should verify route permission mappings', () => {
     // Super admin should be allowed everywhere
-    expect(ROUTE_PERMISSIONS['/ms-admin/access']).toContain('super-admin');
-    expect(ROUTE_PERMISSIONS['/ms-admin/revenue']).toContain('super-admin');
+    expect(ROUTE_PERMISSIONS['/admin/access']).toContain('super-admin');
+    expect(ROUTE_PERMISSIONS['/admin/revenue']).toContain('super-admin');
     
     // Marketing admin should only be allowed on SEO, analytics, notifications
-    expect(ROUTE_PERMISSIONS['/ms-admin/seo']).toContain('marketing-admin');
-    expect(ROUTE_PERMISSIONS['/ms-admin/access']).not.toContain('marketing-admin');
-    expect(ROUTE_PERMISSIONS['/ms-admin/system']).not.toContain('marketing-admin');
+    expect(ROUTE_PERMISSIONS['/admin/seo']).toContain('marketing-admin');
+    expect(ROUTE_PERMISSIONS['/admin/access']).not.toContain('marketing-admin');
+    expect(ROUTE_PERMISSIONS['/admin/system']).not.toContain('marketing-admin');
 
     // Developer admin should be allowed on tech features
-    expect(ROUTE_PERMISSIONS['/ms-admin/tax-engine']).toContain('developer-admin');
-    expect(ROUTE_PERMISSIONS['/ms-admin/system']).toContain('developer-admin');
-    expect(ROUTE_PERMISSIONS['/ms-admin/seo']).not.toContain('developer-admin');
+    expect(ROUTE_PERMISSIONS['/admin/tax-engine']).toContain('developer-admin');
+    expect(ROUTE_PERMISSIONS['/admin/system']).toContain('developer-admin');
+    expect(ROUTE_PERMISSIONS['/admin/seo']).not.toContain('developer-admin');
 
     // Support admin should be allowed on user-centric features
-    expect(ROUTE_PERMISSIONS['/ms-admin/users']).toContain('support-admin');
-    expect(ROUTE_PERMISSIONS['/ms-admin/support']).toContain('support-admin');
-    expect(ROUTE_PERMISSIONS['/ms-admin/security']).not.toContain('support-admin');
+    expect(ROUTE_PERMISSIONS['/admin/users']).toContain('support-admin');
+    expect(ROUTE_PERMISSIONS['/admin/support']).toContain('support-admin');
+    expect(ROUTE_PERMISSIONS['/admin/security']).not.toContain('support-admin');
   });
 
   it('enforces the least-privileged paths across nested admin routes', () => {
+    expect(canAccessAdminPath('marketing-admin', '/admin/seo/technical')).toBe(true);
+    expect(canAccessAdminPath('marketing-admin', '/admin/users')).toBe(false);
+    expect(canAccessAdminPath('developer-admin', '/admin/feature-flags')).toBe(true);
+    expect(canAccessAdminPath('developer-admin', '/admin/security')).toBe(false);
+    expect(canAccessAdminPath('support-admin', '/admin/billing')).toBe(true);
+    expect(canAccessAdminPath('support-admin', '/admin/revenue')).toBe(false);
     expect(canAccessAdminPath('marketing-admin', '/ms-admin/seo/technical')).toBe(true);
-    expect(canAccessAdminPath('marketing-admin', '/ms-admin/users')).toBe(false);
-    expect(canAccessAdminPath('developer-admin', '/ms-admin/feature-flags')).toBe(true);
-    expect(canAccessAdminPath('developer-admin', '/ms-admin/security')).toBe(false);
-    expect(canAccessAdminPath('support-admin', '/ms-admin/billing')).toBe(true);
-    expect(canAccessAdminPath('support-admin', '/ms-admin/revenue')).toBe(false);
   });
 });

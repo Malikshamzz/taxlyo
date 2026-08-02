@@ -24,10 +24,12 @@ export function SavingsInsights({ insights }: { insights: SavingsInsight[] }) {
             <CardContent className="space-y-4">
               <div>
                 <p className="text-2xl font-semibold tracking-tight">
-                  {formatCurrency(insight.estimatedSavings)}
+                  {insight.estimatedSavings === null ? "Review eligibility" : formatCurrency(insight.estimatedSavings)}
                 </p>
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">
-                  {insight.confidence} confidence
+                  {insight.estimatedSavings === null
+                    ? "No taxpayer-specific savings estimate yet"
+                    : `${insight.confidence} confidence`}
                 </p>
               </div>
               <Button asChild variant="outline" className="w-full">

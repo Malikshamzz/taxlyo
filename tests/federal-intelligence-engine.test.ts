@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { getFederalTaxRules } from '../src/data/tax';
-import { runFederalTaxIntelligence } from '../src/engines/federal';
+import { createFederalFactsFromProfile, runFederalTaxIntelligence } from '../src/engines/federal';
 import type { FederalCalculationEngineId } from '../src/engines/federal';
 import type {
   DeductionPreferences,
+  FilingProfile,
   IncomeSource,
   StateResidencyPeriod,
 } from '../src/types/profile.types';
@@ -86,6 +87,25 @@ function deductions(overrides: Partial<DeductionPreferences> = {}): DeductionPre
     hsaContributionCents: 0,
     hasFsa: false,
     fsaContributionCents: 0,
+    metadata: {},
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function filing(overrides: Partial<FilingProfile> = {}): FilingProfile {
+  return {
+    id: 'filing_1',
+    taxProfileId: 'profile_1',
+    filingStatus: 'single',
+    efileConsent: false,
+    priorYearAgiCents: null,
+    priorYearPin: null,
+    identityProtectionPin: null,
+    directDepositRouting: null,
+    directDepositAccount: null,
+    directDepositType: null,
     metadata: {},
     createdAt: now,
     updatedAt: now,
@@ -252,5 +272,41 @@ describe('phase 4 federal tax intelligence engine', () => {
 
     expect(result.filingStatus).toBe('married_jointly');
     expect(result.taxableIncomeBreakdown.standardDeduction).toBe(getFederalTaxRules(2026).standardDeductions.married_jointly);
+  });
+
+  it('uses capital-asset proceeds and basis instead of a generic income-row amount', () => {
+    const facts = createFederalFactsFromProfile({
+      profile: {
+        taxYear: 2026,
+        filing: filing({ filingStatus: 'single' }),
+        income: {
+          sources: [
+            income({
+              incomeType: 'stock_gains',
+              amountCents: 999_999,
+              metadata: { holdingPeriod: 'long_term', proceedsCents: 8_000_000, costBasisCents: 5_000_000 },
+            }),
+            income({
+              id: 'stock-loss',
+              incomeType: 'stock_losses',
+              amountCents: 1,
+              metadata: { holdingPeriod: 'short_term', proceedsCents: 500_000, costBasisCents: 850_000 },
+            }),
+            income({
+              id: 'crypto-gain',
+              incomeType: 'crypto',
+              amountCents: 123,
+              metadata: { holdingPeriod: 'short_term', proceedsCents: 2_000_000, costBasisCents: 1_500_000 },
+            }),
+          ],
+        },
+      },
+    });
+
+    expect(facts.longTermCapitalGains).toBe(30_000);
+    expect(facts.capitalLossCarryover).toBe(3_500);
+    expect(facts.cryptoShortTermGains).toBe(5_000);
+    expect(facts.cryptoProceeds).toBe(20_000);
+    expect(facts.cryptoCostBasis).toBe(15_000);
   });
 });

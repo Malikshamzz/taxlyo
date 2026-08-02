@@ -383,9 +383,14 @@ export function runScenarioMatrix(input: {
     comparisonRows,
     bestTaxOutcome,
     bestNetIncomeOutcome,
+    verification: {
+      status: "planning_only",
+      message: "This matrix changes only the assumptions entered in this planning form. It is not a filing-ready tax liability, refund, balance due, or deduction-savings calculation.",
+      requiresCanonicalProfileReview: true,
+    },
     assumptions: [
-      "All scenarios run through Taxlyo's federal, state, self-employment, projection, comparison, risk, and recommendation pipeline unless explicitly noted.",
-      "Scenario snapshots are planning models and should be refreshed whenever tax facts or rule data changes.",
+      "All scenarios run through Taxlyo's planning pipeline using the values supplied in this form; they do not replace the normalized taxpayer profile.",
+      "Scenario snapshots are planning models. Review the canonical profile, tax documents, state allocation, evidence, and rule-year release before relying on any dollar result.",
     ],
   };
 }

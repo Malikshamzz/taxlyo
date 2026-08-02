@@ -1,15 +1,13 @@
 import { DashboardShell, PageHeader } from '@/features/dashboard';
 import {
   INCOME_TYPE_LABELS,
-  INCOME_TYPE_OPTIONS,
+  IncomeFields,
   addIncomeEntry,
   deleteIncomeEntry,
   getIncomeEntries,
   updateIncomeEntry,
 } from '@/features/income';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { formatCurrency } from '@/features/dashboard/utils/format';
 import { Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 
@@ -17,10 +15,6 @@ export const metadata = {
   title: 'Income Sources | Taxlyo',
   description: 'Manage and categorize your income sources for tax planning.',
 };
-
-function dollars(cents: number | null | undefined) {
-  return cents == null ? '' : (cents / 100).toFixed(2);
-}
 
 export default async function IncomePage() {
   const entries = await getIncomeEntries();
@@ -119,55 +113,5 @@ export default async function IncomePage() {
         </div>
       </div>
     </DashboardShell>
-  );
-}
-
-function IncomeFields({
-  item,
-  prefix,
-}: {
-  item?: Awaited<ReturnType<typeof getIncomeEntries>>[number];
-  prefix: string;
-}) {
-  return (
-    <>
-      <div className="space-y-2">
-        <Label htmlFor={`${prefix}-type`}>Classification</Label>
-        <select id={`${prefix}-type`} name="income_type" defaultValue={item?.incomeType ?? '1099_nec'} required className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-          {INCOME_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${prefix}-amount`}>Gross amount ($)</Label>
-        <Input id={`${prefix}-amount`} name="amount" type="number" min="0" step="0.01" defaultValue={dollars(item?.amountCents)} required />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${prefix}-payer`}>Payer or employer</Label>
-        <Input id={`${prefix}-payer`} name="payer_name" maxLength={180} defaultValue={item?.payerName ?? ''} placeholder="Acme Inc." />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${prefix}-state`}>Income state</Label>
-        <Input id={`${prefix}-state`} name="state_code" maxLength={2} defaultValue={item?.stateCode ?? ''} placeholder="CA" className="uppercase" />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${prefix}-federal`}>Federal withholding ($)</Label>
-        <Input id={`${prefix}-federal`} name="federal_withheld" type="number" min="0" step="0.01" defaultValue={dollars(item?.federalTaxWithheldCents)} />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${prefix}-state-withheld`}>State withholding ($)</Label>
-        <Input id={`${prefix}-state-withheld`} name="state_withheld" type="number" min="0" step="0.01" defaultValue={dollars(item?.stateTaxWithheldCents)} />
-      </div>
-      <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor={`${prefix}-description`}>Description</Label>
-        <Input id={`${prefix}-description`} name="description" maxLength={300} defaultValue={item?.description ?? ''} placeholder="Optional note or source detail" />
-      </div>
-      <div className="flex items-center gap-2 sm:col-span-2">
-        <input id={`${prefix}-recurring`} name="is_recurring" type="checkbox" defaultChecked={item?.isRecurring ?? false} className="size-4 rounded border-input" />
-        <Label htmlFor={`${prefix}-recurring`} className="font-normal">This income recurs</Label>
-        <select aria-label="Recurring frequency" name="recurring_frequency" defaultValue={item?.recurringFrequency ?? 'monthly'} className="ml-auto h-9 rounded-md border border-input bg-background px-2 text-sm">
-          <option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual</option>
-        </select>
-      </div>
-    </>
   );
 }

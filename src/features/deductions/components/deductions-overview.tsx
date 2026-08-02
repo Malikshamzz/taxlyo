@@ -1,10 +1,22 @@
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RiskBadge } from "@/components/status";
-import { demoTaxProfiles, runTaxCalculationPipeline } from "@/services/tax-engine";
+import { Button } from "@/components/ui/button";
+import { runCanonicalTaxCalculation } from "@/services/tax-engine";
+import { getTaxIntelligenceProfile } from "@/features/settings";
 import { DeductionGrid } from "./deduction-grid";
 
-export function DeductionsOverview() {
-  const output = runTaxCalculationPipeline(demoTaxProfiles.freelancer);
+export async function DeductionsOverview() {
+  const calculation = runCanonicalTaxCalculation(await getTaxIntelligenceProfile(2026));
+  const deductions = calculation.deductions.results
+    .filter((deduction) => deduction.eligibilityStatus !== "not_eligible")
+    .slice(0, 12);
+  const blockingIssues = calculation.readiness.issues.filter((issue) => issue.severity === "blocking");
+  const risk = calculation.deductions.totals.highRiskCount > 0
+    ? "high"
+    : calculation.deductions.totals.needsInfoCount > 0
+      ? "medium"
+      : "low";
 
   return (
     <div className="space-y-5">
@@ -12,35 +24,38 @@ export function DeductionsOverview() {
         <Card className="rounded-lg">
           <CardHeader><CardTitle>Eligible deductions</CardTitle></CardHeader>
           <CardContent>
-            <p className="text-3xl font-semibold">{output.recommendations.filter((item) => item.category === "deduction").length}</p>
-            <p className="text-sm text-muted-foreground">High-signal items to review</p>
+            <p className="text-3xl font-semibold">{deductions.length}</p>
+            <p className="text-sm text-muted-foreground">Rule matches to verify with your records</p>
           </CardContent>
         </Card>
         <Card className="rounded-lg">
-          <CardHeader><CardTitle>Potential savings</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Calculation boundary</CardTitle></CardHeader>
           <CardContent>
-            <p className="text-3xl font-semibold">${Math.round(output.estimatedSavings.deductions).toLocaleString()}</p>
-            <p className="text-sm text-muted-foreground">From deduction coverage</p>
+            <p className="text-3xl font-semibold">{calculation.readiness.canShowTaxLiability ? "Review" : "Blocked"}</p>
+            <p className="text-sm text-muted-foreground">No savings claim is shown until eligibility, limits, and evidence are complete.</p>
           </CardContent>
         </Card>
         <Card className="rounded-lg">
           <CardHeader><CardTitle>Documentation risk</CardTitle></CardHeader>
           <CardContent>
-            <RiskBadge level={output.riskLevel} />
-            <p className="mt-3 text-sm text-muted-foreground">Attach receipts for higher confidence.</p>
+            <RiskBadge level={risk} />
+            <p className="mt-3 text-sm text-muted-foreground">{blockingIssues.length} calculation blocker{blockingIssues.length === 1 ? '' : 's'} and {calculation.deductions.totals.needsInfoCount} deduction evidence item{calculation.deductions.totals.needsInfoCount === 1 ? '' : 's'} need review.</p>
           </CardContent>
         </Card>
       </div>
-      <DeductionGrid />
+      <DeductionGrid deductions={deductions} />
       <Card className="rounded-lg">
-        <CardHeader><CardTitle>Optimization tips</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Next steps</CardTitle></CardHeader>
         <CardContent className="grid gap-2 md:grid-cols-2">
-          {output.recommendations.slice(0, 4).map((recommendation) => (
-            <div key={recommendation.id} className="rounded-md border px-3 py-2">
-              <p className="text-sm font-medium">{recommendation.title}</p>
-              <p className="text-xs text-muted-foreground">{recommendation.rationale}</p>
+          {calculation.readiness.issues.slice(0, 4).map((issue) => (
+            <div key={issue.code} className="rounded-md border px-3 py-2">
+              <p className="text-sm font-medium">{issue.message}</p>
+              <p className="text-xs text-muted-foreground">{issue.nextAction}</p>
             </div>
           ))}
+          <Button asChild variant="outline" className="md:col-span-2">
+            <Link href="/onboarding?edit=1&step=deductions">Update deduction facts</Link>
+          </Button>
         </CardContent>
       </Card>
     </div>

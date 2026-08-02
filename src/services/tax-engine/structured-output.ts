@@ -37,6 +37,8 @@ export interface TaxRecommendation {
   riskLevel: TaxRiskLevel;
   nextAction: string;
   source: string;
+  /** Optional in-product location for resolving the underlying taxpayer fact. */
+  actionHref?: string;
 }
 
 export interface AIReadyTaxOutput {

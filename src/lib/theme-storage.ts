@@ -2,7 +2,7 @@ export const WEBSITE_THEME_STORAGE_KEY = 'taxlyo:website-theme';
 export const APP_THEME_STORAGE_KEY = 'taxlyo:app-theme';
 
 const APP_THEME_PREFIXES = [
-  '/ms-admin',
+  '/admin',
   '/dashboard',
   '/deductions',
   '/documents',

@@ -8,25 +8,22 @@ export function StateSnapshot({ data }: { data: DashboardViewModel }) {
   return (
     <Card className="rounded-lg">
       <CardHeader>
-        <CardTitle>Which state saves more?</CardTitle>
+        <CardTitle>State tax status</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <p className="text-xs uppercase tracking-wider text-muted-foreground">Current state</p>
-            <p className="text-2xl font-semibold">{data.stateSnapshot.state}</p>
+            <p className="text-2xl font-semibold">{data.stateSnapshot.state ?? "Not set"}</p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">Lowest modeled state</p>
-            <p className="text-2xl font-semibold">{data.stateSnapshot.lowestTaxState}</p>
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">Potential delta</p>
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Projected state liability</p>
             <p className="text-2xl font-semibold">
-              {formatCurrency(data.stateSnapshot.potentialStateSavings)}
+              {data.stateSnapshot.taxLiability === null ? "Pending" : formatCurrency(data.stateSnapshot.taxLiability)}
             </p>
           </div>
         </div>
+        <p className="text-sm text-muted-foreground">{data.stateSnapshot.reviewMessage}</p>
         <Button asChild variant="outline">
           <Link href="/state-compare">Open state comparison</Link>
         </Button>

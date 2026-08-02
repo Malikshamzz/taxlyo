@@ -16,8 +16,8 @@ export default async function SimulationsPage() {
     <DashboardShell>
       <PageHeader
         eyebrow="Simulation"
-        title="Which choice changes my tax outcome?"
-        description="Model income, filing status, entity type, deductions, state, projections, and recommendations in one focused flow."
+        title="Explore planning scenarios without treating them as a tax bill"
+        description="Compare stated assumptions for planning. Filing-ready liability, deduction savings, refund, and balance-due claims stay on the verified canonical profile path."
       />
       <Suspense fallback={<SimulationSkeleton />}>
         <SimulationForm initialProfile={profileData} />

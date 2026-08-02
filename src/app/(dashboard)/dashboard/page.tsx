@@ -10,12 +10,11 @@ import {
   SavingsInsights,
   StateSnapshot,
   TaxReadiness,
-  getDashboardViewModel,
+  getDashboardViewModelFromCanonicalCalculation,
 } from "@/features/dashboard";
 import { InsightFeed } from "@/features/insights";
-
-import { getProfile } from '@/features/settings';
-import { getTaxProfileFromDbProfile } from '@/features/dashboard';
+import { getTaxIntelligenceProfile } from '@/features/settings';
+import { runCanonicalTaxCalculation } from '@/services/tax-engine';
 
 
 // Ensure fresh data on each request
@@ -23,15 +22,8 @@ export const revalidate = 0;
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  let profileData;
-  try {
-    profileData = await getProfile();
-  } catch {
-    profileData = null;
-  }
-
-  const taxProfile = profileData ? getTaxProfileFromDbProfile(profileData) : "freelancer";
-  const data = getDashboardViewModel(taxProfile);
+  const profile = await getTaxIntelligenceProfile(2026);
+  const data = getDashboardViewModelFromCanonicalCalculation(runCanonicalTaxCalculation(profile));
   return (
     <DashboardShell>
       <PageHeader

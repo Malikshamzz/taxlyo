@@ -334,7 +334,7 @@ export function SimulationForm({ initialProfile }: { initialProfile?: Profile | 
         <SimulationResults output={output} matrix={scenarioMatrix} />
         <Card className="rounded-lg">
           <CardHeader className="flex flex-row items-center justify-between gap-3">
-            <CardTitle>Scenario matrix</CardTitle>
+            <CardTitle>Scenario matrix (planning only)</CardTitle>
             <SlidersHorizontal className="size-5 text-muted-foreground" />
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -345,7 +345,7 @@ export function SimulationForm({ initialProfile }: { initialProfile?: Profile | 
                   {row.state} - {row.entityType.replaceAll("_", " ")}
                 </p>
                 <div className="mt-2 flex items-center justify-between text-sm">
-                  <span>${Math.round(row.totalTax).toLocaleString()}</span>
+                  <span aria-label="Planning-model combined tax">${Math.round(row.totalTax).toLocaleString()}</span>
                   <span className={row.taxDelta <= 0 ? "text-success" : "text-destructive"}>
                     {row.taxDelta === 0 ? "$0" : `${row.taxDelta > 0 ? "+" : "-"}$${Math.abs(Math.round(row.taxDelta)).toLocaleString()}`}
                   </span>
@@ -356,15 +356,15 @@ export function SimulationForm({ initialProfile }: { initialProfile?: Profile | 
         </Card>
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="rounded-lg">
-            <CardHeader><CardTitle>Tax breakdown</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Tax breakdown (planning model)</CardTitle></CardHeader>
             <CardContent><TaxBreakdownChart output={output} /></CardContent>
           </Card>
           <Card className="rounded-lg">
-            <CardHeader><CardTitle>Projection</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Projection (planning model)</CardTitle></CardHeader>
             <CardContent><ProjectionChart output={output} /></CardContent>
           </Card>
           <Card className="rounded-lg">
-            <CardHeader><CardTitle>State comparison</CardTitle></CardHeader>
+            <CardHeader><CardTitle>State comparison (planning model)</CardTitle></CardHeader>
             <CardContent><SimulationComparisonChart output={output} /></CardContent>
           </Card>
         </div>

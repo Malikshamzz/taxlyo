@@ -61,6 +61,7 @@ export function AssetsInvestmentsStep() {
 
   const handleAddAsset = () => {
     appendAsset({
+      id: crypto.randomUUID(),
       assetType: 'vehicle',
       description: '',
       acquisitionDate: '2026-01-01',
@@ -88,6 +89,7 @@ export function AssetsInvestmentsStep() {
 
   const handleAddAccount = () => {
     appendAccount({
+      id: crypto.randomUUID(),
       accountType: 'traditional_ira',
       institutionName: '',
       accountNickname: '',

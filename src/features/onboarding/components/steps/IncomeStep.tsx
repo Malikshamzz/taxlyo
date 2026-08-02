@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/button';
 import type { OnboardingFormRawData } from '../../schemas';
 
 const INCOME_TYPES = [
+  { value: '1099_nec', label: 'Freelancer / Independent Contractor (1099-NEC)' },
+  { value: '1099_k', label: 'Influencer or Creator Payments (1099-K)' },
+  { value: 'self_employment', label: 'Creator / Cash Business Income' },
   { value: 'w2', label: 'W-2 Wages (Employment)' },
-  { value: '1099_nec', label: '1099-NEC (Non-Employee Compensation)' },
-  { value: '1099_k', label: '1099-K (Merchant Card/Third Party)' },
-  { value: 'self_employment', label: 'Sole Proprietor / Cash Business' },
   { value: 'rental', label: 'Rental Income' },
   { value: 'interest', label: 'Interest Income (1099-INT)' },
   { value: 'dividends_ordinary', label: 'Ordinary Dividends (1099-DIV)' },
@@ -60,8 +60,9 @@ export function IncomeStep() {
 
   const handleAddSource = () => {
     append({
+      id: crypto.randomUUID(),
       businessProfileId: null,
-      incomeType: 'w2',
+      incomeType: '1099_nec',
       payerName: '',
       amountCents: 0,
       federalTaxWithheldCents: 0,
@@ -112,6 +113,8 @@ export function IncomeStep() {
           <div className="space-y-6">
             {fields.map((field, index) => {
               const isRecurring = watch(`income.sources.${index}.isRecurring`);
+              const incomeType = watch(`income.sources.${index}.incomeType`);
+              const needsCapitalAssetDetails = incomeType === 'stock_gains' || incomeType === 'stock_losses' || incomeType === 'crypto';
 
               return (
                 <div
@@ -157,9 +160,13 @@ export function IncomeStep() {
                     </div>
                   </div>
 
+                  <IncomeTypeSpecificFields index={index} incomeType={incomeType} />
+
                   <div className="grid grid-cols-3 gap-4">
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-muted-foreground">Amount (USD)</label>
+                      <label className="text-xs font-semibold text-muted-foreground">
+                        {needsCapitalAssetDetails ? 'Reported gain/loss (reconciliation only)' : 'Amount (USD)'}
+                      </label>
                       <input
                         type="number"
                         placeholder="0.00"
@@ -271,4 +278,156 @@ export function IncomeStep() {
       </div>
     </div>
   );
+}
+
+function dollarsFromCents(value: unknown): string {
+  return typeof value === 'number' && Number.isFinite(value) && value !== 0
+    ? String(value / 100)
+    : '';
+}
+
+/**
+ * These inputs collect the legal facts that change income treatment. A label
+ * alone is not enough: 1099-K, 1099-MISC, capital assets, and digital assets
+ * can each map to a different tax result.
+ */
+function IncomeTypeSpecificFields({
+  index,
+  incomeType,
+}: {
+  index: number;
+  incomeType: string | undefined;
+}) {
+  const { register, setValue, watch } = useFormContext<OnboardingFormRawData>();
+  const metadata = watch(`income.sources.${index}.metadata` as const) as Record<string, unknown> | undefined;
+  const setMetadataValue = (key: string, value: unknown) => {
+    const setUnknownField = setValue as unknown as (
+      name: string,
+      fieldValue: unknown,
+      options: { shouldDirty: boolean; shouldValidate: boolean },
+    ) => void;
+    setUnknownField(`income.sources.${index}.metadata.${key}`, value, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
+  if (incomeType === '1099_nec' || incomeType === 'self_employment') {
+    return (
+      <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-3 text-xs text-muted-foreground">
+        <span className="font-semibold text-foreground">Business income detected.</span>{' '}
+        Continue to the Business Profile step to confirm your entity, activity, home-office, and QBI facts. Taxlyo will not assume that a 1099 is an S-corp or partnership allocation.
+      </div>
+    );
+  }
+
+  if (incomeType === '1099_k') {
+    return (
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-xs text-muted-foreground space-y-2">
+        <label className="flex items-start gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            {...register(`income.sources.${index}.metadata.isBusinessActivity` as const)}
+            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary"
+          />
+          <span>
+            <span className="font-semibold text-foreground">This 1099-K is business activity.</span>{' '}
+            Confirm this only when it represents your creator, influencer, freelance, or store sales rather than a personal payment.
+          </span>
+        </label>
+        <p>Do not enter the same receipts again as a 1099-NEC or cash-business source. Taxlyo will flag an unconfirmed 1099-K instead of assuming its tax treatment.</p>
+      </div>
+    );
+  }
+
+  if (incomeType === '1099_misc' || incomeType === 'other') {
+    return (
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-muted-foreground">How should this income be treated?</label>
+          <select
+            {...register(`income.sources.${index}.metadata.taxTreatment` as const)}
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            <option value="">Choose a treatment</option>
+            <option value="business">Business / Schedule C</option>
+            <option value="rental">Rental activity</option>
+            <option value="royalty">Royalty income</option>
+            <option value="interest">Interest income</option>
+            <option value="prize">Prize, award, or other income</option>
+          </select>
+        </div>
+        <p className="self-end text-xs text-muted-foreground">We block a tax-liability result until this choice is explicit; 1099-MISC reporting does not by itself establish self-employment tax.</p>
+      </div>
+    );
+  }
+
+  if (incomeType === 'stock_gains' || incomeType === 'stock_losses' || incomeType === 'crypto') {
+    return (
+      <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+        <p className="text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground">Capital asset details are required.</span>{' '}
+          A net amount alone cannot determine short-term versus long-term treatment, Form 8949 reporting, or wash-sale review.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground">Holding period</label>
+            <select
+              {...register(`income.sources.${index}.metadata.holdingPeriod` as const)}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option value="">Choose</option>
+              <option value="short_term">One year or less</option>
+              <option value="long_term">More than one year</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground">Sale proceeds (USD)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={dollarsFromCents(metadata?.proceedsCents)}
+              onChange={(event) => {
+                const amount = Number(event.target.value);
+                setMetadataValue(
+                  'proceedsCents',
+                  Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : 0,
+                );
+              }}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground">Cost basis (USD)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={dollarsFromCents(metadata?.costBasisCents)}
+              onChange={(event) => {
+                const amount = Number(event.target.value);
+                setMetadataValue(
+                  'costBasisCents',
+                  Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : 0,
+                );
+              }}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (incomeType === 'rental') {
+    return (
+      <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-3 text-xs text-muted-foreground">
+        <span className="font-semibold text-foreground">Rental activity detected.</span>{' '}
+        Continue to the Rental Properties step to add basis, land value, placed-in-service date, personal-use days, and expenses. Taxlyo will not estimate depreciation from rent alone.
+      </div>
+    );
+  }
+
+  return null;
 }

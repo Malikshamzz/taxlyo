@@ -27,16 +27,17 @@ export const INCOME_TYPE_LABELS: Record<IncomeType, string> = {
 };
 
 export const INCOME_TYPE_OPTIONS = [
-  { value: '1099_nec', label: '1099-NEC Non-Employee' },
+  { value: '1099_nec', label: 'Freelancer / Independent Contractor (1099-NEC)' },
+  { value: '1099_k', label: 'Influencer or Creator Payments (1099-K)' },
+  { value: 'self_employment', label: 'Creator / Cash Business Income' },
   { value: 'w2', label: 'W-2 Salary' },
-  { value: 'self_employment', label: 'Self-employment' },
-  { value: '1099_k', label: '1099-K Payment Income' },
   { value: '1099_misc', label: '1099-MISC Income' },
   { value: 'dividends_ordinary', label: 'Ordinary Dividends' },
   { value: 'dividends_qualified', label: 'Qualified Dividends' },
   { value: 'interest', label: 'Interest Income' },
   { value: 'rental', label: 'Rental Income' },
   { value: 'stock_gains', label: 'Stock Capital Gains' },
+  { value: 'stock_losses', label: 'Stock Capital Losses' },
   { value: 'crypto', label: 'Crypto Income' },
   { value: 'retirement_distribution', label: 'Retirement Distribution' },
   { value: 'partnership_k1', label: 'Partnership K-1' },

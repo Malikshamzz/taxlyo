@@ -1,4 +1,10 @@
-import type { AIReadyTaxOutput, TaxRecommendation } from "@/services/tax-engine";
+import type {
+  CalculationConfidence,
+  TaxCalculationAvailability,
+  TaxLiabilitySummary,
+  TaxRecommendation,
+  TaxRiskLevel,
+} from "@/services/tax-engine";
 
 export interface DashboardSummaryMetric {
   title: string;
@@ -9,9 +15,10 @@ export interface DashboardSummaryMetric {
 
 export interface SavingsInsight {
   title: string;
-  estimatedSavings: number;
-  confidence: AIReadyTaxOutput["confidence"];
-  riskLevel: AIReadyTaxOutput["riskLevel"];
+  /** Null means we have an eligibility action but no taxpayer-specific dollar claim. */
+  estimatedSavings: number | null;
+  confidence: CalculationConfidence;
+  riskLevel: TaxRiskLevel;
   action: {
     label: string;
     href: string;
@@ -19,14 +26,21 @@ export interface SavingsInsight {
 }
 
 export interface DashboardStateSnapshot {
-  state: string;
-  taxLiability: number;
-  lowestTaxState: string;
-  potentialStateSavings: number;
+  state: string | null;
+  taxLiability: number | null;
+  reviewMessage: string;
+}
+
+export interface DashboardCalculationOutput {
+  availability: TaxCalculationAvailability;
+  /** A projected liability, never represented as a balance due or refund. */
+  taxLiability: TaxLiabilitySummary | null;
+  confidence: CalculationConfidence;
+  riskLevel: TaxRiskLevel;
 }
 
 export interface DashboardViewModel {
-  output: AIReadyTaxOutput;
+  output: DashboardCalculationOutput;
   summary: DashboardSummaryMetric[];
   savingsInsights: SavingsInsight[];
   topRecommendations: TaxRecommendation[];

@@ -42,6 +42,7 @@ export function StateResidencyStep() {
 
   const handleAddPeriod = () => {
     append({
+      id: crypto.randomUUID(),
       stateCode: 'CA',
       locality: null,
       residencyType: 'resident',

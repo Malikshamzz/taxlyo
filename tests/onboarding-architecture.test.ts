@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildOnboardingProfilePatch } from '@/features/onboarding/sync-profile';
+import { buildOnboardingEditDraft, buildOnboardingProfilePatch } from '@/features/onboarding/sync-profile';
+import type { TaxIntelligenceProfile } from '@/types/profile.types';
 import {
   getCompletedStepsForSave,
   getCompletionPercentage,
@@ -123,6 +124,55 @@ describe('onboarding profile synchronization helpers', () => {
       filing: { filingStatus: 'single' },
     });
     expect(JSON.stringify(patch)).not.toMatch(/1234|5678|12345|123456789/);
+  });
+
+  it('hydrates completed-profile editing from normalized modules without exposing filing or account credentials', () => {
+    const editDraft = buildOnboardingEditDraft({
+      taxYear: 2026,
+      personal: {
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        ssnLast4: '1234',
+        phone: '+15555550123',
+        email: 'ada@example.com',
+        metadata: {},
+      },
+      filing: {
+        filingStatus: 'head_of_household',
+        efileConsent: true,
+        priorYearPin: '12345',
+        identityProtectionPin: '123456',
+        directDepositRouting: '123456789',
+        directDepositAccount: '1234567890',
+        metadata: {},
+      },
+      household: { members: [] },
+      income: { sources: [] },
+      business: { businesses: [] },
+      assets: { assets: [] },
+      investments: {
+        accounts: [{
+          accountType: 'hsa',
+          annualContributionCents: 300_000,
+          accountLast4: '9876',
+          metadata: {},
+        }],
+      },
+      rentals: { properties: [] },
+      stateResidency: { periods: [] },
+      deductions: {
+        preferences: {
+          hsaContributionCents: 300_000,
+          metadata: { schedule1AStatus: 'none' },
+        },
+      },
+      specialSituations: null,
+    } as unknown as TaxIntelligenceProfile);
+
+    expect(editDraft.filing?.filingStatus).toBe('head_of_household');
+    expect(editDraft.deductions?.preferences?.metadata).toMatchObject({ schedule1AStatus: 'none' });
+    expect(editDraft.investments?.accounts?.[0]?.annualContributionCents).toBe(300_000);
+    expect(JSON.stringify(editDraft)).not.toMatch(/1234|12345|123456789|9876/);
   });
 });
 

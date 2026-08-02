@@ -24,6 +24,8 @@ describe("phase 7 scenario matrix engine", () => {
     expect(matrix.snapshots.some((snapshot) => snapshot.scenarioType === "relocation")).toBe(true);
     expect(matrix.snapshots.some((snapshot) => snapshot.scenarioType === "retirement")).toBe(true);
     expect(matrix.comparisonRows).toHaveLength(matrix.snapshots.length);
+    expect(matrix.verification.status).toBe("planning_only");
+    expect(matrix.verification.requiresCanonicalProfileReview).toBe(true);
   });
 
   it("models a W-2 employee comparison with lower self-employment tax than a sole proprietor baseline", () => {

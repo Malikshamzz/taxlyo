@@ -10,6 +10,7 @@ import {
 import {
   getAllowedRolesForAdminPath,
   isPermanentSuperAdmin,
+  normalizeAdminPath,
   type AdminRole,
 } from '@/lib/auth/admin-rbac';
 import { createAdminClient } from '@/services/supabase/admin';
@@ -59,11 +60,17 @@ async function getMutableTarget(userId: string, actorUserId: string) {
   return { admin, user: data.user };
 }
 
+function revalidateAdminPath(pathname: string) {
+  const canonicalPath = normalizeAdminPath(pathname);
+  revalidatePath(canonicalPath);
+  if (canonicalPath !== pathname) revalidatePath(pathname);
+}
+
 function revalidateAdminUsers() {
-  revalidatePath('/ms-admin/users');
-  revalidatePath('/ms-admin/access');
-  revalidatePath('/ms-admin/audit');
-  revalidatePath('/ms-admin/audit-log');
+  revalidateAdminPath('/admin/users');
+  revalidateAdminPath('/admin/access');
+  revalidateAdminPath('/admin/audit');
+  revalidateAdminPath('/admin/audit-log');
 }
 
 export async function updateUserRole(userId: string, requestedRole: string): Promise<AdminActionResult<{ role: AdminRole | null }>> {
@@ -234,8 +241,8 @@ export async function updateFeatureFlag(input: unknown): Promise<AdminActionResu
       before: { enabled: existing.enabled, rolloutPct: existing.rollout_pct },
       after: { enabled: payload.enabled, rolloutPct: payload.rolloutPct, reason: payload.reason },
     });
-    revalidatePath('/ms-admin/feature-flags');
-    revalidatePath('/ms-admin/audit');
+    revalidateAdminPath('/admin/feature-flags');
+    revalidateAdminPath('/admin/audit');
     return { id: payload.id };
   });
 }
@@ -279,7 +286,7 @@ export async function createAdminNotification(input: unknown): Promise<AdminActi
       before: {},
       after: { title: payload.title, type: payload.type, audience: payload.audience, status: payload.publish ? 'published' : 'draft' },
     });
-    revalidatePath('/ms-admin/notifications');
+    revalidateAdminPath('/admin/notifications');
     return { id: notification.id };
   });
 }
@@ -357,7 +364,7 @@ export async function refundPayment(paymentId: string, reason: string): Promise<
       before: { status: payment.status, amount: payment.amount, currency: payment.currency },
       after: { status: 'refunded', stripeRefundId: stripePayload.id, reason: validatedReason },
     });
-    revalidatePath('/ms-admin/billing');
+    revalidateAdminPath('/admin/billing');
     return undefined;
   });
 }
@@ -376,7 +383,7 @@ export async function reprocessDocument(documentId: string, reason: string): Pro
       before: { status: 'failed' },
       after: { status: 'queued_reprocess', reason: validatedReason },
     });
-    revalidatePath('/ms-admin/documents');
+    revalidateAdminPath('/admin/documents');
     return undefined;
   });
 }
@@ -395,7 +402,7 @@ export async function archiveReport(reportId: string, reason: string): Promise<A
       before: { is_archived: false },
       after: { is_archived: true, reason: validatedReason },
     });
-    revalidatePath('/ms-admin/reports');
+    revalidateAdminPath('/admin/reports');
     return undefined;
   });
 }
@@ -414,25 +421,26 @@ export async function triggerJob(jobName: string, reason: string): Promise<Admin
       before: { status: 'idle' },
       after: { status: 'running', reason: validatedReason },
     });
-    revalidatePath('/ms-admin/jobs');
+    revalidateAdminPath('/admin/jobs');
     return undefined;
   });
 }
 
 export async function recordAdminReview(pathname: string, label: string): Promise<AdminActionResult> {
   return executeAdminAction(async () => {
-    const path = z.string().regex(/^\/ms-admin(?:\/[a-z-]+)?$/).parse(pathname);
+    const path = z.string().regex(/^\/(?:admin|ms-admin)(?:\/[a-z-]+)?$/).parse(pathname);
+    const canonicalPath = normalizeAdminPath(path);
     const actionLabel = z.string().trim().min(2).max(120).parse(label);
-    const { user: actor } = await requireAdminRole(getAllowedRolesForAdminPath(path));
+    const { user: actor } = await requireAdminRole(getAllowedRolesForAdminPath(canonicalPath));
     await logAdminAction({
       actorUserId: actor.id,
       action: 'ADMIN_REVIEW_RECORDED',
       entityType: 'admin_control',
-      entityId: path,
+      entityId: canonicalPath,
       before: {},
       after: { label: actionLabel },
     });
-    revalidatePath('/ms-admin/audit');
+    revalidateAdminPath('/admin/audit');
     return undefined;
   });
 }

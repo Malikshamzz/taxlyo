@@ -4,7 +4,9 @@ import { BrandLogo } from '@/components/brand/brand-logo';
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { OnboardingFlow } from '@/features/onboarding/components/OnboardingFlow';
 import { onboardingDraftSchema } from '@/features/onboarding/schemas';
+import { buildOnboardingEditDraft } from '@/features/onboarding/sync-profile';
 import { STEP_ORDER, type OnboardingStep } from '@/features/onboarding/types';
+import { loadFullProfile } from '@/services/profile/profile.service';
 import { createClient } from '@/services/supabase/server';
 import type { Database } from '@/types/database';
 
@@ -19,6 +21,18 @@ function getSavedStep(step: string | undefined): OnboardingStep {
   }
 
   return 'welcome';
+}
+
+function getSingleSearchParam(value: string | string[] | undefined): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function getEditStep(step: string | undefined): OnboardingStep {
+  if (step && STEP_ORDER.includes(step as OnboardingStep) && step !== 'welcome' && step !== 'complete') {
+    return step as OnboardingStep;
+  }
+
+  return 'personal';
 }
 
 function isSchemaOutOfDate(error: unknown) {
@@ -67,7 +81,14 @@ function OnboardingSetupIssue({ schemaOutOfDate = false }: { schemaOutOfDate?: b
   );
 }
 
-export default async function OnboardingPage() {
+export default async function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ edit?: string | string[]; step?: string | string[] }>;
+}) {
+  const query = await searchParams;
+  const isEditMode = getSingleSearchParam(query.edit) === '1';
+  const requestedEditStep = getEditStep(getSingleSearchParam(query.step));
   let supabase;
   try {
     supabase = await createClient();
@@ -107,7 +128,7 @@ export default async function OnboardingPage() {
     return <OnboardingSetupIssue schemaOutOfDate={isSchemaOutOfDate(error)} />;
   }
 
-  if (profile.onboarding_completed || profile.onboarding_status === 'completed') {
+  if ((profile.onboarding_completed || profile.onboarding_status === 'completed') && !isEditMode) {
     redirect('/dashboard');
   }
 
@@ -133,16 +154,31 @@ export default async function OnboardingPage() {
 
   const onboardingSession = progress as OnboardingSession | null;
 
-  const savedStep = onboardingSession?.is_completed
-    ? 'complete'
-    : getSavedStep(onboardingSession?.current_step);
+  const savedStep = isEditMode
+    ? requestedEditStep
+    : onboardingSession?.is_completed
+      ? 'complete'
+      : getSavedStep(onboardingSession?.current_step);
   const profileSource = profile.profile_data;
   const legacyDraftSource = onboardingSession?.draft_data ?? {};
-  const parsedMetadata = onboardingDraftSchema.safeParse(
-    profileSource && typeof profileSource === 'object' && !Array.isArray(profileSource)
-      ? profileSource
-      : legacyDraftSource,
-  );
+  let parsedMetadata;
+  if (isEditMode) {
+    try {
+      parsedMetadata = {
+        success: true as const,
+        data: buildOnboardingEditDraft(await loadFullProfile(supabase, user.id, 2026)),
+      };
+    } catch (error) {
+      console.error('[Onboarding] Canonical edit-profile load failed:', error);
+      return <OnboardingSetupIssue schemaOutOfDate={isSchemaOutOfDate(error)} />;
+    }
+  } else {
+    parsedMetadata = onboardingDraftSchema.safeParse(
+      profileSource && typeof profileSource === 'object' && !Array.isArray(profileSource)
+        ? profileSource
+        : legacyDraftSource,
+    );
+  }
   const metadata = parsedMetadata.success ? parsedMetadata.data : {};
 
   return (
@@ -150,6 +186,7 @@ export default async function OnboardingPage() {
       initialStep={savedStep}
       initialVersion={onboardingSession?.version ?? 1}
       initialData={metadata}
+      editMode={isEditMode}
     />
   );
 }

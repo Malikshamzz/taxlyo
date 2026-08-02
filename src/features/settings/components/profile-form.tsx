@@ -91,7 +91,7 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
         </div>
       </Section>
 
-      <Section title="Location" description="Used for state intelligence and localized planning context.">
+      <Section title="Account Location" description="Used for localized workspace context. Your legal tax residency remains date-based tax-profile data and is not overwritten here.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Country" htmlFor="country">
             <Input id="country" name="country" required maxLength={2} defaultValue={initialProfile.country} className="uppercase" />
@@ -108,7 +108,7 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
         </div>
       </Section>
 
-      <Section title="Financial Profile" description="These inputs tailor your simulations, state comparisons, and recommendations.">
+      <Section title="Financial Profile" description="Filing status is mirrored into your 2026 tax profile. State residency, source income, and business facts stay in their dedicated tax-profile sections so the engine does not infer them from a short account form.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Tax residency" htmlFor="tax_residency">
             <Input id="tax_residency" name="tax_residency" required maxLength={2} defaultValue={initialProfile.tax_residency} className="uppercase" />

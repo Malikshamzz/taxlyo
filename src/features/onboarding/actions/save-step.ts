@@ -11,6 +11,7 @@ import type { Database, Json } from '@/types/database';
 import { buildOnboardingProfilePatch } from '../sync-profile';
 import { getCompletedStepsForSave, getCompletionPercentage } from '../progress';
 import { saveOnboardingCheckpoint } from '../server/progress';
+import { syncOnboardingStepToTaxProfile } from '../server/sync-tax-profile';
 import {
   describeActionError,
   toOnboardingActionFailure,
@@ -98,6 +99,17 @@ export async function saveStepAction(
     );
     const completionPercentage = getCompletionPercentage(completedSteps, targetStep);
     const profilePatch = buildOnboardingProfilePatch(formData);
+
+    // Write the legal planning facts into the normalized tax-profile tables
+    // before advancing the resumable checkpoint. The dashboard and all engines
+    // read these tables; a JSON resume marker alone is never calculation input.
+    await syncOnboardingStepToTaxProfile(
+      supabase,
+      user.id,
+      formData,
+      sourceStep,
+      true,
+    );
     const checkpoint = await saveOnboardingCheckpoint(supabase, {
       step: mode === 'draft' ? currentStep : targetStep,
       completedSteps,

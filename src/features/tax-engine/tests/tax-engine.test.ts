@@ -113,7 +113,10 @@ export function runDiagnostics(): { passed: boolean; logs: string[] } {
     const equipment = calculateEquipmentDeduction({
       assetCost: 3000,
       businessUsageRatio: 0.80,
-      taxYear: 2026
+      taxYear: 2026,
+      acquiredDate: '2026-02-01',
+      placedInServiceDate: '2026-02-01',
+      isQualifiedBonusProperty: true,
     });
     assert(equipment.appliedDeductionAmount === 2400, `Equipment deduction should be $2,400, got: $${equipment.appliedDeductionAmount}`);
 

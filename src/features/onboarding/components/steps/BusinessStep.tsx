@@ -59,6 +59,7 @@ export function BusinessStep() {
 
   const handleAddBusiness = () => {
     append({
+      id: crypto.randomUUID(),
       businessEntityId: null,
       businessName: '',
       entityType: 'sole_proprietorship',

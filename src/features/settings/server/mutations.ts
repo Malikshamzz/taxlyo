@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/services/supabase/server';
+import { loadFullProfile, saveModule } from '@/services/profile/profile.service';
 import { resetPasswordSchema } from '@/schemas/auth.schema';
 import { profileSettingsSchema, settingsSchema, type SettingsInput } from '../schemas/settings.schema';
 
@@ -78,6 +79,25 @@ export async function updateProfile(formData: FormData) {
   const filing = asJsonObject(profileData.filing);
   const summary = asJsonObject(profileData.summary);
   const existingEmail = typeof personal.email === 'string' ? personal.email : null;
+  const canonicalProfile = await loadFullProfile(supabase, user.id, 2026);
+  const filingStatus = parsed.filing_status ?? canonicalProfile.filing?.filingStatus ?? 'single';
+
+  // `profiles` is useful for account settings, but the tax engines read the
+  // normalized profile. Mirror fields with the same legal meaning before the
+  // account-level projection is saved so editing Settings cannot leave two
+  // divergent filing/person records behind.
+  await saveModule(supabase, user.id, 2026, 'personal', {
+    ...(canonicalProfile.personal ?? {}),
+    firstName: parsed.first_name,
+    lastName: parsed.last_name,
+    phone: normalizedPhoneVal,
+    email: parsed.email ?? user.email ?? existingEmail,
+  }, true);
+  await saveModule(supabase, user.id, 2026, 'filing', {
+    ...(canonicalProfile.filing ?? {}),
+    filingStatus,
+  }, true);
+
   const nextProfileData = {
     ...profileData,
     personal: {
@@ -87,12 +107,15 @@ export async function updateProfile(formData: FormData) {
       phone: normalizedPhoneVal,
       email: parsed.email ?? user.email ?? existingEmail,
     },
-    filing: { ...filing, filingStatus: parsed.filing_status },
+    filing: { ...filing, filingStatus },
     summary: {
       ...summary,
-      primaryState: parsed.state || null,
+      // `state` is an account-location preference. Legal residency requires
+      // dates, domicile, allocation, and local-jurisdiction facts, so it must
+      // stay in the normalized state-residency module instead of overwriting it.
+      accountState: parsed.state || null,
       businessType: parsed.business_type,
-      filingStatus: parsed.filing_status,
+      filingStatus,
       incomeRange: parsed.income_range,
       lastSyncedAt: new Date().toISOString(),
     },
@@ -115,7 +138,7 @@ export async function updateProfile(formData: FormData) {
       business_location: parsed.business_location || null,
       business_type: parsed.business_type,
       income_range: parsed.income_range,
-      filing_status: parsed.filing_status,
+      filing_status: filingStatus,
       profile_data: nextProfileData,
     })
     .eq('id', user.id);

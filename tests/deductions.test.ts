@@ -44,8 +44,19 @@ describe("deduction golden cases", () => {
         assetCost: 3000,
         businessUsageRatio: 0.8,
         taxYear: 2026,
+        acquiredDate: '2026-02-01',
+        placedInServiceDate: '2026-02-01',
+        isQualifiedBonusProperty: true,
       }).appliedDeductionAmount
     ).toBe(2400);
+
+    expect(
+      calculateEquipmentDeduction({
+        assetCost: 3000,
+        businessUsageRatio: 0.8,
+        taxYear: 2026,
+      }).appliedDeductionAmount,
+    ).toBeNull();
 
     const meals = calculateMealsDeduction({
       businessMealsCost: 500,

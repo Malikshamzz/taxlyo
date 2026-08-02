@@ -18,15 +18,20 @@ export function SimulationResults({
 }) {
   return (
     <div className="space-y-4">
+      <Card className="rounded-lg border-amber-500/30 bg-amber-500/5">
+        <CardContent className="pt-6 text-sm text-muted-foreground">
+          {matrix?.verification.message ?? 'This planning model is not a filing-ready tax liability, refund, balance due, or deduction-savings calculation. Review your canonical tax profile before relying on any dollar result.'}
+        </CardContent>
+      </Card>
       <Card className="rounded-lg">
         <CardHeader>
-          <CardTitle>What do I owe?</CardTitle>
+          <CardTitle>Planning-model tax comparison</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
           <div>
             <p className="text-4xl font-semibold tracking-tight">{money(output.taxLiability.total)}</p>
             <p className="text-sm text-muted-foreground">
-              {Math.round(output.taxLiability.effectiveRate * 100)}% effective tax rate
+              {Math.round(output.taxLiability.effectiveRate * 100)}% modeled effective tax rate — not a tax bill
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -52,10 +57,10 @@ export function SimulationResults({
 
       <Card className="rounded-lg">
         <CardHeader>
-          <CardTitle>Optimization opportunities</CardTitle>
+          <CardTitle>Eligibility review</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-2xl font-semibold">{money(output.estimatedSavings.total)}</p>
+          <p className="text-sm text-muted-foreground">No taxpayer-specific savings amount is claimed from this planning form.</p>
           {output.recommendations.slice(0, 3).map((recommendation) => (
             <div key={recommendation.id} className="rounded-md border px-3 py-2">
               <p className="text-sm font-medium">{recommendation.title}</p>

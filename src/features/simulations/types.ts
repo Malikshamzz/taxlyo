@@ -63,5 +63,10 @@ export interface ScenarioMatrixResult {
   comparisonRows: ScenarioMatrixComparisonRow[];
   bestTaxOutcome: SimulationScenarioSnapshot;
   bestNetIncomeOutcome: SimulationScenarioSnapshot;
+  verification: {
+    status: 'planning_only';
+    message: string;
+    requiresCanonicalProfileReview: true;
+  };
   assumptions: string[];
 }

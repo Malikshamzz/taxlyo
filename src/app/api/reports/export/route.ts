@@ -1,11 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getTaxProfileFromDbProfile } from "@/features/dashboard";
-import { buildEnterpriseReportBundle } from "@/features/reports";
-import { createReportPdf } from "@/features/reports/server/pdf";
 import { withApiSecurity } from "@/lib/api-security";
-import { ValidationError } from "@/lib/errors";
-import { recordMetric } from "@/monitoring/metrics/collector";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,53 +21,23 @@ export const GET = withApiSecurity(
       windowMs: 60_000,
     },
   },
-  async (_req, { payload, supabase }) => {
-    const { data: userResponse } = await supabase.auth.getUser();
-    const user = userResponse.user;
-
-    if (!user) {
-      throw new ValidationError("Authenticated user context was not available.");
-    }
-
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
-
-    if (error || !profile) {
-      throw new ValidationError("Complete onboarding before exporting reports.");
-    }
-
-    const taxProfile = getTaxProfileFromDbProfile(profile);
-    const bundle = buildEnterpriseReportBundle(taxProfile, payload.report_type);
-    const fileBase = `taxlayer-${bundle.reportType}-${bundle.compliance.taxYear}`;
-
-    recordMetric("report.export.requested", 1, "count", {
-      reportType: bundle.reportType,
-      format: payload.format,
-    });
-
-    if (payload.format === "json") {
-      return NextResponse.json(
-        { report: bundle },
-        {
-          headers: {
-            "Cache-Control": "private, no-store",
-            "Content-Disposition": `attachment; filename="${fileBase}.json"`,
-          },
-        }
-      );
-    }
-
-    const pdf = createReportPdf(bundle);
-    const pdfBody = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) as ArrayBuffer;
-    return new NextResponse(pdfBody, {
-      headers: {
-        "Cache-Control": "private, no-store",
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${fileBase}.pdf"`,
+  async (_req, { payload }) => {
+    // The legacy report builder consumes a demo-style tax profile. Rejecting
+    // exports is safer than producing a tax-looking PDF from invented facts.
+    // This endpoint will be re-enabled only after the canonical calculation
+    // trace, evidence status, and report renderer share one contract.
+    return NextResponse.json(
+      {
+        error: "Canonical report generation is not available yet.",
+        code: "CANONICAL_REPORT_REQUIRED",
+        requestedFormat: payload.format,
+        requestedReportType: payload.report_type,
+        nextAction: "Review your dashboard readiness and canonical profile before requesting a tax report.",
       },
-    });
+      {
+        status: 409,
+        headers: { "Cache-Control": "private, no-store" },
+      },
+    );
   }
 );

@@ -61,15 +61,61 @@ function parseStateCode(formData: FormData) {
   return value || null;
 }
 
+function parseOptionalMoneyCents(formData: FormData, field: string): number | null {
+  const value = getString(formData, field);
+  if (!value) return null;
+
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error(`${field.replace(/_/g, ' ')} must be a non-negative amount`);
+  }
+
+  return Math.round(amount * 100);
+}
+
+function setOrDeleteMetadata(metadata: Record<string, unknown>, key: string, value: unknown) {
+  if (value === null || value === undefined || value === '') {
+    delete metadata[key];
+    return;
+  }
+  metadata[key] = value;
+}
+
 function fromForm(formData: FormData, existing?: IncomeSource) {
   const description = getString(formData, 'description');
   const payerName = getString(formData, 'payer_name');
   const isRecurring = formData.get('is_recurring') === 'on';
+  const incomeType = parseIncomeType(formData);
+  const metadata: Record<string, unknown> = {
+    ...(existing?.metadata ?? { source: 'income_workspace' }),
+  };
+
+  if (incomeType === '1099_k') {
+    metadata.isBusinessActivity = formData.get('is_business_activity') === 'on';
+  } else {
+    delete metadata.isBusinessActivity;
+  }
+
+  if (incomeType === '1099_misc' || incomeType === 'other') {
+    setOrDeleteMetadata(metadata, 'taxTreatment', getString(formData, 'tax_treatment'));
+  } else {
+    delete metadata.taxTreatment;
+  }
+
+  if (incomeType === 'stock_gains' || incomeType === 'stock_losses' || incomeType === 'crypto') {
+    setOrDeleteMetadata(metadata, 'holdingPeriod', getString(formData, 'holding_period'));
+    setOrDeleteMetadata(metadata, 'proceedsCents', parseOptionalMoneyCents(formData, 'proceeds'));
+    setOrDeleteMetadata(metadata, 'costBasisCents', parseOptionalMoneyCents(formData, 'cost_basis'));
+  } else {
+    delete metadata.holdingPeriod;
+    delete metadata.proceedsCents;
+    delete metadata.costBasisCents;
+  }
 
   return {
     ...(existing ?? {}),
     businessProfileId: existing?.businessProfileId ?? null,
-    incomeType: parseIncomeType(formData),
+    incomeType,
     payerName: payerName || null,
     amountCents: parseMoneyCents(formData, 'amount'),
     federalTaxWithheldCents: parseMoneyCents(formData, 'federal_withheld'),
@@ -84,7 +130,7 @@ function fromForm(formData: FormData, existing?: IncomeSource) {
     dataSource: 'user_entered',
     confidenceScore: 1,
     sortOrder: existing?.sortOrder ?? 0,
-    metadata: existing?.metadata ?? { source: 'income_workspace' },
+    metadata,
   };
 }
 

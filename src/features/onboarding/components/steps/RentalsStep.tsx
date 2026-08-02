@@ -50,6 +50,7 @@ export function RentalsStep() {
 
   const handleAddProperty = () => {
     append({
+      id: crypto.randomUUID(),
       assetRecordId: null,
       propertyType: 'residential',
       addressLine1: '',

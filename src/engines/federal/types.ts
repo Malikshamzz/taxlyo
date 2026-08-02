@@ -91,6 +91,10 @@ export interface FederalTaxFacts {
   w2Wages?: number;
   bonusIncome?: number;
   tipIncome?: number;
+  /** Gross receipts before Schedule C business expenses. */
+  businessGrossReceipts?: number;
+  /** User-entered, potentially deductible business expenses. */
+  businessExpenses?: number;
   selfEmploymentIncome?: number;
   passthroughBusinessIncome?: number;
   rentalIncome?: number;

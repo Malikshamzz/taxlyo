@@ -1,110 +1,151 @@
-import {
-  demoTaxProfiles,
-  runTaxCalculationPipeline,
-  type BusinessEntity,
-  type TaxProfile,
-  type TaxRecommendation,
+import type {
+  CanonicalTaxCalculation,
+  CalculationConfidence,
+  TaxCalculationIssue,
+  TaxRecommendation,
+  TaxRiskLevel,
 } from "@/services/tax-engine";
-import { inferIncomeFromRange, normalizeStateCode } from "@/entities/tax-profile/defaults";
-import { normalizeFilingStatus } from "@/features/tax-engine/constants/filing-status";
-import type { Profile } from "@/features/settings/types";
-import type { Json } from "@/types/database";
 import type { DashboardViewModel, SavingsInsight } from "../types";
 import { formatCurrency, formatPercent } from "../utils/format";
 
-type JsonObject = { [key: string]: Json | undefined };
-
-function asJsonObject(value: Json | null | undefined): JsonObject {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return value as JsonObject;
+function confidenceFromScore(score: number): CalculationConfidence {
+  if (score >= 80) return "high";
+  if (score >= 55) return "medium";
+  return "low";
 }
 
-function stringValue(value: Json | undefined): string | null {
-  return typeof value === "string" && value.trim().length > 0 ? value : null;
+function riskFromIssue(issue: TaxCalculationIssue): TaxRiskLevel {
+  return issue.severity === "blocking" ? "high" : "medium";
 }
 
-export const STATE_NAME_TO_CODE: Record<string, string> = {
-  "Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA",
-  "Colorado": "CO", "Connecticut": "CT", "Delaware": "DE", "District of Columbia": "DC",
-  "Florida": "FL", "Georgia": "GA", "Hawaii": "HI", "Idaho": "ID", "Illinois": "IL",
-  "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA",
-  "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI",
-  "Minnesota": "MN", "Mississippi": "MS", "Missouri": "MO", "Montana": "MT",
-  "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH", "New Jersey": "NJ",
-  "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND",
-  "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA",
-  "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN",
-  "Texas": "TX", "Utah": "UT", "Vermont": "VT", "Virginia": "VA", "Washington": "WA",
-  "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY"
-};
+function riskFromAuditLevel(level: CanonicalTaxCalculation["validation"]["auditRiskLevel"]): TaxRiskLevel {
+  if (level === "critical" || level === "high") return "high";
+  if (level === "medium") return "medium";
+  return "low";
+}
 
-export function getTaxProfileFromDbProfile(dbProfile: Profile): TaxProfile {
-  const stateCode = normalizeStateCode(dbProfile.state);
-  const entityType: BusinessEntity = dbProfile.business_type || "sole_proprietorship";
-  const amount = inferIncomeFromRange(dbProfile.income_range);
-
-  const prefs = asJsonObject(dbProfile.preferences);
-  const onboardingPrefs = asJsonObject(prefs.onboarding);
-  const filingStatus = normalizeFilingStatus(
-    stringValue(prefs.filing_status) ??
-      stringValue(prefs.filingStatus) ??
-      stringValue(onboardingPrefs.filing_status) ??
-      stringValue(onboardingPrefs.filingStatus)
-  );
-
+function recommendationFromIssue(issue: TaxCalculationIssue): TaxRecommendation {
   return {
-    id: dbProfile.id,
-    name: dbProfile.full_name || "My Profile",
-    taxYear: 2026,
-    state: stateCode,
-    entityType,
-    filingStatus,
-    incomeSources: [
-      { type: "1099_nec", amount, description: "Business Revenue Projections" },
-    ],
-    deductions: [
-      { category: "home_office", amount: Math.round(amount * 0.03), description: "Dedicated workspace allocation" },
-      { category: "business", amount: Math.round(amount * 0.12), description: "Operating tools and software" },
-    ],
-    quarterlyPayments: [
-      Math.round(amount * 0.04),
-      Math.round(amount * 0.04),
-      Math.round(amount * 0.04),
-      Math.round(amount * 0.04),
-    ],
-    goals: [
-      { type: "reduce_liability" },
-    ],
-    lastYearTaxLiability: Math.round(amount * 0.15),
-    growthRate: 0.05,
+    id: `readiness-${issue.code}-${issue.fieldPath ?? "profile"}`,
+    category: "risk",
+    priority: issue.severity === "blocking" ? "high" : "medium",
+    title: issue.message,
+    rationale: "A required legal fact or calculation boundary is unresolved.",
+    estimatedImpact: 0,
+    confidence: "high",
+    riskLevel: riskFromIssue(issue),
+    nextAction: issue.nextAction,
+    source: "calculation-readiness",
+    actionHref: editHrefForFieldPath(issue.fieldPath),
   };
 }
 
-export function getDashboardViewModel(profileOrKey: string | TaxProfile = "freelancer"): DashboardViewModel {
-  const profile = typeof profileOrKey === "string"
-    ? (demoTaxProfiles[profileOrKey] ?? demoTaxProfiles.freelancer)
-    : profileOrKey;
-  const output = runTaxCalculationPipeline(profile);
-  const readinessScore = getReadinessScore(output.recommendations);
-  const stateComparisons = output.comparisonData.stateComparisons;
-  const lowestState = stateComparisons[0];
-  const currentState = stateComparisons.find((state) => state.stateCode === profile.state) ?? lowestState;
-  const potentialStateSavings = Math.max(0, currentState.totalStateTaxes - lowestState.totalStateTaxes);
+function editHrefForFieldPath(fieldPath?: string): string {
+  if (fieldPath?.startsWith("income.")) return "/onboarding?edit=1&step=income";
+  if (fieldPath?.startsWith("business.")) return "/onboarding?edit=1&step=business";
+  if (fieldPath?.startsWith("assets.") || fieldPath?.startsWith("investments.")) return "/onboarding?edit=1&step=assets-investments";
+  if (fieldPath?.startsWith("rentals.")) return "/onboarding?edit=1&step=rentals";
+  if (fieldPath?.startsWith("stateResidency.")) return "/onboarding?edit=1&step=state-residency";
+  if (fieldPath?.startsWith("deductions.")) return "/onboarding?edit=1&step=deductions";
+  if (fieldPath?.startsWith("specialSituations.")) return "/onboarding?edit=1&step=special-situations";
+  if (fieldPath?.startsWith("filing.")) return "/onboarding?edit=1&step=filing";
+  return "/onboarding?edit=1&step=personal";
+}
+
+function deductionRecommendations(calculation: CanonicalTaxCalculation): TaxRecommendation[] {
+  return calculation.deductions.results
+    .filter((deduction) => deduction.eligibilityStatus !== "not_eligible")
+    .slice(0, 8)
+    .map((deduction) => ({
+      id: `deduction-${deduction.deductionId}`,
+      category: "deduction" as const,
+      priority: deduction.riskLevel === "high" ? "high" : deduction.eligibilityStatus === "needs_info" ? "medium" : "low",
+      title: `Review ${deduction.deductionName}`,
+      rationale: deduction.missingInformation[0] ?? "Confirm eligibility and retain the required evidence before claiming this deduction.",
+      // Discovery may know a relevant rule before it knows a taxpayer-specific
+      // amount. Never show a registry default as this taxpayer's savings.
+      estimatedImpact: 0,
+      confidence: deduction.confidenceBand,
+      riskLevel: deduction.riskLevel,
+      nextAction: deduction.missingInformation[0] ?? "Review eligibility and supporting records.",
+      source: "deduction-discovery",
+      actionHref: "/onboarding?edit=1&step=deductions",
+    }));
+}
+
+function toSavingsInsight(recommendation: TaxRecommendation): SavingsInsight {
+  return {
+    title: recommendation.title,
+    estimatedSavings: null,
+    confidence: recommendation.confidence,
+    riskLevel: recommendation.riskLevel,
+    action: {
+      label: recommendation.category === "deduction" ? "Review deduction" : "Complete profile",
+      href: recommendation.actionHref ?? (recommendation.category === "deduction" ? "/onboarding?edit=1&step=deductions" : "/onboarding?edit=1&step=personal"),
+    },
+  };
+}
+
+function getReadinessLabel(score: number): string {
+  if (score >= 85) return "Profile is ready for a reviewed projection";
+  if (score >= 60) return "A few tax facts still need review";
+  return "Complete required taxpayer facts";
+}
+
+function getPrimaryState(calculation: CanonicalTaxCalculation): string | null {
+  return calculation.profile.stateResidency.periods.find((period) => period.isPrimary || period.isDomicile)?.stateCode ?? null;
+}
+
+export function getDashboardViewModelFromCanonicalCalculation(
+  calculation: CanonicalTaxCalculation,
+): DashboardViewModel {
+  const { federal, states, validation, readiness } = calculation;
+  const primaryState = getPrimaryState(calculation);
+  const primaryStateOutput = primaryState
+    ? states.states.find((state) => state.stateCode === primaryState)
+    : undefined;
+  const confidence = confidenceFromScore(validation.confidenceScore);
+  const taxLiability = readiness.canShowTaxLiability
+    ? {
+        federal: federal.federalTax,
+        state: states.totals.totalStateTaxLiability,
+        selfEmployment: federal.additionalTaxes.selfEmploymentTax,
+        taxableIncome: federal.taxableIncome,
+        total: federal.federalTax + states.totals.totalStateTaxLiability,
+        effectiveRate: federal.income.grossIncome > 0
+          ? (federal.federalTax + states.totals.totalStateTaxLiability) / federal.income.grossIncome
+          : 0,
+        netAfterTaxIncome: federal.income.grossIncome - federal.federalTax - states.totals.totalStateTaxLiability,
+      }
+    : null;
+  const recommendations = [
+    ...readiness.issues.map(recommendationFromIssue),
+    ...deductionRecommendations(calculation),
+  ].slice(0, 8);
+  const readinessScore = validation.readinessScore;
+  const missingItems = readiness.issues.map((issue) => issue.nextAction);
 
   return {
-    output,
+    output: {
+      availability: readiness.availability,
+      taxLiability,
+      confidence,
+      riskLevel: riskFromAuditLevel(validation.auditRiskLevel),
+    },
     summary: [
       {
-        title: "Estimated Taxes",
-        value: formatCurrency(output.taxLiability.total),
-        subValue: `${formatCurrency(output.taxLiability.federal)} federal liability`,
-        confidence: confidenceToIndicator(output.confidence),
+        title: "Projected tax liability",
+        value: taxLiability ? formatCurrency(taxLiability.total) : "Needs data",
+        subValue: taxLiability
+          ? `${formatCurrency(taxLiability.federal)} federal liability — not a balance due`
+          : (readiness.issues[0]?.message ?? "Complete your taxpayer profile before viewing a liability."),
+        confidence: confidenceToIndicator(confidence),
       },
       {
-        title: "Potential Savings",
-        value: formatCurrency(output.estimatedSavings.total),
-        subValue: "Modeled across deductions, entity, and state options",
-        confidence: confidenceToIndicator(output.confidence),
+        title: "Tax opportunities",
+        value: recommendations.length > 0 ? `${recommendations.length} to review` : "None found",
+        subValue: "Dollar savings are shown only after eligibility and source records are verified.",
+        confidence: confidenceToIndicator(confidence),
       },
       {
         title: "Readiness Score",
@@ -114,55 +155,25 @@ export function getDashboardViewModel(profileOrKey: string | TaxProfile = "freel
       },
       {
         title: "Effective Tax Rate",
-        value: formatPercent(output.taxLiability.effectiveRate),
-        subValue: `${formatCurrency(output.taxLiability.netAfterTaxIncome)} after tax`,
-        confidence: confidenceToIndicator(output.confidence),
+        value: taxLiability ? formatPercent(taxLiability.effectiveRate) : "Pending",
+        subValue: taxLiability ? `${formatCurrency(taxLiability.netAfterTaxIncome)} after modeled tax` : "Available when required tax facts are complete.",
+        confidence: confidenceToIndicator(confidence),
       },
     ],
-    savingsInsights: output.recommendations.slice(0, 3).map(toSavingsInsight),
-    topRecommendations: output.recommendations.slice(0, 5),
+    savingsInsights: recommendations.slice(0, 3).map(toSavingsInsight),
+    topRecommendations: recommendations.slice(0, 5),
     readinessScore,
-    missingItems: getMissingItems(output.recommendations),
+    missingItems: missingItems.length > 0 ? missingItems.slice(0, 4) : ["No blocking information detected. Review documents before filing."],
     stateSnapshot: {
-      state: profile.state,
-      taxLiability: currentState.totalStateTaxes,
-      lowestTaxState: lowestState.stateCode,
-      potentialStateSavings,
+      state: primaryState,
+      taxLiability: taxLiability ? primaryStateOutput?.stateTaxLiability ?? null : null,
+      reviewMessage: !primaryState
+        ? "Add a primary state residency period before state tax can be calculated."
+        : calculation.profile.stateResidency.periods.length > 1
+          ? "Multi-state results need allocation and credit-for-taxes-paid review; no relocation savings claim is shown."
+          : "State liability reflects the entered resident state. It is not a relocation recommendation.",
     },
   };
-}
-
-function toSavingsInsight(recommendation: TaxRecommendation): SavingsInsight {
-  return {
-    title: recommendation.title,
-    estimatedSavings: recommendation.estimatedImpact,
-    confidence: recommendation.confidence,
-    riskLevel: recommendation.riskLevel,
-    action: {
-      label: recommendation.category === "deduction" ? "Explore deductions" : "Run comparison",
-      href: recommendation.category === "deduction" ? "/deductions" : "/simulations",
-    },
-  };
-}
-
-function getReadinessScore(recommendations: TaxRecommendation[]): number {
-  const highPriorityCount = recommendations.filter((item) => item.priority === "high").length;
-  const mediumPriorityCount = recommendations.filter((item) => item.priority === "medium").length;
-  return Math.max(38, 92 - highPriorityCount * 18 - mediumPriorityCount * 8);
-}
-
-function getReadinessLabel(score: number): string {
-  if (score > 80) return "Ready for report generation";
-  if (score > 55) return "A few decisions need attention";
-  return "Start with deductions and simulations";
-}
-
-function getMissingItems(recommendations: TaxRecommendation[]): string[] {
-  const items = recommendations
-    .filter((recommendation) => recommendation.priority !== "low")
-    .map((recommendation) => recommendation.nextAction);
-
-  return items.length > 0 ? items.slice(0, 4) : ["No major missing items detected."];
 }
 
 function confidenceToIndicator(confidence: DashboardViewModel["output"]["confidence"]) {

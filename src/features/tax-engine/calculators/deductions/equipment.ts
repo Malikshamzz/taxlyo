@@ -2,27 +2,57 @@ export interface EquipmentCalculationProps {
   assetCost: number;
   businessUsageRatio: number; // e.g. 0.8 for 80%
   taxYear: number;
+  /** The acquisition date is required to apply the post-OBBBA bonus rule. */
+  acquiredDate?: string | null;
+  /** The placed-in-service date is required to apply the post-OBBBA bonus rule. */
+  placedInServiceDate?: string | null;
+  /** Taxpayer-confirmed section 168(k) qualified-property determination. */
+  isQualifiedBonusProperty?: boolean | null;
+  /** Taxpayer-confirmed section 179 eligibility. */
+  isSection179Eligible?: boolean | null;
+  /** Taxable income limitation for the relevant active trade or business. */
+  taxableBusinessIncome?: number | null;
+  /** Applicable annual section 179 limit after any phaseout. */
+  section179Limit?: number | null;
 }
 
 export interface EquipmentDeductionResult {
-  section179Amount: number;
-  straightLineFirstYearAmount: number;
-  bonusDepreciationAmount: number; // 60% in 2026/current phase-outs
-  recommendedMethod: 'section179' | 'bonus_depreciation' | 'straight_line';
-  appliedDeductionAmount: number;
+  /** Null means the required eligibility/limitation facts have not been collected. */
+  section179Amount: number | null;
+  /** Null because recovery period, convention, and asset class are not collected here. */
+  straightLineFirstYearAmount: number | null;
+  /** Null means section 168(k) eligibility or the required dates are unresolved. */
+  bonusDepreciationAmount: number | null;
+  recommendedMethod: 'section179' | 'bonus_depreciation' | 'straight_line' | 'review_required';
+  /** Never a fabricated default; null asks the caller to collect the missing facts. */
+  appliedDeductionAmount: number | null;
   businessCost: number;
+  eligibilityStatus: 'ready' | 'needs_information';
+  eligibilityWarnings: string[];
   explanation: string;
 }
 
+const OBBBA_EFFECTIVE_DATE = '2025-01-19';
+
+function isDateAfter(value: string | null | undefined, threshold: string): boolean {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  return value > threshold;
+}
+
+function isNonNegativeFinite(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
 /**
- * Calculates depreciation deductions for business equipment (Section 179 vs Bonus vs MACRS Straight-Line).
+ * Evaluates equipment write-off options without pretending that every asset is
+ * eligible for every method. The 100% bonus amount is available only when the
+ * caller has supplied the post-OBBBA eligibility facts; section 179 also needs
+ * its separate taxable-income and annual-limit checks.
  */
 export function calculateEquipmentDeduction(
-  props: EquipmentCalculationProps
+  props: EquipmentCalculationProps,
 ): EquipmentDeductionResult {
   const { assetCost, businessUsageRatio, taxYear } = props;
-
-  // Business portion of the asset cost
   const businessCost = Number((assetCost * Math.min(1, Math.max(0, businessUsageRatio))).toFixed(2));
 
   if (businessCost <= 0) {
@@ -33,27 +63,53 @@ export function calculateEquipmentDeduction(
       recommendedMethod: 'straight_line',
       appliedDeductionAmount: 0,
       businessCost: 0,
-      explanation: 'No business usage specified.'
+      eligibilityStatus: 'ready',
+      eligibilityWarnings: [],
+      explanation: 'No business-use cost was supplied.',
     };
   }
 
-  // 1. Section 179: Immediate 100% deduction of the business cost
-  const section179Amount = businessCost;
+  const warnings: string[] = [];
+  const hasPostObbbaDates = isDateAfter(props.acquiredDate, OBBBA_EFFECTIVE_DATE)
+    && isDateAfter(props.placedInServiceDate, OBBBA_EFFECTIVE_DATE);
+  const qualifiesForBonus = taxYear >= 2025
+    && props.isQualifiedBonusProperty === true
+    && hasPostObbbaDates;
 
-  // 2. Bonus Depreciation: Phase-out under current rules
-  // 2023 was 80%, 2024 was 60%, 2025 was 40%, 2026 is 20%
-  const bonusPercent = taxYear === 2024 ? 0.60 : taxYear === 2025 ? 0.40 : taxYear >= 2026 ? 0.20 : 1.0;
-  const bonusDepreciationAmount = Number((businessCost * bonusPercent).toFixed(2));
+  if (taxYear < 2025) {
+    warnings.push('This calculator only verifies the post-January 19, 2025 bonus-depreciation rule.');
+  } else if (props.isQualifiedBonusProperty !== true) {
+    warnings.push('Confirm that the asset is qualified property for section 168(k) bonus depreciation.');
+  } else if (!hasPostObbbaDates) {
+    warnings.push('Provide acquisition and placed-in-service dates after January 19, 2025 to apply the 100% bonus rule.');
+  }
 
-  // 3. Straight-line 5-year MACRS (typical for tech equipment/laptops)
-  // First year straight-line assumes half-year convention = 10%
-  const straightLineFirstYearAmount = Number((businessCost * 0.10).toFixed(2));
+  const bonusDepreciationAmount = qualifiesForBonus ? businessCost : null;
 
-  // Section 179 is almost always recommended to maximize current year savings for freelancers
-  const recommendedMethod = 'section179';
-  const appliedDeductionAmount = section179Amount;
+  const canCalculateSection179 = props.isSection179Eligible === true
+    && isNonNegativeFinite(props.taxableBusinessIncome)
+    && isNonNegativeFinite(props.section179Limit);
+  if (!canCalculateSection179) {
+    warnings.push('Section 179 requires asset eligibility, active-business taxable income, and the annual limit after phaseout.');
+  }
+  const section179Amount = props.isSection179Eligible === true
+    && isNonNegativeFinite(props.taxableBusinessIncome)
+    && isNonNegativeFinite(props.section179Limit)
+    ? Number((Math.min(businessCost, props.taxableBusinessIncome, props.section179Limit)).toFixed(2))
+    : null;
 
-  const explanation = `Section 179 allows you to write off the entire business cost of $${section179Amount} (based on ${Number((businessUsageRatio * 100).toFixed(0))}% business use) in the year of purchase. If you expect your tax bracket to be higher next year, standard MACRS depreciation may be preferred.`;
+  // A first-year straight-line amount also depends on the asset's recovery
+  // period and convention. Do not apply the old generic 10% assumption.
+  const straightLineFirstYearAmount = null;
+  warnings.push('Straight-line depreciation requires the asset class, recovery period, convention, and placed-in-service facts.');
+
+  const appliedDeductionAmount = bonusDepreciationAmount ?? section179Amount;
+  const recommendedMethod = bonusDepreciationAmount !== null
+    ? 'bonus_depreciation'
+    : section179Amount !== null
+      ? 'section179'
+      : 'review_required';
+  const eligibilityStatus = appliedDeductionAmount === null ? 'needs_information' : 'ready';
 
   return {
     section179Amount,
@@ -62,6 +118,10 @@ export function calculateEquipmentDeduction(
     recommendedMethod,
     appliedDeductionAmount,
     businessCost,
-    explanation
+    eligibilityStatus,
+    eligibilityWarnings: Array.from(new Set(warnings)),
+    explanation: appliedDeductionAmount === null
+      ? 'No deduction is recommended until the asset eligibility, dates, and applicable limitations are documented.'
+      : `A ${recommendedMethod === 'bonus_depreciation' ? '100% bonus-depreciation' : 'Section 179'} amount of $${appliedDeductionAmount.toLocaleString()} is modeled only from the supplied eligibility facts; retain Form 4562 support.`,
   };
 }
