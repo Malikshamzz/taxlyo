@@ -10,6 +10,7 @@ import { onboardingSchema } from '../schemas';
 import { STEP_ORDER } from '../types';
 import { buildOnboardingProfilePatch } from '../sync-profile';
 import { saveOnboardingCheckpoint } from '../server/progress';
+import { syncFinalOnboardingToCanonicalModules } from '../server/sync-canonical-modules';
 import {
   describeActionError,
   toOnboardingActionFailure,
@@ -44,10 +45,25 @@ export async function finalizeOnboardingAction(
     const parsedProfile = onboardingSchema.parse(formData);
     const taxYear = parsedProfile.taxYear;
 
+    const canonicalProfile = await syncFinalOnboardingToCanonicalModules(
+      supabase,
+      user.id,
+      taxYear,
+      parsedProfile,
+    );
+
+    if (canonicalProfile.completeness.missingRequiredFields.length > 0) {
+      return {
+        success: false,
+        code: 'PROFILE_INCOMPLETE',
+        error: `Finish the required planning information before continuing: ${canonicalProfile.completeness.missingRequiredFields.join('; ')}.`,
+      };
+    }
+
     await saveOnboardingCheckpoint(supabase, {
       step: 'complete',
       completedSteps: [...STEP_ORDER],
-      completionPercentage: 100,
+      completionPercentage: canonicalProfile.completeness.overallScore,
       draftData: toJson({ finalizedTaxYear: taxYear }),
       profilePatch: buildOnboardingProfilePatch(parsedProfile),
       eventType: 'ONBOARDING_FINISHED',

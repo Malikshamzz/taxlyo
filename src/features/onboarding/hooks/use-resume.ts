@@ -1,8 +1,11 @@
 import { useCallback, useState } from 'react';
-import { getLocalDraftSnapshot } from '@/lib/offline/onboarding-cache';
+import {
+  getLocalDraftSnapshot,
+  type OnboardingCacheScope,
+} from '@/lib/offline/onboarding-cache';
 import type { OnboardingStep } from '../types';
 
-export function useResume() {
+export function useResume(cacheScope: OnboardingCacheScope) {
   const [isLoadingResume, setIsLoadingResume] = useState(false);
 
   const loadLocalResume = useCallback(async (): Promise<{
@@ -12,14 +15,14 @@ export function useResume() {
   } | null> => {
     setIsLoadingResume(true);
     try {
-      const snapshot = await getLocalDraftSnapshot();
+      const snapshot = await getLocalDraftSnapshot(cacheScope);
       return snapshot
         ? { step: snapshot.step, formData: snapshot.formData, savedAt: snapshot.savedAt }
         : null;
     } finally {
       setIsLoadingResume(false);
     }
-  }, []);
+  }, [cacheScope]);
 
   return { isLoadingResume, loadLocalResume };
 }

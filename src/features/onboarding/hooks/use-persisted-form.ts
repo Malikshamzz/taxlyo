@@ -4,7 +4,11 @@ import { saveStepAction, type SaveStepResult } from '../actions/save-step';
 import type { OnboardingStep } from '../types';
 import type { OnboardingFormData, OnboardingFormRawData } from '../schemas';
 import { useOnlineStatus } from '@/hooks/use-online-status';
-import { enqueueOfflineStep, saveLocalDraftSnapshot } from '@/lib/offline/onboarding-cache';
+import {
+  enqueueOfflineStep,
+  saveLocalDraftSnapshot,
+  type OnboardingCacheScope,
+} from '@/lib/offline/onboarding-cache';
 import {
   OnboardingStateMachine,
   type OnboardingPersistenceEvent,
@@ -14,12 +18,13 @@ import {
 interface UsePersistedFormOptions {
   initialStep: OnboardingStep;
   initialVersion: number;
+  cacheScope: OnboardingCacheScope;
   watch: UseFormWatch<OnboardingFormRawData>;
 }
 
 const AUTO_SAVE_DELAY_MS = 700;
 
-export function usePersistedForm({ initialStep, initialVersion, watch }: UsePersistedFormOptions) {
+export function usePersistedForm({ initialStep, initialVersion, cacheScope, watch }: UsePersistedFormOptions) {
   const [currentStep, setCurrentStep] = useState<OnboardingStep>(initialStep);
   const [version, setVersion] = useState(initialVersion);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
@@ -64,10 +69,10 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     mode: 'draft' | 'advance',
     sourceStep?: OnboardingStep,
   ) => {
-    await enqueueOfflineStep(step, value, mode, sourceStep);
+    await enqueueOfflineStep(cacheScope, step, value, mode, sourceStep);
     setSaveError(null);
     transitionSaveState('QUEUE_OFFLINE');
-  }, [transitionSaveState]);
+  }, [cacheScope, transitionSaveState]);
 
   const saveDraftNow = useCallback(async (
     value: Record<string, unknown> | null = latestValueRef.current,
@@ -75,7 +80,7 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     if (!value) return;
 
     latestValueRef.current = value;
-    await saveLocalDraftSnapshot(currentStep, value);
+    await saveLocalDraftSnapshot(cacheScope, currentStep, value);
     setIsSavingDraft(true);
 
     try {
@@ -107,14 +112,14 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     } finally {
       setIsSavingDraft(false);
     }
-  }, [applySavedResult, currentStep, isOnline, queueOffline, runInSaveOrder, transitionSaveState]);
+  }, [applySavedResult, cacheScope, currentStep, isOnline, queueOffline, runInSaveOrder, transitionSaveState]);
 
   useEffect(() => {
     const subscription = watch((value) => {
       const draftValue = value as Record<string, unknown>;
       latestValueRef.current = draftValue;
       transitionSaveState(isOnline ? 'EDIT' : 'QUEUE_OFFLINE');
-      void saveLocalDraftSnapshot(currentStep, draftValue);
+      void saveLocalDraftSnapshot(cacheScope, currentStep, draftValue);
 
       if (autoSaveTimeoutRef.current) {
         clearTimeout(autoSaveTimeoutRef.current);
@@ -131,14 +136,14 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
         clearTimeout(autoSaveTimeoutRef.current);
       }
     };
-  }, [currentStep, isOnline, saveDraftNow, transitionSaveState, watch]);
+  }, [cacheScope, currentStep, isOnline, saveDraftNow, transitionSaveState, watch]);
 
   useEffect(() => {
     const flushLatestDraft = () => {
       const latestValue = latestValueRef.current;
       if (!latestValue) return;
 
-      void saveLocalDraftSnapshot(currentStep, latestValue);
+      void saveLocalDraftSnapshot(cacheScope, currentStep, latestValue);
       void saveDraftNow(latestValue);
     };
 
@@ -157,7 +162,7 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
       window.removeEventListener('beforeunload', flushLatestDraft);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [currentStep, saveDraftNow]);
+  }, [cacheScope, currentStep, saveDraftNow]);
 
   const saveStep = async (
     step: OnboardingStep,
@@ -169,7 +174,7 @@ export function usePersistedForm({ initialStep, initialVersion, watch }: UsePers
     setIsSavingDraft(true);
 
     try {
-      await saveLocalDraftSnapshot(step, saveData);
+      await saveLocalDraftSnapshot(cacheScope, step, saveData);
 
       return await runInSaveOrder(async () => {
         if (isOnline) {

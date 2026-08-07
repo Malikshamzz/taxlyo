@@ -18,24 +18,17 @@ const personalRules: FieldRule[] = [
   { field: 'personal.firstName', label: 'First Name', isRequired: true, check: (p) => !!p.personal?.firstName },
   { field: 'personal.lastName', label: 'Last Name', isRequired: true, check: (p) => !!p.personal?.lastName },
   { field: 'personal.dateOfBirth', label: 'Date of Birth', isRequired: true, check: (p) => !!p.personal?.dateOfBirth },
-  {
-    field: 'personal.identification',
-    label: 'SSN or ITIN',
-    isRequired: true,
-    check: (p) => {
-      if (p.personal?.hasItin) {
-        return !!p.personal.itinLast4 && /^\d{4}$/.test(p.personal.itinLast4);
-      }
-      return !!p.personal?.ssnLast4 && /^\d{4}$/.test(p.personal.ssnLast4);
-    },
-  },
+  // Taxlyo is a planning product, not a tax-return e-file product. Do not
+  // mislabel a profile as incomplete merely because it correctly does not
+  // collect SSN/ITIN or banking credentials during planning onboarding.
+  { field: 'personal.identification', label: 'SSN or ITIN', isRequired: false, check: (p) => !!p.personal?.ssnLast4 || !!p.personal?.itinLast4 },
   { field: 'personal.email', label: 'Email Address', isRequired: false, check: (p) => !!p.personal?.email },
   { field: 'personal.phone', label: 'Phone Number', isRequired: false, check: (p) => !!p.personal?.phone },
 ];
 
 const filingRules: FieldRule[] = [
   { field: 'filing.filingStatus', label: 'Filing Status', isRequired: true, check: (p) => !!p.filing?.filingStatus },
-  { field: 'filing.efileConsent', label: 'E-file Consent', isRequired: true, check: (p) => p.filing?.efileConsent !== undefined },
+  { field: 'filing.efileConsent', label: 'E-file Consent', isRequired: false, check: (p) => p.filing?.efileConsent !== undefined },
   { field: 'filing.priorYearAgi', label: 'Prior Year AGI', isRequired: false, check: (p) => p.filing?.priorYearAgiCents !== null && p.filing?.priorYearAgiCents !== undefined },
   { field: 'filing.priorYearPin', label: 'Prior Year PIN', isRequired: false, check: (p) => !!p.filing?.priorYearPin },
   { field: 'filing.directDepositRouting', label: 'Direct Deposit Routing Number', isRequired: false, check: (p) => !!p.filing?.directDepositRouting },
@@ -121,7 +114,23 @@ const assetRules: FieldRule[] = [
     isRequired: true,
     check: (p) => {
       if (p.assets.assets.length === 0) return false;
-      return p.assets.assets.every((a) => !!a.description && !!a.assetType);
+      return p.assets.assets.every((asset) => {
+        if (!asset.description || !asset.assetType) return false;
+
+        if (asset.assetType === 'vehicle') {
+          return !!asset.vehicleYear && !!asset.vehicleMake && !!asset.vehicleModel;
+        }
+
+        if (['primary_home', 'second_home', 'rental_property', 'land'].includes(asset.assetType)) {
+          return !!asset.addressLine1 && !!asset.city && !!asset.stateCode && !!asset.zipCode;
+        }
+
+        if (asset.assetType === 'equipment' && asset.isDepreciable) {
+          return !!asset.depreciationMethod && asset.depreciationMethod !== 'none';
+        }
+
+        return true;
+      });
     },
   },
 ];
@@ -133,7 +142,7 @@ const investmentRules: FieldRule[] = [
     isRequired: true,
     check: (p) => {
       if (p.investments.accounts.length === 0) return false;
-      return p.investments.accounts.every((i) => !!i.accountType && !!i.institutionName);
+      return p.investments.accounts.every((i) => !!i.accountType);
     },
   },
 ];
@@ -154,8 +163,11 @@ const deductionRules: FieldRule[] = [
   {
     field: 'deductions.method',
     label: 'Deduction Preference',
-    isRequired: true,
-    check: (p) => !!p.deductions?.preferences?.deductionMethodPreference && p.deductions.preferences.deductionMethodPreference !== 'undecided',
+    // Taxlyo can accurately compare standard and itemized deductions when the
+    // user selects "let Taxlyo decide". It is a valid planning response, not
+    // missing information.
+    isRequired: false,
+    check: (p) => !!p.deductions?.preferences?.deductionMethodPreference,
   },
 ];
 
@@ -217,9 +229,18 @@ const getModuleLabel = (moduleName: ProfileModuleName): string => {
 export function isModuleRelevant(moduleName: ProfileModuleName, profile: TaxIntelligenceProfile): boolean {
   switch (moduleName) {
     case 'business':
-      // Business is relevant if self-employment/1099 income is present or business profiles are added
+      // A 1099-K is not automatically business income. It becomes relevant
+      // only after the user confirms that it represents business activity.
       const hasBusinessIncome = profile.income.sources.some(
-        (s) => s.incomeType === 'self_employment' || s.incomeType === '1099_nec' || s.incomeType === '1099_k'
+        (source) => {
+          if (source.incomeType === 'self_employment' || source.incomeType === '1099_nec') return true;
+          const metadata = source.metadata;
+          return source.incomeType === '1099_k'
+            && typeof metadata === 'object'
+            && metadata !== null
+            && !Array.isArray(metadata)
+            && (metadata as Record<string, unknown>).isBusinessActivity === true;
+        }
       );
       return hasBusinessIncome || profile.business.businesses.length > 0;
 
@@ -234,15 +255,20 @@ export function isModuleRelevant(moduleName: ProfileModuleName, profile: TaxInte
       return isMarried || profile.household.members.length > 0;
 
     case 'assets':
-      // Assets are relevant if assets are declared, or user owns rental/business assets
-      return profile.assets.assets.length > 0 || profile.rentals.properties.length > 0;
+      // Rental information lives in its own normalized module. Do not demand
+      // a duplicate asset record just because a user has rental income.
+      return profile.assets.assets.length > 0;
 
     case 'investments':
-      // Investments are relevant if they have brokerage accounts or investment/retirement income
-      const hasInvestmentIncome = profile.income.sources.some(
-        (s) => s.incomeType === 'dividends_ordinary' || s.incomeType === 'dividends_qualified' || s.incomeType === 'interest' || s.incomeType === 'crypto' || s.incomeType === 'stock_gains' || s.incomeType === 'stock_losses' || s.incomeType === 'retirement_distribution'
-      );
-      return hasInvestmentIncome || profile.investments.accounts.length > 0;
+      // Income records supply tax totals; an account record is optional unless
+      // the user chooses to track contribution and basis information.
+      return profile.investments.accounts.length > 0;
+
+    case 'special_situations':
+      // This planning onboarding flow intentionally has no special-situation
+      // inputs. If a future flow records one, its module can contribute, but
+      // an absent module must not block a factual planning-completion score.
+      return profile.specialSituations !== null;
 
     default:
       // Core modules are always relevant

@@ -1,4 +1,4 @@
-import { STEP_ORDER, OnboardingStep } from './types';
+import { INPUT_STEP_ORDER, STEP_ORDER, OnboardingStep } from './types';
 import { StateTransitionError } from '@/lib/errors';
 import type { OnboardingFormRawData } from './schemas';
 
@@ -101,9 +101,20 @@ export class OnboardingStateMachine {
     const nextStep = STEP_ORDER[currentIndex + 1];
 
     if (nextStep === 'business' && formData) {
-      const hasBusinessIncome = formData.income?.sources?.some(
-        (source) => source && ['1099_nec', '1099_k', 'self_employment'].includes(source.incomeType || '')
-      );
+      const hasBusinessIncome = formData.income?.sources?.some((source) => {
+        if (!source) return false;
+        if (source.incomeType === '1099_nec' || source.incomeType === 'self_employment') return true;
+
+        // A 1099-K can describe a personal reimbursement or the receipts of a
+        // business. Never infer self-employment from it without the user
+        // explicitly classifying it as a business activity.
+        const metadata = source.metadata;
+        return source.incomeType === '1099_k'
+          && typeof metadata === 'object'
+          && metadata !== null
+          && !Array.isArray(metadata)
+          && (metadata as Record<string, unknown>).isBusinessActivity === true;
+      });
       if (!hasBusinessIncome) {
         return OnboardingStateMachine.getNextStep('business', formData);
       }
@@ -118,6 +129,13 @@ export class OnboardingStateMachine {
       }
     }
 
+    // Keep legacy steps valid in the database, but do not stop the user on a
+    // page with no inputs. `complete` remains an internal terminal marker;
+    // OnboardingFlow finalizes directly from the last real input section.
+    if (nextStep === 'special-situations') {
+      return OnboardingStateMachine.getNextStep(nextStep, formData);
+    }
+
     return nextStep;
   }
 
@@ -129,6 +147,10 @@ export class OnboardingStateMachine {
     if (currentIndex <= 0) return null;
 
     const prevStep = STEP_ORDER[currentIndex - 1];
+
+    if (prevStep === 'welcome' || prevStep === 'special-situations') {
+      return OnboardingStateMachine.getPreviousStep(prevStep, formData);
+    }
 
     if (prevStep === 'business' && formData) {
       const hasBusinessIncome = formData.income?.sources?.some(
@@ -149,5 +171,33 @@ export class OnboardingStateMachine {
     }
 
     return prevStep;
+  }
+
+  /** Returns the next user-visible input step, or null when it is time to finalize. */
+  public static getNextInputStep(
+    currentStep: OnboardingStep,
+    formData?: Partial<OnboardingFormRawData>,
+  ): OnboardingStep | null {
+    const nextStep = OnboardingStateMachine.getNextStep(currentStep, formData);
+    return nextStep === 'complete' ? null : nextStep;
+  }
+
+  /** User-visible route only; exported for flow progress calculations and tests. */
+  public static getReachableInputSteps(
+    formData?: Partial<OnboardingFormRawData>,
+  ): OnboardingStep[] {
+    const steps: OnboardingStep[] = [];
+    let current: OnboardingStep = INPUT_STEP_ORDER[0];
+    const visited = new Set<OnboardingStep>();
+
+    while (!visited.has(current)) {
+      visited.add(current);
+      steps.push(current);
+      const next = OnboardingStateMachine.getNextInputStep(current, formData);
+      if (!next) break;
+      current = next;
+    }
+
+    return steps;
   }
 }

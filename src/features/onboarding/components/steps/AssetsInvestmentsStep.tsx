@@ -1,9 +1,13 @@
 'use client';
 
-import { useFormContext, useFieldArray } from 'react-hook-form';
+import { useFormContext, useFieldArray, useWatch } from 'react-hook-form';
 import { Landmark, Plus, Trash2, Home, Car, BarChart3, HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { OnboardingFormRawData } from '../../schemas';
+import {
+  getAssetFieldVariant,
+  getFieldsToClearForAssetType,
+} from '../../asset-variants';
 
 const ASSET_TYPES = [
   { value: 'primary_home', label: 'Primary Home' },
@@ -170,7 +174,25 @@ export function AssetsInvestmentsStep() {
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-muted-foreground">Asset Type</label>
                       <select
-                        {...register(`assets.assets.${index}.assetType` as const)}
+                        {...register(`assets.assets.${index}.assetType` as const, {
+                          onChange: (event) => {
+                            const nextType = String(event.target.value);
+                            getFieldsToClearForAssetType(nextType).forEach((fieldName) => {
+                              const fieldPath = `assets.assets.${index}.${fieldName}` as never;
+                              setValue(fieldPath, null as never, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              });
+                            });
+
+                            if (getAssetFieldVariant(nextType) !== 'equipment') {
+                              setValue(`assets.assets.${index}.isDepreciable` as never, false as never, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              });
+                            }
+                          },
+                        })}
                         className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                       >
                         {ASSET_TYPES.map((t) => (
@@ -305,6 +327,9 @@ export function AssetsInvestmentsStep() {
                       </div>
                     </div>
                   )}
+
+                  <PropertyAssetFields index={index} />
+                  <EquipmentAssetFields index={index} />
                 </div>
               );
             })}
@@ -449,6 +474,159 @@ export function AssetsInvestmentsStep() {
           Entering accurate contribution amounts helps us automatically apply tax limits (like HSA limits or IRA deduction caps) based on your income brackets.
         </p>
       </div>
+    </div>
+  );
+}
+
+function PropertyAssetFields({ index }: { index: number }) {
+  const { control, register } = useFormContext<OnboardingFormRawData>();
+  const assetType = useWatch({
+    control,
+    name: `assets.assets.${index}.assetType` as const,
+  });
+
+  if (getAssetFieldVariant(assetType) !== 'property') return null;
+
+  return (
+    <div className="space-y-4 rounded-xl border border-border/80 bg-muted/20 p-4">
+      <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+        <Home className="size-4 text-primary" /> Property location details
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Property-specific fields are shown only for homes, rental property, and land.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1 sm:col-span-2">
+          <label className="text-[10px] font-semibold uppercase text-muted-foreground">Street address</label>
+          <input
+            type="text"
+            {...register(`assets.assets.${index}.addressLine1` as const)}
+            placeholder="123 Main Street"
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="space-y-1 sm:col-span-2">
+          <label className="text-[10px] font-semibold uppercase text-muted-foreground">Address line 2</label>
+          <input
+            type="text"
+            {...register(`assets.assets.${index}.addressLine2` as const)}
+            placeholder="Unit, suite, or parcel detail (optional)"
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-[10px] font-semibold uppercase text-muted-foreground">City</label>
+          <input
+            type="text"
+            {...register(`assets.assets.${index}.city` as const)}
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-[10px] font-semibold uppercase text-muted-foreground">State</label>
+          <input
+            type="text"
+            maxLength={2}
+            {...register(`assets.assets.${index}.stateCode` as const)}
+            placeholder="CA"
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-[10px] font-semibold uppercase text-muted-foreground">ZIP code</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            {...register(`assets.assets.${index}.zipCode` as const)}
+            placeholder="90210"
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EquipmentAssetFields({ index }: { index: number }) {
+  const { control, register, setValue } = useFormContext<OnboardingFormRawData>();
+  const assetType = useWatch({
+    control,
+    name: `assets.assets.${index}.assetType` as const,
+  });
+  const isDepreciable = useWatch({
+    control,
+    name: `assets.assets.${index}.isDepreciable` as const,
+  });
+
+  if (getAssetFieldVariant(assetType) !== 'equipment') return null;
+
+  return (
+    <div className="space-y-4 rounded-xl border border-border/80 bg-muted/20 p-4">
+      <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+        <Landmark className="size-4 text-primary" /> Equipment and depreciation details
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <label className="text-[10px] font-semibold uppercase text-muted-foreground">Business use %</label>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            {...register(`assets.assets.${index}.businessUsePercentage` as const, { valueAsNumber: true })}
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-foreground">
+          <input
+            type="checkbox"
+            {...register(`assets.assets.${index}.isDepreciable` as const)}
+            className="size-4 rounded border-input"
+          />
+          This equipment is depreciable
+        </label>
+      </div>
+      {isDepreciable && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase text-muted-foreground">Method</label>
+            <select
+              {...register(`assets.assets.${index}.depreciationMethod` as const)}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option value="none">Not selected</option>
+              <option value="straight_line">Straight line</option>
+              <option value="macrs">MACRS</option>
+              <option value="section_179">Section 179</option>
+              <option value="bonus">Bonus depreciation</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase text-muted-foreground">Useful life (years)</label>
+            <input
+              type="number"
+              min="1"
+              {...register(`assets.assets.${index}.usefulLifeYears` as const, { valueAsNumber: true })}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase text-muted-foreground">Accumulated depreciation ($)</label>
+            <input
+              type="number"
+              min="0"
+              onChange={(event) => {
+                const value = Number.parseFloat(event.target.value);
+                setValue(
+                  `assets.assets.${index}.accumulatedDepreciationCents`,
+                  Number.isFinite(value) ? Math.round(value * 100) : null,
+                  { shouldDirty: true, shouldValidate: true },
+                );
+              }}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

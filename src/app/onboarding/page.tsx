@@ -5,12 +5,13 @@ import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { OnboardingFlow } from '@/features/onboarding/components/OnboardingFlow';
 import { onboardingDraftSchema } from '@/features/onboarding/schemas';
 import { STEP_ORDER, type OnboardingStep } from '@/features/onboarding/types';
+import { createOnboardingCacheScope } from '@/lib/offline/onboarding-cache';
 import { createClient } from '@/services/supabase/server';
 import type { Database } from '@/types/database';
 
 type OnboardingSession = Pick<
   Database['public']['Tables']['onboarding_progress']['Row'],
-  'current_step' | 'draft_data' | 'is_completed' | 'version'
+  'current_step' | 'draft_data' | 'is_completed' | 'version' | 'updated_at'
 >;
 
 function getSavedStep(step: string | undefined): OnboardingStep {
@@ -18,7 +19,7 @@ function getSavedStep(step: string | undefined): OnboardingStep {
     return step as OnboardingStep;
   }
 
-  return 'welcome';
+  return 'personal';
 }
 
 function isSchemaOutOfDate(error: unknown) {
@@ -115,7 +116,7 @@ export default async function OnboardingPage() {
   try {
     progressResult = await supabase
       .from('onboarding_progress')
-      .select('current_step, draft_data, is_completed, version')
+      .select('current_step, draft_data, is_completed, version, updated_at')
       .eq('user_id', user.id)
       .maybeSingle();
   } catch (error) {
@@ -144,12 +145,15 @@ export default async function OnboardingPage() {
       : legacyDraftSource,
   );
   const metadata = parsedMetadata.success ? parsedMetadata.data : {};
+  const taxYear = metadata.taxYear ?? 2026;
 
   return (
     <OnboardingFlow
       initialStep={savedStep}
       initialVersion={onboardingSession?.version ?? 1}
       initialData={metadata}
+      initialSavedAt={onboardingSession?.updated_at ?? profile.updated_at ?? null}
+      cacheScope={createOnboardingCacheScope(user.id, taxYear)}
     />
   );
 }

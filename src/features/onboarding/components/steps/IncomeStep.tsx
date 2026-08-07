@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/button';
 import type { OnboardingFormRawData } from '../../schemas';
 
 const INCOME_TYPES = [
+  { value: 'self_employment', label: 'Freelancer, Creator, or Sole Proprietor Income' },
+  { value: '1099_nec', label: 'Freelance / Contractor 1099-NEC Income' },
+  { value: '1099_k', label: 'Creator, Marketplace, or Card-Payment 1099-K Income' },
   { value: 'w2', label: 'W-2 Wages (Employment)' },
-  { value: '1099_nec', label: '1099-NEC (Non-Employee Compensation)' },
-  { value: '1099_k', label: '1099-K (Merchant Card/Third Party)' },
-  { value: 'self_employment', label: 'Sole Proprietor / Cash Business' },
   { value: 'rental', label: 'Rental Income' },
   { value: 'interest', label: 'Interest Income (1099-INT)' },
   { value: 'dividends_ordinary', label: 'Ordinary Dividends (1099-DIV)' },
@@ -112,6 +112,8 @@ export function IncomeStep() {
           <div className="space-y-6">
             {fields.map((field, index) => {
               const isRecurring = watch(`income.sources.${index}.isRecurring`);
+              const incomeType = watch(`income.sources.${index}.incomeType`);
+              const sourceMetadata = watch(`income.sources.${index}.metadata`) || {};
 
               return (
                 <div
@@ -217,6 +219,31 @@ export function IncomeStep() {
                       </select>
                     </div>
                   </div>
+
+                  {incomeType === '1099_k' && (
+                    <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
+                      <label className="flex items-start gap-2 text-sm font-medium text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={sourceMetadata.isBusinessActivity === true}
+                          onChange={(event) => {
+                            setValue(
+                              `income.sources.${index}.metadata`,
+                              { ...sourceMetadata, isBusinessActivity: event.target.checked },
+                              { shouldDirty: true, shouldValidate: true },
+                            );
+                          }}
+                          className="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span>
+                          These 1099-K payments were for my business, freelance, or creator activity.
+                          <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                            We only treat a 1099-K as self-employment income after this confirmation, because it can also include non-business payments.
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                  )}
 
                   {/* Recurring Details */}
                   <div className="grid grid-cols-2 gap-3 pt-2 bg-muted/30 p-3 rounded-xl border border-border">

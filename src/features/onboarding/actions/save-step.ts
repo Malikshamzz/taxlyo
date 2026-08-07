@@ -7,10 +7,12 @@ import { logger } from '@/lib/logger';
 import { ensureUserProfile } from '@/features/auth/server/profile-bootstrap';
 import { STEP_ORDER, type OnboardingStep } from '../types';
 import { OnboardingStateMachine } from '../state-machine';
+import type { OnboardingFormRawData } from '../schemas';
 import type { Database, Json } from '@/types/database';
 import { buildOnboardingProfilePatch } from '../sync-profile';
 import { getCompletedStepsForSave, getCompletionPercentage } from '../progress';
 import { saveOnboardingCheckpoint } from '../server/progress';
+import { syncOnboardingStepToCanonicalModules } from '../server/sync-canonical-modules';
 import {
   describeActionError,
   toOnboardingActionFailure,
@@ -43,6 +45,11 @@ function assertOnboardingStep(step: string): asserts step is OnboardingStep {
 
 function toJson(value: unknown): Json {
   return value === undefined ? null : value as Json;
+}
+
+function getTaxYear(formData: Record<string, unknown>) {
+  const taxYear = formData.taxYear;
+  return typeof taxYear === 'number' && Number.isInteger(taxYear) ? taxYear : 2026;
 }
 
 export async function saveStepAction(
@@ -90,13 +97,28 @@ export async function saveStepAction(
       OnboardingStateMachine.validateTransition(currentStep, targetStep, formData);
     }
 
+    const canonicalProfile = mode === 'advance'
+      ? await syncOnboardingStepToCanonicalModules(
+        supabase,
+        user.id,
+        getTaxYear(formData),
+        sourceStep,
+        formData as OnboardingFormRawData,
+      )
+      : null;
+
     const completedSteps = getCompletedStepsForSave(
       existingProgress?.completed_steps,
       sourceStep,
       targetStep,
       mode,
     );
-    const completionPercentage = getCompletionPercentage(completedSteps, targetStep);
+    // A wizard position is not a factual profile-completion score. When a
+    // normalized module was saved, persist the score calculated from that
+    // canonical contract; otherwise retain progress-only information for the
+    // checkpoint without claiming the profile is complete.
+    const completionPercentage = canonicalProfile?.completeness.overallScore
+      ?? getCompletionPercentage(completedSteps, targetStep);
     const profilePatch = buildOnboardingProfilePatch(formData);
     const checkpoint = await saveOnboardingCheckpoint(supabase, {
       step: mode === 'draft' ? currentStep : targetStep,

@@ -5,17 +5,22 @@ import { useForm, FormProvider, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, ChevronRight, Loader2, WifiOff } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 
 import { BrandLogo } from '@/components/brand/brand-logo';
 import { onboardingSchema, type OnboardingFormData, type OnboardingFormRawData, type OnboardingDraftData } from '../schemas';
-import { STEP_ORDER, type OnboardingStep } from '../types';
+import {
+  normalizeOnboardingInputStep,
+  type OnboardingStep,
+} from '../types';
 import { finalizeOnboardingAction } from '../actions/finalize';
 import { OnboardingStateMachine } from '../state-machine';
 import { useOnlineStatus } from '@/hooks/use-online-status';
-import { clearOnboardingCache, getLocalDraftSnapshot } from '@/lib/offline/onboarding-cache';
+import {
+  clearOnboardingCache,
+  getLocalDraftSnapshot,
+  type OnboardingCacheScope,
+} from '@/lib/offline/onboarding-cache';
 
-import { WelcomeStep } from './steps/WelcomeStep';
 import { PersonalInfoStep } from './steps/PersonalInfoStep';
 import { FilingStatusStep } from './steps/FilingStatusStep';
 import { HouseholdStep } from './steps/HouseholdStep';
@@ -25,8 +30,6 @@ import { BusinessStep } from './steps/BusinessStep';
 import { AssetsInvestmentsStep } from './steps/AssetsInvestmentsStep';
 import { RentalsStep } from './steps/RentalsStep';
 import { DeductionsStep } from './steps/DeductionsStep';
-import { SpecialSituationsStep } from './steps/SpecialSituationsStep';
-import { CompletionStep } from './steps/CompletionStep';
 
 import { usePersistedForm } from '../hooks/use-persisted-form';
 import { useOfflineSync } from '../hooks/use-offline-sync';
@@ -35,6 +38,10 @@ interface Props {
   initialStep?: OnboardingStep;
   initialVersion?: number;
   initialData?: OnboardingDraftData;
+  /** User/year-scoped IndexedDB namespace, derived server-side from the session. */
+  cacheScope: OnboardingCacheScope;
+  /** Server draft timestamp used to choose the newest recovery source. */
+  initialSavedAt?: string | null;
 }
 
 const STEP_FIELDS: Record<OnboardingStep, Array<keyof OnboardingFormRawData>> = {
@@ -52,24 +59,15 @@ const STEP_FIELDS: Record<OnboardingStep, Array<keyof OnboardingFormRawData>> = 
   complete: [],
 };
 
-function getReachableSteps(formData?: Partial<OnboardingFormRawData>) {
-  const steps: OnboardingStep[] = ['welcome'];
-  const visited = new Set<OnboardingStep>();
-  let currentStep: OnboardingStep = 'welcome';
-
-  while (currentStep !== 'complete' && !visited.has(currentStep)) {
-    visited.add(currentStep);
-    currentStep = OnboardingStateMachine.getNextStep(currentStep, formData);
-    steps.push(currentStep);
-  }
-
-  return steps;
-}
-
-export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, initialData = {} }: Props) {
-  const router = useRouter();
+export function OnboardingFlow({
+  initialStep = 'personal',
+  initialVersion = 1,
+  initialData = {},
+  cacheScope,
+  initialSavedAt = null,
+}: Props) {
   const isOnline = useOnlineStatus();
-  const { isFlushingQueue, queueLength } = useOfflineSync();
+  const { isFlushingQueue, queueLength } = useOfflineSync({ cacheScope });
 
   const methods = useForm<OnboardingFormRawData, unknown, OnboardingFormData>({
     resolver: zodResolver(onboardingSchema),
@@ -158,23 +156,29 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     saveState,
     flushDraft,
     markCompleted,
-  } = usePersistedForm({ initialStep, initialVersion, watch });
+  } = usePersistedForm({
+    initialStep: normalizeOnboardingInputStep(initialStep),
+    initialVersion,
+    cacheScope,
+    watch,
+  });
 
   React.useEffect(() => {
     let cancelled = false;
 
     async function hydrateLocalDraft() {
-      const snapshot = await getLocalDraftSnapshot();
+      const snapshot = await getLocalDraftSnapshot(cacheScope);
       if (cancelled || !snapshot) return;
 
-      const serverHasDraft = Object.keys(initialData).length > 0;
-      if (serverHasDraft && isOnline) return;
+      const serverSavedAt = initialSavedAt ? Date.parse(initialSavedAt) : Number.NaN;
+      const serverIsNewerOrEqual = Number.isFinite(serverSavedAt) && snapshot.savedAt <= serverSavedAt;
+      if (serverIsNewerOrEqual) return;
 
       reset({
         ...getValues(),
         ...(snapshot.formData as Partial<OnboardingFormRawData>),
       });
-      setCurrentStep(snapshot.step);
+      setCurrentStep(normalizeOnboardingInputStep(snapshot.step));
     }
 
     hydrateLocalDraft().catch((error) => {
@@ -184,7 +188,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     return () => {
       cancelled = true;
     };
-  }, [getValues, initialData, isOnline, reset, setCurrentStep]);
+  }, [cacheScope, getValues, initialSavedAt, initialData, reset, setCurrentStep]);
 
   const goToNextStep = async () => {
     const stepFields = STEP_FIELDS[currentStep];
@@ -193,9 +197,8 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
       if (!isStepValid) return;
     }
 
-    const currentIndex = STEP_ORDER.indexOf(currentStep);
-    if (currentIndex < STEP_ORDER.length - 1) {
-      const nextStep = OnboardingStateMachine.getNextStep(currentStep, getValues());
+    const nextStep = OnboardingStateMachine.getNextInputStep(currentStep, getValues());
+    if (nextStep) {
       const previousStep = currentStep;
       
       // Optimistic transition
@@ -230,12 +233,7 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
     }
   };
 
-  const onSubmit = async (data: OnboardingFormData) => {
-    if (currentStep !== 'complete') {
-      goToNextStep();
-      return;
-    }
-
+  const completeOnboarding = (data: OnboardingFormData) => {
     startTransition(async () => {
       try {
         setSaveError(null);
@@ -248,23 +246,34 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
 
         // Clear the offline cache now that everything is committed to the server
         try {
-          await clearOnboardingCache();
+          await clearOnboardingCache(cacheScope);
         } catch (cacheErr) {
           // Non-fatal: log and continue
           console.warn('[OnboardingFlow] Failed to clear offline cache after finalize:', cacheErr);
         }
 
         markCompleted();
-        router.replace(result.redirectUrl);
+        // Completion changes server-side authorization state. Use a full
+        // navigation so the dashboard reads a fresh session/profile instead
+        // of relying on a stale App Router cache during this critical handoff.
+        window.location.assign(result.redirectUrl);
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : 'Failed to complete onboarding');
       }
     });
   };
 
+  const onSubmit = async (data: OnboardingFormData) => {
+    if (OnboardingStateMachine.getNextInputStep(currentStep, data)) {
+      await goToNextStep();
+      return;
+    }
+
+    completeOnboarding(data);
+  };
+
   const renderStep = () => {
     switch (currentStep) {
-      case 'welcome': return <WelcomeStep onNext={goToNextStep} />;
       case 'personal': return <PersonalInfoStep />;
       case 'filing': return <FilingStatusStep />;
       case 'household': return <HouseholdStep />;
@@ -274,17 +283,16 @@ export function OnboardingFlow({ initialStep = 'welcome', initialVersion = 1, in
       case 'assets-investments': return <AssetsInvestmentsStep />;
       case 'rentals': return <RentalsStep />;
       case 'deductions': return <DeductionsStep />;
-      case 'special-situations': return <SpecialSituationsStep />;
-      case 'complete': return <CompletionStep isSubmitting={isPending} />;
       default: return null;
     }
   };
 
-  const reachableSteps = getReachableSteps(watchedValues as Partial<OnboardingFormRawData>);
+  const reachableSteps = OnboardingStateMachine.getReachableInputSteps(
+    watchedValues as Partial<OnboardingFormRawData>,
+  );
   const reachableStepIndex = reachableSteps.indexOf(currentStep);
-  const fallbackStepIndex = STEP_ORDER.indexOf(currentStep);
-  const progressStepIndex = reachableStepIndex >= 0 ? reachableStepIndex : fallbackStepIndex;
-  const progressStepCount = reachableStepIndex >= 0 ? reachableSteps.length : STEP_ORDER.length;
+  const progressStepIndex = reachableStepIndex >= 0 ? reachableStepIndex : 0;
+  const progressStepCount = Math.max(reachableSteps.length, 1);
   const progress = ((progressStepIndex + 1) / progressStepCount) * 100;
 
   return (
