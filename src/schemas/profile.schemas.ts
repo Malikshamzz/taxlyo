@@ -13,6 +13,9 @@ const draftOptionalString = (schema: z.ZodString) =>
   z.union([z.string().length(0), schema]).optional().nullable();
 
 const metadataSchema = z.record(z.string(), z.unknown()).default({});
+const maxSafeCents = Number.MAX_SAFE_INTEGER;
+const nonnegativeSafeCents = z.number().int().min(0).max(maxSafeCents, 'Amount exceeds supported cents precision');
+const positiveSafeCents = z.number().int().positive().max(maxSafeCents, 'Amount exceeds supported cents precision');
 
 // ─── 1. Personal Profile ────────────────────────────────────
 
@@ -31,6 +34,9 @@ export const personalProfileSchema = z.object({
   isResidentAlien: z.boolean().default(false),
   hasItin: z.boolean().default(false),
   itinLast4: itinLast4Schema.optional().nullable(),
+  canBeClaimedAsDependent: z.boolean().optional().nullable(),
+  hasValidTaxpayerIdentification: z.boolean().optional().nullable(),
+  hasValidSocialSecurityNumber: z.boolean().optional().nullable(),
   metadata: metadataSchema,
 });
 
@@ -59,6 +65,19 @@ export const filingProfileSchema = z.object({
   directDepositRouting: z.string().regex(/^\d{9}$/, 'Routing number must be exactly 9 digits').optional().nullable(),
   directDepositAccount: z.string().min(4, 'Account number is too short').max(17, 'Account number is too long').optional().nullable(),
   directDepositType: z.enum(['checking', 'savings'] as const).optional().nullable(),
+  maritalStatusAtYearEnd: z.enum([
+    'unmarried', 'married', 'divorced', 'legally_separated', 'widowed', 'unknown',
+  ] as const).optional().nullable(),
+  spouseDeathDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').optional().nullable(),
+  remarriageDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').optional().nullable(),
+  filesJointReturn: z.boolean().optional().nullable(),
+  livedApartFromSpouseLastSixMonths: z.boolean().optional().nullable(),
+  spouseWasNonresidentAlien: z.boolean().optional().nullable(),
+  electedToTreatNonresidentSpouseAsResident: z.boolean().optional().nullable(),
+  spouseItemizesDeductions: z.boolean().optional().nullable(),
+  eligibleToFileJointInYearOfSpouseDeath: z.boolean().optional().nullable(),
+  taxpayerPaidHomeCostsCents: nonnegativeSafeCents.optional().nullable(),
+  totalHomeCostsCents: positiveSafeCents.optional().nullable(),
   metadata: metadataSchema,
 });
 
@@ -92,9 +111,22 @@ export const householdMemberSchema = z.object({
   isBlind: z.boolean().default(false),
   isStudent: z.boolean().default(false),
   monthsLivedInHome: z.number().int().min(0).max(12).optional().nullable(),
-  grossIncomeCents: z.number().int().nonnegative().optional().nullable(),
+  grossIncomeCents: nonnegativeSafeCents.optional().nullable(),
   livesWithTaxpayer: z.boolean().default(true),
   citizenship: z.enum(['us_citizen', 'us_national', 'resident_alien', 'nonresident_alien'] as const).default('us_citizen'),
+  residencyNightsWithTaxpayer: z.number().int().min(0).max(366).optional().nullable(),
+  fullTimeStudentMonths: z.number().int().min(0).max(12).optional().nullable(),
+  isPermanentlyAndTotallyDisabled: z.boolean().optional().nullable(),
+  totalSupportCents: positiveSafeCents.optional().nullable(),
+  supportProvidedByTaxpayerCents: nonnegativeSafeCents.optional().nullable(),
+  supportProvidedByMemberCents: nonnegativeSafeCents.optional().nullable(),
+  filedJointReturn: z.boolean().optional().nullable(),
+  jointReturnOnlyForRefund: z.boolean().optional().nullable(),
+  hasValidTaxpayerIdentification: z.boolean().optional().nullable(),
+  hasValidSocialSecurityNumber: z.boolean().optional().nullable(),
+  relationshipValidUnderLocalLaw: z.boolean().optional().nullable(),
+  isQualifyingChildOfAnotherTaxpayer: z.boolean().optional().nullable(),
+  isDesignatedClaimantUnderMultipleSupportAgreement: z.boolean().optional().nullable(),
   sortOrder: z.number().int().default(0),
   metadata: metadataSchema,
 });

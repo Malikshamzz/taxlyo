@@ -77,6 +77,12 @@ export interface PersonalProfile {
   isResidentAlien: boolean;
   hasItin: boolean;
   itinLast4: string | null;
+  /** A tax fact; null means it has not been established and may not be inferred. */
+  canBeClaimedAsDependent?: boolean | null;
+  /** Stores verification state, never a full SSN/ITIN. */
+  hasValidTaxpayerIdentification?: boolean | null;
+  /** Verified employment-valid SSN status, distinct from a general TIN/ITIN. */
+  hasValidSocialSecurityNumber?: boolean | null;
   metadata: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -85,6 +91,15 @@ export interface PersonalProfile {
 // ─── 2. Filing Profile ──────────────────────────────────────
 
 export type DirectDepositType = 'checking' | 'savings';
+
+/** Legal status at the close of the tax year, separate from a filing election. */
+export type MaritalStatusAtYearEnd =
+  | 'unmarried'
+  | 'married'
+  | 'divorced'
+  | 'legally_separated'
+  | 'widowed'
+  | 'unknown';
 
 export interface FilingProfile {
   id: string;
@@ -97,6 +112,17 @@ export interface FilingProfile {
   directDepositRouting: string | null;
   directDepositAccount: string | null;
   directDepositType: DirectDepositType | null;
+  maritalStatusAtYearEnd?: MaritalStatusAtYearEnd | null;
+  spouseDeathDate?: string | null;
+  remarriageDate?: string | null;
+  filesJointReturn?: boolean | null;
+  livedApartFromSpouseLastSixMonths?: boolean | null;
+  spouseWasNonresidentAlien?: boolean | null;
+  electedToTreatNonresidentSpouseAsResident?: boolean | null;
+  spouseItemizesDeductions?: boolean | null;
+  eligibleToFileJointInYearOfSpouseDeath?: boolean | null;
+  taxpayerPaidHomeCostsCents?: number | null;
+  totalHomeCostsCents?: number | null;
   metadata: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -132,6 +158,20 @@ export interface HouseholdMember {
   grossIncomeCents: number | null;
   livesWithTaxpayer: boolean;
   citizenship: CitizenshipStatus;
+  residencyNightsWithTaxpayer?: number | null;
+  fullTimeStudentMonths?: number | null;
+  isPermanentlyAndTotallyDisabled?: boolean | null;
+  totalSupportCents?: number | null;
+  supportProvidedByTaxpayerCents?: number | null;
+  supportProvidedByMemberCents?: number | null;
+  filedJointReturn?: boolean | null;
+  jointReturnOnlyForRefund?: boolean | null;
+  hasValidTaxpayerIdentification?: boolean | null;
+  /** Needed for deduction rules that cannot use an ITIN as a substitute. */
+  hasValidSocialSecurityNumber?: boolean | null;
+  relationshipValidUnderLocalLaw?: boolean | null;
+  isQualifyingChildOfAnotherTaxpayer?: boolean | null;
+  isDesignatedClaimantUnderMultipleSupportAgreement?: boolean | null;
   sortOrder: number;
   metadata: Record<string, unknown>;
   createdAt: string;

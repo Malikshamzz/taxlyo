@@ -29,10 +29,11 @@ export type BootstrappedProfile = Pick<
   | 'onboarding_completed_at'
   | 'profile_completion'
   | 'preferences'
+  | 'updated_at'
 >;
 
 const PROFILE_COLUMNS =
-  'id, email, full_name, avatar_url, country, timezone, language, tax_residency, business_location, state, business_type, income_range, filing_status, profile_data, onboarding_status, onboarding_completed, onboarding_completed_at, profile_completion, preferences';
+  'id, email, full_name, avatar_url, country, timezone, language, tax_residency, business_location, state, business_type, income_range, filing_status, profile_data, onboarding_status, onboarding_completed, onboarding_completed_at, profile_completion, preferences, updated_at';
 
 type ProfileInsertQuery = {
   select(columns: typeof PROFILE_COLUMNS): {

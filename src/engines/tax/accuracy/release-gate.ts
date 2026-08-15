@@ -2,6 +2,8 @@ import type {
   TaxAuthorityCitation,
   TaxCalculationEvidence,
   TaxCalculationSupportAssessment,
+  TaxAccuracyReleaseGateAssessment,
+  TaxAccuracyReleaseGateInput,
   TaxRulePackageManifest,
   TaxRulePackageReleaseAssessment,
 } from './types';
@@ -254,5 +256,86 @@ export function assessTaxCalculationSupport(
   return {
     band: 'supported',
     reasons,
+  };
+}
+
+/**
+ * Scenario-level release gate.  It is intentionally separate from the rule
+ * package approval gate above: an approved package is not releasable until
+ * each rule changed by the release has passing, traceable golden evidence.
+ */
+export function assessTaxAccuracyRelease(
+  input: TaxAccuracyReleaseGateInput,
+): TaxAccuracyReleaseGateAssessment {
+  const blockers: string[] = [];
+  const warnings: string[] = [];
+  const resultsByScenarioId = new Map(
+    input.scenarioResults.map((result) => [result.scenarioId, result]),
+  );
+
+  if (input.changedRuleIds.length === 0) {
+    warnings.push('No changed rule IDs were supplied; no tax-rule coverage was evaluated.');
+  }
+
+  for (const changedRuleId of input.changedRuleIds) {
+    const coveringScenarios = input.scenarios.filter(
+      (scenario) =>
+        scenario.status === 'required' && scenario.expected.requiredRuleIds.includes(changedRuleId),
+    );
+
+    if (coveringScenarios.length === 0) {
+      blockers.push(`No required golden scenario covers changed rule ${changedRuleId}.`);
+      continue;
+    }
+
+    for (const scenario of coveringScenarios) {
+      const result = resultsByScenarioId.get(scenario.id);
+      if (!result) {
+        blockers.push(`Required golden scenario ${scenario.id} was not executed for ${changedRuleId}.`);
+      } else if (result.status !== 'passed') {
+        blockers.push(
+          `Required golden scenario ${scenario.id} did not pass for ${changedRuleId} (${result.status}).`,
+        );
+      }
+    }
+  }
+
+  for (const regression of input.knownFailures) {
+    if (regression.status === 'retired') {
+      continue;
+    }
+
+    const affectsRelease = regression.affectedRuleIds.some((ruleId) =>
+      input.changedRuleIds.includes(ruleId),
+    );
+
+    if (!affectsRelease) {
+      continue;
+    }
+
+    if (regression.status === 'uncovered') {
+      blockers.push(
+        `Known-failure regression ${regression.id} is not yet covered and blocks changes to its affected rule.`,
+      );
+      continue;
+    }
+
+    if (regression.scenarioIds.length === 0) {
+      blockers.push(`Active known-failure regression ${regression.id} has no executable scenarios.`);
+      continue;
+    }
+
+    for (const scenarioId of regression.scenarioIds) {
+      const result = resultsByScenarioId.get(scenarioId);
+      if (!result || result.status !== 'passed') {
+        blockers.push(`Known-failure regression ${regression.id} did not pass scenario ${scenarioId}.`);
+      }
+    }
+  }
+
+  return {
+    decision: blockers.length === 0 ? 'eligible' : 'blocked',
+    blockers,
+    warnings,
   };
 }

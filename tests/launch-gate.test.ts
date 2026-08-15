@@ -33,36 +33,36 @@ const criticalDashboardRoutes = [
 ] as const;
 
 const adminControlCenterRoutes = [
-  "/admin",
-  "/admin/access",
-  "/admin/users",
-  "/admin/billing",
-  "/admin/revenue",
-  "/admin/tax-engine",
-  "/admin/datasets",
-  "/admin/accuracy",
-  "/admin/irs",
-  "/admin/states",
-  "/admin/ai-governance",
-  "/admin/ai",
-  "/admin/reports",
-  "/admin/documents",
-  "/admin/simulations",
-  "/admin/customer-success",
-  "/admin/support",
-  "/admin/security",
-  "/admin/observability",
-  "/admin/releases",
-  "/admin/compliance",
-  "/admin/notifications",
-  "/admin/audit",
-  "/admin/feature-flags",
-  "/admin/analytics",
-  "/admin/audit-log",
-  "/admin/system",
-  "/admin/seo",
-  "/admin/jobs",
-  "/admin/data-quality",
+  "/ms-admin",
+  "/ms-admin/access",
+  "/ms-admin/users",
+  "/ms-admin/billing",
+  "/ms-admin/revenue",
+  "/ms-admin/tax-engine",
+  "/ms-admin/datasets",
+  "/ms-admin/accuracy",
+  "/ms-admin/irs",
+  "/ms-admin/states",
+  "/ms-admin/ai-governance",
+  "/ms-admin/ai",
+  "/ms-admin/reports",
+  "/ms-admin/documents",
+  "/ms-admin/simulations",
+  "/ms-admin/customer-success",
+  "/ms-admin/support",
+  "/ms-admin/security",
+  "/ms-admin/observability",
+  "/ms-admin/releases",
+  "/ms-admin/compliance",
+  "/ms-admin/notifications",
+  "/ms-admin/audit",
+  "/ms-admin/feature-flags",
+  "/ms-admin/analytics",
+  "/ms-admin/audit-log",
+  "/ms-admin/system",
+  "/ms-admin/seo",
+  "/ms-admin/jobs",
+  "/ms-admin/data-quality",
 ] as const;
 
 const federalMatrixIncomes = [
@@ -100,8 +100,8 @@ function routeToPagePath(route: string): string {
 }
 
 function adminRouteToPagePath(route: string): string {
-  const segments = route === "/admin" ? [] : route.slice("/admin/".length).split("/");
-  return path.join(repoRoot, "src", "app", "(admin)", "admin", ...segments, "page.tsx");
+  const segments = route === "/ms-admin" ? [] : route.slice("/ms-admin/".length).split("/");
+  return path.join(repoRoot, "src", "app", "(admin)", "ms-admin", ...segments, "page.tsx");
 }
 
 function manualProgressiveTax(taxableIncome: number, brackets: TaxBracket[]): number {
@@ -148,7 +148,7 @@ describe("launch gate: critical route inventory", () => {
       expect(existsSync(adminRouteToPagePath(route)), `${route} has a page file`).toBe(true);
     }
 
-    expect(proxySource, "admin routes are covered by the auth proxy prefix").toContain("\"/admin\"");
+    expect(proxySource, "admin routes are covered by the auth proxy prefix").toContain("\"/ms-admin\"");
     expect(proxySource).toContain("matchesRoute(pathname, route)");
   });
 });

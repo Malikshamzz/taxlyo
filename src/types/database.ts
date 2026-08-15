@@ -564,6 +564,9 @@ export interface Database {
           is_resident_alien: boolean
           has_itin: boolean
           itin_last4: string | null
+          can_be_claimed_as_dependent: boolean | null
+          has_valid_taxpayer_identification: boolean | null
+          has_valid_social_security_number: boolean | null
           metadata: Json
           created_at: string
           updated_at: string
@@ -583,6 +586,9 @@ export interface Database {
           | 'is_resident_alien'
           | 'has_itin'
           | 'itin_last4'
+          | 'can_be_claimed_as_dependent'
+          | 'has_valid_taxpayer_identification'
+          | 'has_valid_social_security_number'
           | 'metadata'
           | 'created_at'
           | 'updated_at'
@@ -602,6 +608,17 @@ export interface Database {
           direct_deposit_routing: string | null
           direct_deposit_account: string | null
           direct_deposit_type: 'checking' | 'savings' | null
+          marital_status_at_year_end: 'unmarried' | 'married' | 'divorced' | 'legally_separated' | 'widowed' | 'unknown' | null
+          spouse_death_date: string | null
+          remarriage_date: string | null
+          files_joint_return: boolean | null
+          lived_apart_from_spouse_last_six_months: boolean | null
+          spouse_was_nonresident_alien: boolean | null
+          elected_to_treat_nonresident_spouse_as_resident: boolean | null
+          spouse_itemizes_deductions: boolean | null
+          eligible_to_file_joint_in_year_of_spouse_death: boolean | null
+          taxpayer_paid_home_costs_cents: number | null
+          total_home_costs_cents: number | null
           metadata: Json
           created_at: string
           updated_at: string
@@ -617,6 +634,17 @@ export interface Database {
           | 'direct_deposit_routing'
           | 'direct_deposit_account'
           | 'direct_deposit_type'
+          | 'marital_status_at_year_end'
+          | 'spouse_death_date'
+          | 'remarriage_date'
+          | 'files_joint_return'
+          | 'lived_apart_from_spouse_last_six_months'
+          | 'spouse_was_nonresident_alien'
+          | 'elected_to_treat_nonresident_spouse_as_resident'
+          | 'spouse_itemizes_deductions'
+          | 'eligible_to_file_joint_in_year_of_spouse_death'
+          | 'taxpayer_paid_home_costs_cents'
+          | 'total_home_costs_cents'
           | 'metadata'
           | 'created_at'
           | 'updated_at'
@@ -649,6 +677,19 @@ export interface Database {
           gross_income_cents: number | null
           lives_with_taxpayer: boolean
           citizenship: 'us_citizen' | 'us_national' | 'resident_alien' | 'nonresident_alien'
+          residency_nights_with_taxpayer: number | null
+          full_time_student_months: number | null
+          is_permanently_and_totally_disabled: boolean | null
+          total_support_cents: number | null
+          support_provided_by_taxpayer_cents: number | null
+          support_provided_by_member_cents: number | null
+          filed_joint_return: boolean | null
+          joint_return_only_for_refund: boolean | null
+          has_valid_taxpayer_identification: boolean | null
+          has_valid_social_security_number: boolean | null
+          relationship_valid_under_local_law: boolean | null
+          is_qualifying_child_of_another_taxpayer: boolean | null
+          is_designated_claimant_under_multiple_support_agreement: boolean | null
           sort_order: number
           metadata: Json
           created_at: string
@@ -671,12 +712,72 @@ export interface Database {
           | 'gross_income_cents'
           | 'lives_with_taxpayer'
           | 'citizenship'
+          | 'residency_nights_with_taxpayer'
+          | 'full_time_student_months'
+          | 'is_permanently_and_totally_disabled'
+          | 'total_support_cents'
+          | 'support_provided_by_taxpayer_cents'
+          | 'support_provided_by_member_cents'
+          | 'filed_joint_return'
+          | 'joint_return_only_for_refund'
+          | 'has_valid_taxpayer_identification'
+          | 'has_valid_social_security_number'
+          | 'relationship_valid_under_local_law'
+          | 'is_qualifying_child_of_another_taxpayer'
+          | 'is_designated_claimant_under_multiple_support_agreement'
           | 'sort_order'
           | 'metadata'
           | 'created_at'
           | 'updated_at'
         >
         Update: Partial<Database['public']['Tables']['household_members']['Insert']>
+        Relationships: []
+      }
+      tax_w2_records: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          income_source_id: string
+          employer_id: string
+          employment_relationship_id: string
+          recipient: 'primary' | 'spouse'
+          reporting_status: 'original' | 'corrected_replacement'
+          corrects_w2_id: string | null
+          box1_federal_taxable_wages_cents: number
+          box2_federal_income_tax_withheld_cents: number
+          box3_social_security_wages_cents: number
+          box4_social_security_tax_withheld_cents: number
+          box5_medicare_wages_cents: number
+          box6_medicare_tax_withheld_cents: number
+          box7_social_security_tips_cents: number
+          compensation_lines: Json
+          supplemental_withholding_method: 'aggregate' | 'flat_rate' | 'other' | null
+          data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported'
+          source_document_reference: string | null
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_w2_records']['Row'],
+          | 'id'
+          | 'corrects_w2_id'
+          | 'box1_federal_taxable_wages_cents'
+          | 'box2_federal_income_tax_withheld_cents'
+          | 'box3_social_security_wages_cents'
+          | 'box4_social_security_tax_withheld_cents'
+          | 'box5_medicare_wages_cents'
+          | 'box6_medicare_tax_withheld_cents'
+          | 'box7_social_security_tips_cents'
+          | 'compensation_lines'
+          | 'supplemental_withholding_method'
+          | 'data_source'
+          | 'source_document_reference'
+          | 'metadata'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_w2_records']['Insert']>
         Relationships: []
       }
       income_sources: {

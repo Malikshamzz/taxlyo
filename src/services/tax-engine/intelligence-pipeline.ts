@@ -120,6 +120,9 @@ function personalProfile(profile: TaxProfile): PersonalProfile | null {
     isResidentAlien: false,
     hasItin: false,
     itinLast4: null,
+    canBeClaimedAsDependent: null,
+    hasValidTaxpayerIdentification: null,
+    hasValidSocialSecurityNumber: null,
     metadata: { legacyProfile: true },
     createdAt: NOW,
     updatedAt: NOW,
@@ -138,6 +141,17 @@ function filingProfile(profile: TaxProfile): FilingProfile {
     directDepositRouting: null,
     directDepositAccount: null,
     directDepositType: null,
+    maritalStatusAtYearEnd: null,
+    spouseDeathDate: null,
+    remarriageDate: null,
+    filesJointReturn: null,
+    livedApartFromSpouseLastSixMonths: null,
+    spouseWasNonresidentAlien: null,
+    electedToTreatNonresidentSpouseAsResident: null,
+    spouseItemizesDeductions: null,
+    eligibleToFileJointInYearOfSpouseDeath: null,
+    taxpayerPaidHomeCostsCents: null,
+    totalHomeCostsCents: null,
     metadata: { legacyProfile: true },
     createdAt: NOW,
     updatedAt: NOW,
@@ -401,4 +415,3 @@ export function applyEnterpriseValidation(
     intelligence,
   };
 }
-

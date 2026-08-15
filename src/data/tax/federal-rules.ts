@@ -137,6 +137,35 @@ export const FEDERAL_TAX_RULES_BY_YEAR: Record<TaxYear, FederalTaxYearRules> = {
       phaseoutStart: thresholds(1218700, 609350, 609350, 609350),
       phaseoutEnd: thresholds(1751900, 875950, 952150, 952150),
       twentyEightPercentThreshold: thresholds(232600, 116300, 232600, 232600),
+      phaseoutRate: 0.25,
+    },
+    salt: {
+      cap: 10000,
+      phaseoutStart: thresholds(500000, 250000, 250000, 250000),
+      phaseoutEnd: thresholds(600000, 300000, 300000, 300000),
+    },
+    elderlyBlind: {
+      marriedAmount: 1550,
+      singleAmount: 1950,
+    },
+    dependentCareCredit: {
+      maxExpensesOneChild: 3000,
+      maxExpensesTwoOrMore: 6000,
+      initialRate: 0.35,
+      minRate: 0.20,
+      phaseoutStartAgi: 15000,
+    },
+    saversCredit: {
+      tiers: [
+        { maxAgi: thresholds(46000, 23000, 23000, 34500), rate: 0.5 },
+        { maxAgi: thresholds(50000, 25000, 25000, 37500), rate: 0.2 },
+        { maxAgi: thresholds(76500, 38250, 38250, 57375), rate: 0.1 },
+      ],
+    },
+    charitableLimits: {
+      cashAgiLimit: 0.60,
+      ordinaryAgiLimit: 0.50,
+      capitalGainAgiLimit: 0.30,
     },
     qbi: {
       deductionRate: 0.2,
@@ -272,6 +301,35 @@ export const FEDERAL_TAX_RULES_BY_YEAR: Record<TaxYear, FederalTaxYearRules> = {
       phaseoutStart: thresholds(1252700, 626350, 626350, 626350),
       phaseoutEnd: thresholds(1800700, 900350, 978750, 978750),
       twentyEightPercentThreshold: thresholds(239100, 119550, 239100, 239100),
+      phaseoutRate: 0.25,
+    },
+    salt: {
+      cap: 10000,
+      phaseoutStart: thresholds(500000, 250000, 250000, 250000),
+      phaseoutEnd: thresholds(600000, 300000, 300000, 300000),
+    },
+    elderlyBlind: {
+      marriedAmount: 1600,
+      singleAmount: 2000,
+    },
+    dependentCareCredit: {
+      maxExpensesOneChild: 3000,
+      maxExpensesTwoOrMore: 6000,
+      initialRate: 0.35,
+      minRate: 0.20,
+      phaseoutStartAgi: 15000,
+    },
+    saversCredit: {
+      tiers: [
+        { maxAgi: thresholds(47000, 23500, 23500, 35250), rate: 0.5 },
+        { maxAgi: thresholds(51000, 25500, 25500, 38250), rate: 0.2 },
+        { maxAgi: thresholds(78000, 39000, 39000, 58500), rate: 0.1 },
+      ],
+    },
+    charitableLimits: {
+      cashAgiLimit: 0.60,
+      ordinaryAgiLimit: 0.50,
+      capitalGainAgiLimit: 0.30,
     },
     qbi: {
       deductionRate: 0.2,
@@ -414,6 +472,52 @@ export const FEDERAL_TAX_RULES_BY_YEAR: Record<TaxYear, FederalTaxYearRules> = {
       phaseoutStart: thresholds(1000000, 500000, 500000, 500000),
       phaseoutEnd: thresholds(1280400, 640200, 680200, 680200),
       twentyEightPercentThreshold: thresholds(244500, 122250, 244500, 244500),
+      phaseoutRate: 0.50,
+    },
+    obbba: {
+      tipDeduction: {
+        maxCap: 25000,
+        phaseoutStart: thresholds(300000, 150000, 150000, 150000),
+        phaseoutEnd: thresholds(400000, 200000, 200000, 200000),
+      },
+      overtimeDeduction: {
+        maxCap: thresholds(25000, 12500, 12500, 12500),
+        phaseoutStart: thresholds(300000, 150000, 150000, 150000),
+        phaseoutEnd: thresholds(400000, 200000, 200000, 200000),
+      },
+      seniorDeduction: {
+        amount: thresholds(12000, 6000, 6000, 6000),
+        phaseoutStart: thresholds(150000, 75000, 75000, 75000),
+        phaseoutEnd: thresholds(200000, 100000, 100000, 100000),
+      },
+    },
+    salt: {
+      cap: 40400,
+      phaseoutStart: thresholds(500000, 250000, 250000, 250000),
+      phaseoutEnd: thresholds(600000, 300000, 300000, 300000),
+    },
+    elderlyBlind: {
+      marriedAmount: 1600,
+      singleAmount: 2000,
+    },
+    dependentCareCredit: {
+      maxExpensesOneChild: 3000,
+      maxExpensesTwoOrMore: 6000,
+      initialRate: 0.35,
+      minRate: 0.20,
+      phaseoutStartAgi: 15000,
+    },
+    saversCredit: {
+      tiers: [
+        { maxAgi: thresholds(48000, 24000, 24000, 36000), rate: 0.5 },
+        { maxAgi: thresholds(52000, 26000, 26000, 39000), rate: 0.2 },
+        { maxAgi: thresholds(79000, 39500, 39500, 59250), rate: 0.1 },
+      ],
+    },
+    charitableLimits: {
+      cashAgiLimit: 0.60,
+      ordinaryAgiLimit: 0.50,
+      capitalGainAgiLimit: 0.30,
     },
     qbi: {
       deductionRate: 0.2,

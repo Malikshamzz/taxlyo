@@ -7,8 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "launch:validate": "npm run lint && npm test && npm run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:tax-accuracy": "vitest run tests/tax-accuracy-infrastructure.test.ts tests/tax-family-status.test.ts tests/tax-family-cross-engine.test.ts tests/tax-family-senior-deduction.test.ts tests/tax-phase1-profile-contract.test.ts tests/tax-profile-family-assessment.test.ts tests/tax-phase2-w2-accuracy.test.ts",
+    "tax:accuracy": "npm run test:tax-accuracy",
+    "launch:validate": "npm run lint && npm run tax:accuracy && npm test && npm run build"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

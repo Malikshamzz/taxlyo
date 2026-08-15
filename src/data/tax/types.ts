@@ -59,6 +59,51 @@ export interface FederalTaxYearRules {
     phaseoutStart: Record<FilingStatus, number>;
     phaseoutEnd: Record<FilingStatus, number>;
     twentyEightPercentThreshold: Record<FilingStatus, number>;
+    phaseoutRate: number;
+  };
+  obbba?: {
+    tipDeduction: {
+      maxCap: number;
+      phaseoutStart: Record<FilingStatus, number>;
+      phaseoutEnd: Record<FilingStatus, number>;
+    };
+    overtimeDeduction: {
+      maxCap: Record<FilingStatus, number>;
+      phaseoutStart: Record<FilingStatus, number>;
+      phaseoutEnd: Record<FilingStatus, number>;
+    };
+    seniorDeduction: {
+      amount: Record<FilingStatus, number>;
+      phaseoutStart: Record<FilingStatus, number>;
+      phaseoutEnd: Record<FilingStatus, number>;
+    };
+  };
+  salt: {
+    cap: number;
+    phaseoutStart: Record<FilingStatus, number>;
+    phaseoutEnd: Record<FilingStatus, number>;
+  };
+  elderlyBlind: {
+    marriedAmount: number;
+    singleAmount: number;
+  };
+  dependentCareCredit: {
+    maxExpensesOneChild: number;
+    maxExpensesTwoOrMore: number;
+    initialRate: number;
+    minRate: number;
+    phaseoutStartAgi: number;
+  };
+  saversCredit: {
+    tiers: Array<{
+      maxAgi: Record<FilingStatus, number>;
+      rate: number;
+    }>;
+  };
+  charitableLimits: {
+    cashAgiLimit: number;
+    ordinaryAgiLimit: number;
+    capitalGainAgiLimit: number;
   };
   qbi: {
     deductionRate: number;

@@ -1,0 +1,1728 @@
+import { createDeterministicFingerprint, deepFreeze } from './integrity';
+import { createTaxRuleSetFingerprint } from './rule-registry';
+import type {
+  TaxAuthorityCitation,
+  TaxCalculationSupportAssessment,
+  TaxRuleDefinition,
+  TaxRulePackageManifest,
+  TaxScenario,
+  TaxScenarioCalculation,
+  TaxScenarioEngine,
+  TaxTraceRuleEvaluation,
+  TaxTraceValue,
+} from './types';
+
+/**
+ * Phase 2's federal W-2 engine deliberately works from the amounts reported
+ * on an employee's Form W-2.  Box 1, boxes 3+7, box 5, box 2, box 4, and
+ * box 6 are separate tax facts; neither a payroll-tax amount nor an amount
+ * withheld is inferred from a single generic `w2Income` number.
+ *
+ * The executable package covers 2024, 2025, and 2026 with distinct annual
+ * rate, deduction, credit, payroll-wage-base, and form-authority packages.
+ * 2026 is a planning-year package until the year closes and its final return
+ * instructions can reconcile every supported form path. The package's
+ * release status remains `in_review` until the
+ * independent tax, engineering, and release approvals required by TAOS are
+ * recorded; passing golden scenarios must never be displayed as certification.
+ */
+
+export const FEDERAL_W2_ACCURACY_ENGINE_ID = 'federal-w2-compensation-v1';
+export const FEDERAL_W2_ACCURACY_ENGINE_VERSION = '1.1.0';
+/** Retained for callers that previously imported the first implemented year. */
+export const FEDERAL_W2_ACCURACY_TAX_YEAR = 2025 as const;
+export const SUPPORTED_FEDERAL_W2_ACCURACY_TAX_YEARS = [2024, 2025, 2026] as const;
+export type SupportedFederalW2AccuracyTaxYear = typeof SUPPORTED_FEDERAL_W2_ACCURACY_TAX_YEARS[number];
+
+export type FederalW2FilingStatus =
+  | 'single'
+  | 'married_jointly'
+  | 'married_separately'
+  | 'head_of_household';
+
+export type W2Recipient = 'primary' | 'spouse';
+
+export type W2CompensationKind =
+  | 'salary'
+  | 'bonus'
+  | 'commission'
+  | 'ordinary_overtime'
+  | 'qualified_overtime_wages'
+  | 'qualified_tip'
+  | 'nonqualified_tip'
+  | 'taxable_fringe_benefit'
+  | 'taxable_group_term_life'
+  | 'w2_reported_stock_compensation'
+  | 'severance'
+  | 'supplemental_compensation'
+  | 'traditional_401k_deferral'
+  | 'eligible_hsa_cafeteria_contribution'
+  | 'employer_retirement_contribution'
+  | 'dependent_care_excluded_benefit'
+  | 'dependent_care_taxable_excess'
+  | 'employer_health_insurance';
+
+export interface W2CompensationLine {
+  readonly kind: W2CompensationKind;
+  /** Gross value of this line in cents, before the W-2 box treatment below. */
+  readonly amountCents: number;
+  /** Required for a line that purports to create a Schedule 1-A tip deduction. */
+  readonly tippedOccupationIsListed?: boolean;
+  /** Qualified overtime is only the FLSA premium above the regular rate. */
+  readonly qualifiedOvertimePremiumCents?: number;
+  /** A pay statement or equivalent record supports 2025 transition-year reporting. */
+  readonly supportingStatementAvailable?: boolean;
+}
+
+export interface FederalW2Record {
+  readonly id: string;
+  readonly employerId: string;
+  /** Distinguishes concurrent/serial jobs from a corrected reissue. */
+  readonly employmentRelationshipId: string;
+  readonly recipient: W2Recipient;
+  readonly reportingStatus: 'original' | 'corrected_replacement';
+  /** Required only on a corrected replacement; the original is excluded. */
+  readonly correctsW2Id?: string;
+  /** Form W-2 box 1. */
+  readonly box1FederalTaxableWagesCents: number;
+  /** Form W-2 box 2.  This is a payment, not final income-tax liability. */
+  readonly box2FederalIncomeTaxWithheldCents: number;
+  /** Form W-2 box 3, excluding tips separately reported in box 7. */
+  readonly box3SocialSecurityWagesCents: number;
+  /** Form W-2 box 4. */
+  readonly box4SocialSecurityTaxWithheldCents: number;
+  /** Form W-2 box 5. */
+  readonly box5MedicareWagesCents: number;
+  /** Form W-2 box 6, including any Additional Medicare Tax withholding. */
+  readonly box6MedicareTaxWithheldCents: number;
+  /** Form W-2 box 7.  Allocated tips in box 8 are not in this limited scope. */
+  readonly box7SocialSecurityTipsCents: number;
+  /**
+   * Optional compensation ledger.  When supplied it must reconcile to the
+   * W-2 boxes; that gives a caller an auditable classification trace for
+   * bonuses, commissions, fringe benefits, benefits, tips, and overtime.
+   */
+  readonly compensationLines?: readonly W2CompensationLine[];
+  /**
+   * The supplemental withholding method is retained for traceability only.
+   * It never changes final liability; Form W-2 box 2 remains the payment.
+   */
+  readonly supplementalWithholdingMethod?: 'aggregate' | 'flat_rate' | 'other';
+}
+
+export interface FederalW2ScheduleCBusiness {
+  readonly id: string;
+  readonly recipient: W2Recipient;
+  /** Reconciled Schedule C net profit before Schedule SE. Losses require a dedicated adapter. */
+  readonly netProfitCents: number;
+  /**
+   * Reconciled Form 8995 QBI for this business.  It is intentionally an input
+   * because deductible half SE tax, business health insurance, retirement,
+   * suspended loss, and allocation facts change QBI.
+   */
+  readonly qualifiedBusinessIncomeCents: number;
+  readonly usesAgriculturalOrHorticulturalCooperative?: boolean;
+}
+
+export interface FederalW2ItemizedDeductionInput {
+  /** Schedule A line 5d before the SALT limitation. */
+  readonly stateAndLocalTaxPaidCents: number;
+  /** This narrow adapter accepts no other itemized category until its worksheet is wired. */
+  readonly otherItemizedDeductionsCents?: number;
+  readonly hasForeignIncomeExclusion?: boolean;
+}
+
+export interface FederalW2CreditFacts {
+  /** The caller has resolved dependency, SSN, residence, and relationship tests. */
+  readonly ctcEligibilityVerified?: boolean;
+  readonly qualifyingChildrenForCtc?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  /**
+   * Full EITC eligibility is deliberately a resolved fact in this W-2
+   * adapter.  The engine supports only the IRS maximum-credit plateau; other
+   * income ranges need the published EIC table adapter rather than a linear
+   * approximation.
+   */
+  readonly eitcEligibilityVerified?: boolean;
+  readonly qualifyingChildrenForEitc?: 0 | 1 | 2 | 3;
+  readonly earnedIncomeForEitcCents?: number;
+  readonly investmentIncomeForEitcCents?: number;
+}
+
+export interface FederalW2AccuracyInput {
+  readonly taxYear: number;
+  readonly filingStatus: FederalW2FilingStatus;
+  readonly w2Records: readonly FederalW2Record[];
+  readonly primaryHasValidEmploymentSsn: boolean;
+  readonly spouseHasValidEmploymentSsn?: boolean;
+  /** Required for an MFS standard deduction; prevents assuming a spouse's choice. */
+  readonly mfsSpouseItemizes?: boolean;
+  /** For standard-deduction and Schedule 1-A senior treatment. */
+  readonly primaryAge65OrOlder?: boolean;
+  readonly spouseAge65OrOlder?: boolean;
+  readonly primaryIsBlind?: boolean;
+  readonly spouseIsBlind?: boolean;
+  readonly scheduleCBusinesses?: readonly FederalW2ScheduleCBusiness[];
+  /** Ordinary non-W-2 income already reconciled to its reporting form. */
+  readonly otherOrdinaryIncomeCents?: number;
+  readonly shortTermCapitalGainCents?: number;
+  readonly longTermCapitalGainCents?: number;
+  readonly qualifiedDividendCents?: number;
+  /** Reconciled Form 8960 NII; enables a no-approximation NIIT calculation. */
+  readonly netInvestmentIncomeCents?: number;
+  readonly itemizedDeductions?: FederalW2ItemizedDeductionInput;
+  readonly creditFacts?: FederalW2CreditFacts;
+  /** Federal income-tax payments other than W-2/8959/SS-credit sources are intentionally excluded. */
+  readonly estimatedTaxPaymentsCents?: number;
+  /** Any §911/931/933 income means the Schedule 1-A MAGI worksheet is not in this adapter's scope. */
+  readonly foreignIncomeExcludedForMagiCents?: number;
+}
+
+export interface FederalW2AccuracyOutputs {
+  readonly federalTaxableWagesCents: number;
+  readonly socialSecurityWagesCents: number;
+  readonly medicareWagesCents: number;
+  readonly additionalMedicareWagesCents: number;
+  readonly federalIncomeTaxWithheldCents: number;
+  readonly socialSecurityTaxWithheldCents: number;
+  readonly medicareTaxWithheldCents: number;
+  readonly additionalMedicareTaxWithheldCents: number;
+  readonly employeeSocialSecurityTaxCents: number;
+  readonly employeeMedicareTaxCents: number;
+  readonly excessSocialSecurityCreditCents: number;
+  readonly employerRefundRequiredForExcessSocialSecurityCents: number;
+  readonly qualifiedTipIncomeCents: number;
+  readonly qualifiedTipDeductionCents: number;
+  readonly grossOvertimeCompensationCents: number;
+  readonly qualifiedOvertimeCompensationCents: number;
+  readonly qualifiedOvertimeDeductionCents: number;
+  readonly scheduleCNetProfitCents: number;
+  readonly selfEmploymentNetEarningsCents: number;
+  readonly selfEmploymentTaxCents: number;
+  readonly halfSelfEmploymentTaxDeductionCents: number;
+  readonly qbiDeductionCents: number;
+  readonly saltDeductionCents: number;
+  readonly standardOrItemizedDeductionCents: number;
+  readonly enhancedSeniorDeductionCents: number;
+  readonly adjustedGrossIncomeCents: number;
+  readonly schedule1ADeductionsCents: number;
+  readonly taxableIncomeBeforeQbiCents: number;
+  readonly taxableIncomeCents: number;
+  readonly regularIncomeTaxBeforeCreditsCents: number;
+  readonly childTaxCreditCents: number;
+  readonly earnedIncomeCreditCents: number;
+  readonly federalIncomeTaxAfterCreditsCents: number;
+  readonly additionalMedicareTaxCents: number;
+  readonly netInvestmentIncomeTaxCents: number;
+  /** Form 1040/Schedule 2 liability, excluding normal FICA already withheld by payroll. */
+  readonly returnTaxCents: number;
+  /** Employee FICA cost is shown separately and never treated as a Form 1040 payment. */
+  readonly employeePayrollTaxCents: number;
+  readonly totalPaymentsCents: number;
+  readonly balanceDueCents: number;
+  readonly refundCents: number;
+}
+
+export interface FederalW2AccuracyCalculation {
+  readonly status: 'supported' | 'needs_review' | 'unsupported';
+  readonly outputs: FederalW2AccuracyOutputs;
+  readonly blockers: readonly string[];
+  readonly warnings: readonly string[];
+  readonly trace?: TaxScenarioCalculation['trace'];
+}
+
+const FEDERAL_JURISDICTION = { country: 'US' } as const;
+const EMPTY_OUTPUTS: FederalW2AccuracyOutputs = deepFreeze({
+  federalTaxableWagesCents: 0,
+  socialSecurityWagesCents: 0,
+  medicareWagesCents: 0,
+  additionalMedicareWagesCents: 0,
+  federalIncomeTaxWithheldCents: 0,
+  socialSecurityTaxWithheldCents: 0,
+  medicareTaxWithheldCents: 0,
+  additionalMedicareTaxWithheldCents: 0,
+  employeeSocialSecurityTaxCents: 0,
+  employeeMedicareTaxCents: 0,
+  excessSocialSecurityCreditCents: 0,
+  employerRefundRequiredForExcessSocialSecurityCents: 0,
+  qualifiedTipIncomeCents: 0,
+  qualifiedTipDeductionCents: 0,
+  grossOvertimeCompensationCents: 0,
+  qualifiedOvertimeCompensationCents: 0,
+  qualifiedOvertimeDeductionCents: 0,
+  scheduleCNetProfitCents: 0,
+  selfEmploymentNetEarningsCents: 0,
+  selfEmploymentTaxCents: 0,
+  halfSelfEmploymentTaxDeductionCents: 0,
+  qbiDeductionCents: 0,
+  saltDeductionCents: 0,
+  standardOrItemizedDeductionCents: 0,
+  enhancedSeniorDeductionCents: 0,
+  adjustedGrossIncomeCents: 0,
+  schedule1ADeductionsCents: 0,
+  taxableIncomeBeforeQbiCents: 0,
+  taxableIncomeCents: 0,
+  regularIncomeTaxBeforeCreditsCents: 0,
+  childTaxCreditCents: 0,
+  earnedIncomeCreditCents: 0,
+  federalIncomeTaxAfterCreditsCents: 0,
+  additionalMedicareTaxCents: 0,
+  netInvestmentIncomeTaxCents: 0,
+  returnTaxCents: 0,
+  employeePayrollTaxCents: 0,
+  totalPaymentsCents: 0,
+  balanceDueCents: 0,
+  refundCents: 0,
+});
+
+export const FEDERAL_W2_2025_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
+  {
+    id: 'irs.w2-w3-instructions.2025',
+    authorityType: 'irs_form_instruction',
+    title: '2025 General Instructions for Forms W-2 and W-3',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/iw2w3--2025.pdf',
+    locator: 'Boxes 1 through 8; box 10; box 12 codes C, D, and W; corrected Forms W-2c',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-12-01',
+    retrievedAt: '2026-08-09',
+    contentSha256: 'bfecbc99720cc8fbedb50f6e698ac1f6fa758dbfa5df775715446b7cc30bae2b',
+  },
+  {
+    id: 'irs.schedule-1a.2025',
+    authorityType: 'irs_form_instruction',
+    title: 'Schedule 1-A (Form 1040), Additional Deductions, tax year 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f1040s1a--2025.pdf',
+    locator: 'Parts I through III and V; lines 1 through 21 and 31 through 38',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-11-04',
+    retrievedAt: '2026-08-09',
+    contentSha256: '64f97b38ff4218e2f188fd55a8aab7043556687487c82bbefe0b6dd1a956ecd4',
+  },
+  {
+    id: 'irs.notice.2025-69',
+    authorityType: 'irs_notice',
+    title: 'Notice 2025-69, Guidance for Individual Taxpayers who received Qualified Tips or Qualified Overtime Compensation in 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-drop/n-25-69.pdf',
+    locator: 'Parts I through V; 2025 transition reporting, qualified-tip and qualified-overtime definitions',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-12-08',
+    retrievedAt: '2026-08-09',
+    contentSha256: 'e405c12d18c8a23524fbc822b61ec32e7885ace7caf01c433d6dbd9a42c8caef',
+  },
+  {
+    id: 'irs.form-8959.2025',
+    authorityType: 'irs_form_instruction',
+    title: 'Form 8959, Additional Medicare Tax, tax year 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8959--2025.pdf',
+    locator: 'Parts I, II, IV, and V; lines 1 through 24',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-04-30',
+    retrievedAt: '2026-08-09',
+    contentSha256: '13e64004948331d2b708c80b1b664bf69675028edd0b84f2de6e3ca9afaa996d',
+  },
+  {
+    id: 'irs.rev-proc.2024-40',
+    authorityType: 'irs_revenue_procedure',
+    title: 'Rev. Proc. 2024-40, 2025 inflation-adjusted tax items',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-irbs/irb24-45.pdf',
+    locator: 'Section 2.01, .03, .06, and .15',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-11-04',
+    retrievedAt: '2026-08-09',
+    contentSha256: 'fdf2fd0c5cdc2ac067bb3cf2de99c7f637e10e6db7c84f157479b02ceac4f304',
+  },
+  {
+    id: 'irs.rev-proc.2025-32.2025-standard-deduction-amendment',
+    authorityType: 'irs_revenue_procedure',
+    title: 'Rev. Proc. 2025-32, 2025 adjusted items as modified by the One, Big, Beautiful Bill Act',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-irbs/irb25-45.pdf',
+    locator: 'Section 3.01, 2025 standard deduction amounts as modified by OBBBA',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-11-03',
+    retrievedAt: '2026-08-09',
+    contentSha256: '42a181be1a584c05821e725806efa720550b05e35708fbc2b0b6190b10c8270d',
+  },
+  {
+    id: 'irs.schedule-a-instructions.2025',
+    authorityType: 'irs_form_instruction',
+    title: 'Instructions for Schedule A (Form 1040), tax year 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040sca--2025.pdf',
+    locator: 'Line 5e and State and Local Tax Deduction Worksheet, lines 1 through 10',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-12-01',
+    retrievedAt: '2026-08-09',
+    contentSha256: 'b0999b12d9dc4b13868501a9c1879011c00d2fc035f13a1391251d355a6242c8',
+  },
+  {
+    id: 'irs.form-8995-instructions.2025',
+    authorityType: 'irs_form_instruction',
+    title: 'Instructions for Form 8995, Qualified Business Income Deduction Simplified Computation, tax year 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8995--2025.pdf',
+    locator: 'Purpose, taxable-income limitation, and QBI limitation',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-12-01',
+    retrievedAt: '2026-08-09',
+    contentSha256: '875843baead68f6fa9aa7c3f6f27d6c1f37cb971ac334bcf414acdb4c1487684',
+  },
+  {
+    id: 'irs.form-8960-instructions.2025',
+    authorityType: 'irs_form_instruction',
+    title: 'Instructions for Form 8960, Net Investment Income Tax, tax year 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8960--2025.pdf',
+    locator: 'Line 14 threshold and line 17 NIIT computation',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-12-01',
+    retrievedAt: '2026-08-09',
+    contentSha256: 'b10fbb23ff4a053db197285497a00914c558e3ae0cdf5c956b7c0c7867376428',
+  },
+  {
+    id: 'irs.schedule-8812-instructions.2025',
+    authorityType: 'irs_form_instruction',
+    title: 'Instructions for Schedule 8812 (Form 1040), Credits for Qualifying Children and Other Dependents, tax year 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040s8--2025.pdf',
+    locator: 'CTC amount, taxpayer and child SSN requirements, and Part I phaseout',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-12-01',
+    retrievedAt: '2026-08-09',
+    contentSha256: 'bb9788cdf068f9d3a666b2fc351b6bd963e1e848f295d0d01df63848628e1794',
+  },
+]);
+
+function ruleId(suffix: string): string {
+  return `federal.2025.w2.${suffix}`;
+}
+
+function rule(
+  suffix: string,
+  authorityIds: readonly string[],
+  dependencies: readonly string[],
+  formulaId: string,
+): TaxRuleDefinition {
+  return {
+    id: ruleId(suffix),
+    taxYear: FEDERAL_W2_ACCURACY_TAX_YEAR,
+    jurisdiction: FEDERAL_JURISDICTION,
+    effectiveStart: '2025-01-01',
+    expirationDate: '2025-12-31',
+    version: '2025.1.0',
+    status: 'active',
+    authorityIds,
+    dependencies,
+    implementation: {
+      module: '@/engines/tax/accuracy/federal-w2-accuracy',
+      formulaId,
+      precisionPolicy: 'integer cents; form-specific whole-dollar boundaries are rejected instead of rounded silently',
+    },
+  };
+}
+
+export const FEDERAL_W2_2025_RULES: readonly TaxRuleDefinition[] = deepFreeze([
+  rule('corrected-w2-resolution', ['irs.w2-w3-instructions.2025'], [], 'w2c-replacement-resolution-v1'),
+  rule('compensation-classification', ['irs.w2-w3-instructions.2025'], ['federal.2025.w2.corrected-w2-resolution'], 'w2-box-classification-v1'),
+  rule('social-security-wage-base', ['irs.w2-w3-instructions.2025'], ['federal.2025.w2.compensation-classification'], 'per-recipient-wage-base-v1'),
+  rule('social-security-multiple-employer-credit', ['irs.w2-w3-instructions.2025'], ['federal.2025.w2.social-security-wage-base'], 'multi-employer-excess-credit-v1'),
+  rule('medicare-wages', ['irs.w2-w3-instructions.2025'], ['federal.2025.w2.compensation-classification'], 'uncapped-medicare-wages-v1'),
+  rule('additional-medicare', ['irs.form-8959.2025'], ['federal.2025.w2.medicare-wages'], 'form-8959-wage-and-se-coordination-v1'),
+  rule('withholding-reconciliation', ['irs.w2-w3-instructions.2025', 'irs.form-8959.2025'], ['federal.2025.w2.additional-medicare'], 'w2-boxes-2-4-6-payment-separation-v1'),
+  rule('qualified-tips-deduction', ['irs.schedule-1a.2025', 'irs.notice.2025-69'], ['federal.2025.w2.compensation-classification'], 'schedule-1a-qualified-tips-v1'),
+  rule('qualified-overtime-deduction', ['irs.schedule-1a.2025', 'irs.notice.2025-69'], ['federal.2025.w2.compensation-classification'], 'schedule-1a-qualified-overtime-v1'),
+  rule('schedule-se-coordination', ['irs.form-8959.2025'], ['federal.2025.w2.social-security-wage-base'], 'schedule-se-w2-social-security-offset-v1'),
+  rule('qbi-simple-computation', ['irs.form-8995-instructions.2025'], ['federal.2025.w2.schedule-se-coordination'], 'form-8995-simple-computation-v1'),
+  rule('niit', ['irs.form-8960-instructions.2025'], [], 'form-8960-niIT-v1'),
+  rule('salt', ['irs.schedule-a-instructions.2025'], [], 'schedule-a-salt-cap-and-phaseout-v1'),
+  rule('standard-deduction-and-rate-table', ['irs.rev-proc.2024-40', 'irs.rev-proc.2025-32.2025-standard-deduction-amendment'], [], '2025-rate-table-and-deduction-v1'),
+  rule('child-tax-credit', ['irs.schedule-8812-instructions.2025'], ['federal.2025.w2.standard-deduction-and-rate-table'], 'schedule-8812-nonrefundable-ctc-v1'),
+  rule('eitc-max-band', ['irs.rev-proc.2024-40'], ['federal.2025.w2.standard-deduction-and-rate-table'], '2025-eitc-max-band-v1'),
+]);
+
+export const FEDERAL_W2_2025_RULE_IDS = FEDERAL_W2_2025_RULES.map((entry) => entry.id);
+
+export const FEDERAL_W2_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFreeze({
+  id: 'federal-w2-compensation-2025',
+  version: '2025.1.0',
+  status: 'in_review',
+  jurisdiction: FEDERAL_JURISDICTION,
+  taxYear: 2025,
+  effectiveStart: '2025-01-01',
+  effectiveEnd: '2025-12-31',
+  ruleIds: [...FEDERAL_W2_2025_RULE_IDS],
+  appliesWhen: [
+    'U.S. federal 2025 Form W-2 employment compensation facts are complete.',
+    'No railroad, territory, uncollected employment-tax, foreign-exclusion, loss, or nonstandard form pathway is present.',
+  ],
+  produces: [
+    'W-2 federal taxable wages, Social Security wages, Medicare wages, and payroll-tax trace.',
+    'Form 8959 Additional Medicare Tax and withholding reconciliation.',
+    'Schedule 1-A qualified-tip and qualified-overtime deductions where documented.',
+  ],
+  dependencies: [
+    'Federal 2025 filing-status facts and valid employment SSN facts.',
+    'Reconciled Form W-2 box data and, when selected, Schedule C, 8995, 8960, Schedule A, and Schedule 8812 facts.',
+  ],
+  affectedWorksheets: ['Form W-2 box reconciliation', 'Form 8959', 'Schedule 1-A', 'Schedule SE', 'Form 8995', 'Form 8960', 'Schedule A', 'Schedule 8812'],
+  affectedForms: ['Form 1040', 'Form W-2', 'Form W-2c', 'Form 8959', 'Schedule 1-A', 'Schedule SE', 'Form 8995', 'Form 8960', 'Schedule A', 'Schedule 8812'],
+  authorities: [...FEDERAL_W2_2025_AUTHORITIES],
+  implementation: {
+    module: '@/engines/tax/accuracy/federal-w2-accuracy',
+    exportName: 'calculateFederalW2Accuracy',
+    calculationRevision: '2025.1.0',
+    precisionPolicy: 'integer cents; Schedule 1-A and Schedule A whole-dollar branch inputs are validated explicitly',
+  },
+  testEvidence: {
+    unitTests: ['tests/tax-phase2-w2-accuracy.test.ts'],
+    officialExamples: ['Form W-2/W-3 2025 reporting examples', 'Form 8959 2025 withholding reconciliation', 'Schedule 1-A 2025 lines 1-21'],
+    goldenScenarios: ['FED-W2-001 through FED-W2-060', 'W2-BND-*', 'W2-X-001 through W2-X-008'],
+    crossYearTests: ['Tax year outside 2025 is explicitly unsupported.'],
+    worksheetTests: ['Form 8959, Schedule 1-A, Schedule A SALT, Form 8995 simple computation, Form 8960, Schedule 8812'],
+  },
+  authorId: 'taxlayer-phase2-implementation',
+  approvals: [],
+});
+
+/**
+ * Annual source maps are intentionally separate. A statutory rate being
+ * similar in another year is never a reason to reuse a prior-year authority.
+ */
+export const FEDERAL_W2_2024_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
+  {
+    id: 'irs.w2-w3-instructions.2024', authorityType: 'irs_form_instruction', title: '2024 General Instructions for Forms W-2 and W-3',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/iw2w3--2024.pdf', locator: 'Boxes 1 through 8; corrected Forms W-2c', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-12-01', retrievedAt: '2026-08-15', contentSha256: '1eae396d17506e188e6061776730e7610e1a6847fa9683a97b860fa27bc92d79',
+  },
+  {
+    id: 'irs.form-8959.2024', authorityType: 'irs_form_instruction', title: 'Form 8959, Additional Medicare Tax, tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8959--2024.pdf', locator: 'Parts I, II, IV, and V', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-04-30', retrievedAt: '2026-08-15', contentSha256: 'b8375fc44add4ea928d7d5b14e840ef66420cda1f6a41e37d58cc13284c8f00d',
+  },
+  {
+    id: 'irs.rev-proc.2023-34', authorityType: 'irs_revenue_procedure', title: 'Rev. Proc. 2023-34, 2024 inflation-adjusted tax items',
+    canonicalUrl: 'https://www.irs.gov/irb/2023-48_IRB', locator: 'Section 3.01, .03, .06, .15, and .16', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2023-11-09', retrievedAt: '2026-08-15', contentSha256: '89e567909f6102d7e49259bb5d33e15ea5ea28592b2b56a5268abe06f458d46a',
+  },
+  {
+    id: 'irs.schedule-a-instructions.2024', authorityType: 'irs_form_instruction', title: 'Instructions for Schedule A (Form 1040), tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040sca--2024.pdf', locator: 'Line 5e, state and local tax deduction limit', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-12-01', retrievedAt: '2026-08-15', contentSha256: 'a8d762028c317629e841e4b600a1f6d55b41a9b778bce7e07726205187d3a599',
+  },
+]);
+
+export const FEDERAL_W2_2026_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
+  {
+    id: 'irs.rev-proc.2025-32', authorityType: 'irs_revenue_procedure', title: 'Rev. Proc. 2025-32, 2026 inflation-adjusted tax items',
+    canonicalUrl: 'https://www.irs.gov/irb/2025-45_IRB', locator: 'Section 3.01, .03, .06, .15, and .16', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-10-09', retrievedAt: '2026-08-15', contentSha256: '9d0b8eb6d8d4714e67cf827a76c07bdbf71239b8411eb5e4cef11168b43a1d11',
+  },
+  {
+    id: 'ssa.contribution-benefit-base.2026', authorityType: 'ssa_publication', title: 'Social Security Administration, Contribution and Benefit Base for 2026',
+    canonicalUrl: 'https://www.ssa.gov/OACT/cola/cbb.html', locator: '2026 contribution and benefit base; employee OASDI rate', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-10-24', retrievedAt: '2026-08-15', contentSha256: '84265df672b85a1cee850479892c028a7840eb40b852c3ded2505e8c24f7bc3d',
+  },
+  {
+    id: 'ssa.efw2.2026', authorityType: 'ssa_publication', title: 'SSA Electronic Filing W-2/W-3 Specifications, tax year 2026 changes',
+    canonicalUrl: 'https://www.ssa.gov/employer/efw/26efw2.pdf', locator: '2026 Social Security wage base and new Form W-2 code changes', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2026-06-30', retrievedAt: '2026-08-15', contentSha256: '37868f0cc214885f7073dd8ca37c57ec1b0e3a20e2142cd88333d4bb675e2c4a',
+  },
+]);
+
+function annualRule(
+  taxYear: SupportedFederalW2AccuracyTaxYear,
+  suffix: string,
+  authorityIds: readonly string[],
+  dependencies: readonly string[],
+  formulaId: string,
+): TaxRuleDefinition {
+  return {
+    id: `federal.${taxYear}.w2.${suffix}`,
+    taxYear,
+    jurisdiction: FEDERAL_JURISDICTION,
+    effectiveStart: `${taxYear}-01-01`,
+    expirationDate: `${taxYear}-12-31`,
+    version: `${taxYear}.1.0`,
+    status: 'active',
+    authorityIds,
+    dependencies,
+    implementation: {
+      module: '@/engines/tax/accuracy/federal-w2-accuracy',
+      formulaId,
+      precisionPolicy: 'integer cents; form-specific whole-dollar boundaries are rejected instead of rounded silently',
+    },
+  };
+}
+
+function createAnnualW2Rules(
+  taxYear: 2024 | 2026,
+  authority: { readonly wage: string; readonly inflation: string; readonly medicare?: string; readonly salt?: string },
+): readonly TaxRuleDefinition[] {
+  const root = `federal.${taxYear}.w2`;
+  return deepFreeze([
+    annualRule(taxYear, 'corrected-w2-resolution', [authority.wage], [], 'w2c-replacement-resolution-v1'),
+    annualRule(taxYear, 'compensation-classification', [authority.wage], [`${root}.corrected-w2-resolution`], 'w2-box-classification-v1'),
+    annualRule(taxYear, 'social-security-wage-base', [authority.wage], [`${root}.compensation-classification`], 'per-recipient-wage-base-v1'),
+    annualRule(taxYear, 'social-security-multiple-employer-credit', [authority.wage], [`${root}.social-security-wage-base`], 'multi-employer-excess-credit-v1'),
+    annualRule(taxYear, 'additional-medicare', authority.medicare ? [authority.medicare] : [authority.wage], [`${root}.compensation-classification`], 'form-8959-wage-and-se-coordination-v1'),
+    annualRule(taxYear, 'standard-deduction-and-rate-table', [authority.inflation], [], `${taxYear}-rate-table-and-deduction-v1`),
+    annualRule(taxYear, 'salt', authority.salt ? [authority.salt] : [authority.inflation], [], 'schedule-a-salt-cap-and-phaseout-v1'),
+  ]);
+}
+
+export const FEDERAL_W2_2024_RULES = createAnnualW2Rules(2024, {
+  wage: 'irs.w2-w3-instructions.2024', medicare: 'irs.form-8959.2024', inflation: 'irs.rev-proc.2023-34', salt: 'irs.schedule-a-instructions.2024',
+});
+export const FEDERAL_W2_2026_RULES = createAnnualW2Rules(2026, {
+  wage: 'ssa.efw2.2026', inflation: 'irs.rev-proc.2025-32', salt: 'irs.rev-proc.2025-32',
+});
+export const FEDERAL_W2_2024_RULE_IDS = FEDERAL_W2_2024_RULES.map((entry) => entry.id);
+export const FEDERAL_W2_2026_RULE_IDS = FEDERAL_W2_2026_RULES.map((entry) => entry.id);
+
+function createAnnualW2RulePackage(
+  taxYear: 2024 | 2026,
+  rules: readonly TaxRuleDefinition[],
+  authorities: readonly TaxAuthorityCitation[],
+  planningYearOnly: boolean,
+): TaxRulePackageManifest {
+  return deepFreeze({
+    id: `federal-w2-compensation-${taxYear}`,
+    version: `${taxYear}.1.0`,
+    status: 'in_review',
+    jurisdiction: FEDERAL_JURISDICTION,
+    taxYear,
+    effectiveStart: `${taxYear}-01-01`,
+    effectiveEnd: `${taxYear}-12-31`,
+    ruleIds: rules.map((definition) => definition.id),
+    appliesWhen: [
+      `U.S. federal ${taxYear} Form W-2 employment compensation facts are complete.`,
+      planningYearOnly ? 'Planning only: the tax year and final return instructions are not complete.' : 'No unsupported employment-tax or specialized form pathway is present.',
+    ],
+    produces: ['W-2 wage, Social Security, Medicare, Additional Medicare, withholding, and rate-table trace.'],
+    dependencies: ['Authenticated owner-scoped tax profile and reconciled Form W-2 box data.'],
+    affectedWorksheets: ['Form W-2 box reconciliation', 'Form 8959', 'Schedule A', 'Form 1040 rate tables'],
+    affectedForms: ['Form 1040', 'Form W-2', 'Form W-2c', 'Form 8959', 'Schedule A'],
+    authorities: [...authorities],
+    implementation: { module: '@/engines/tax/accuracy/federal-w2-accuracy', exportName: 'calculateFederalW2Accuracy', calculationRevision: `${taxYear}.1.0`, precisionPolicy: 'integer cents; no implicit form rounding' },
+    testEvidence: { unitTests: ['tests/tax-phase2-w2-accuracy.test.ts'], officialExamples: [], goldenScenarios: [], crossYearTests: ['Tax-year-specific W-2 payroll and rate-table boundary fixtures'], worksheetTests: ['W-2, Form 8959, Schedule A, and Form 1040 rate-table boundaries'] },
+    authorId: 'taxlayer-phase2-implementation',
+    approvals: [],
+  });
+}
+
+export const FEDERAL_W2_2024_RULE_PACKAGE = createAnnualW2RulePackage(2024, FEDERAL_W2_2024_RULES, FEDERAL_W2_2024_AUTHORITIES, false);
+export const FEDERAL_W2_2026_RULE_PACKAGE = createAnnualW2RulePackage(2026, FEDERAL_W2_2026_RULES, FEDERAL_W2_2026_AUTHORITIES, true);
+
+export function federalW2RulesForTaxYear(taxYear: SupportedFederalW2AccuracyTaxYear): readonly TaxRuleDefinition[] {
+  if (taxYear === 2024) return FEDERAL_W2_2024_RULES;
+  if (taxYear === 2025) return FEDERAL_W2_2025_RULES;
+  return FEDERAL_W2_2026_RULES;
+}
+
+export function federalW2RulePackageForTaxYear(taxYear: SupportedFederalW2AccuracyTaxYear): TaxRulePackageManifest {
+  if (taxYear === 2024) return FEDERAL_W2_2024_RULE_PACKAGE;
+  if (taxYear === 2025) return FEDERAL_W2_2025_RULE_PACKAGE;
+  return FEDERAL_W2_2026_RULE_PACKAGE;
+}
+
+type RateBracket = { readonly ceilingCents: number | null; readonly numerator: number; readonly denominator: number };
+type RateSchedule = Readonly<Record<FederalW2FilingStatus, readonly RateBracket[]>>;
+type CapitalGainsThresholds = Readonly<Record<FederalW2FilingStatus, { readonly zeroRate: number; readonly fifteenRate: number }>>;
+type EitcMaximums = Readonly<Record<0 | 1 | 2 | 3, {
+  readonly earnedIncomeAmountCents: number;
+  readonly maximumCreditCents: number;
+  readonly phaseoutStartOtherCents: number;
+  readonly phaseoutStartJointCents: number;
+  readonly investmentIncomeLimitCents: number;
+}>>;
+
+interface FederalW2AnnualRules {
+  readonly taxYear: SupportedFederalW2AccuracyTaxYear;
+  readonly rateSchedules: RateSchedule;
+  readonly standardDeductionCents: Readonly<Record<FederalW2FilingStatus, number>>;
+  readonly additionalStandardDeductionCents: { readonly unmarriedOrHead: number; readonly married: number };
+  readonly capitalGainsThresholdsCents: CapitalGainsThresholds;
+  readonly additionalMedicareThresholdCents: Readonly<Record<FederalW2FilingStatus, number>>;
+  readonly qbiSimpleLimitCents: Readonly<Record<FederalW2FilingStatus, number>>;
+  readonly eitcMaximums: EitcMaximums | null;
+  readonly childTaxCreditPerChildCents: number | null;
+  readonly socialSecurityWageBaseCents: number;
+  readonly supportsSchedule1A: boolean;
+  readonly supportsEnhancedSeniorDeduction: boolean;
+  readonly salt: {
+    readonly upperCapCents: number;
+    readonly mfsUpperCapCents: number;
+    readonly floorCents: number;
+    readonly mfsFloorCents: number;
+    readonly phaseoutThresholdCents: number | null;
+    readonly mfsPhaseoutThresholdCents: number | null;
+  };
+  /** A filed 2026 return must await final-year forms/instructions. */
+  readonly planningYearOnly: boolean;
+}
+
+const RATE_SCHEDULES_2025: RateSchedule = {
+  single: [
+    { ceilingCents: 1_192_500, numerator: 10, denominator: 100 },
+    { ceilingCents: 4_847_500, numerator: 12, denominator: 100 },
+    { ceilingCents: 10_335_000, numerator: 22, denominator: 100 },
+    { ceilingCents: 19_730_000, numerator: 24, denominator: 100 },
+    { ceilingCents: 25_052_500, numerator: 32, denominator: 100 },
+    { ceilingCents: 62_635_000, numerator: 35, denominator: 100 },
+    { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  married_jointly: [
+    { ceilingCents: 2_385_000, numerator: 10, denominator: 100 },
+    { ceilingCents: 9_695_000, numerator: 12, denominator: 100 },
+    { ceilingCents: 20_670_000, numerator: 22, denominator: 100 },
+    { ceilingCents: 39_460_000, numerator: 24, denominator: 100 },
+    { ceilingCents: 50_105_000, numerator: 32, denominator: 100 },
+    { ceilingCents: 75_160_000, numerator: 35, denominator: 100 },
+    { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  married_separately: [
+    { ceilingCents: 1_192_500, numerator: 10, denominator: 100 },
+    { ceilingCents: 4_847_500, numerator: 12, denominator: 100 },
+    { ceilingCents: 10_335_000, numerator: 22, denominator: 100 },
+    { ceilingCents: 19_730_000, numerator: 24, denominator: 100 },
+    { ceilingCents: 25_052_500, numerator: 32, denominator: 100 },
+    { ceilingCents: 37_580_000, numerator: 35, denominator: 100 },
+    { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  head_of_household: [
+    { ceilingCents: 1_700_000, numerator: 10, denominator: 100 },
+    { ceilingCents: 6_485_000, numerator: 12, denominator: 100 },
+    { ceilingCents: 10_335_000, numerator: 22, denominator: 100 },
+    { ceilingCents: 19_730_000, numerator: 24, denominator: 100 },
+    { ceilingCents: 25_050_000, numerator: 32, denominator: 100 },
+    { ceilingCents: 62_635_000, numerator: 35, denominator: 100 },
+    { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+};
+
+const STANDARD_DEDUCTION_CENTS_2025: Readonly<Record<FederalW2FilingStatus, number>> = {
+  single: 1_575_000,
+  married_jointly: 3_150_000,
+  married_separately: 1_575_000,
+  head_of_household: 2_362_500,
+};
+
+const CAPITAL_GAINS_THRESHOLDS_CENTS_2025: CapitalGainsThresholds = {
+  single: { zeroRate: 4_835_000, fifteenRate: 53_340_000 },
+  married_jointly: { zeroRate: 9_670_000, fifteenRate: 60_005_000 },
+  married_separately: { zeroRate: 4_835_000, fifteenRate: 30_000_000 },
+  head_of_household: { zeroRate: 6_475_000, fifteenRate: 56_670_000 },
+};
+
+const ADDITIONAL_MEDICARE_THRESHOLD_CENTS: Readonly<Record<FederalW2FilingStatus, number>> = {
+  single: 20_000_000,
+  married_jointly: 25_000_000,
+  married_separately: 12_500_000,
+  head_of_household: 20_000_000,
+};
+
+const QBI_SIMPLE_LIMIT_CENTS_2025: Readonly<Record<FederalW2FilingStatus, number>> = {
+  single: 19_730_000,
+  married_jointly: 39_460_000,
+  married_separately: 19_730_000,
+  head_of_household: 19_730_000,
+};
+
+const EITC_MAXIMUMS_2025: EitcMaximums = {
+  0: { earnedIncomeAmountCents: 849_000, maximumCreditCents: 64_900, phaseoutStartOtherCents: 1_062_000, phaseoutStartJointCents: 1_773_000, investmentIncomeLimitCents: 1_195_000 },
+  1: { earnedIncomeAmountCents: 1_273_000, maximumCreditCents: 432_800, phaseoutStartOtherCents: 2_335_000, phaseoutStartJointCents: 3_047_000, investmentIncomeLimitCents: 1_195_000 },
+  2: { earnedIncomeAmountCents: 1_788_000, maximumCreditCents: 715_200, phaseoutStartOtherCents: 2_335_000, phaseoutStartJointCents: 3_047_000, investmentIncomeLimitCents: 1_195_000 },
+  3: { earnedIncomeAmountCents: 1_788_000, maximumCreditCents: 804_600, phaseoutStartOtherCents: 2_335_000, phaseoutStartJointCents: 3_047_000, investmentIncomeLimitCents: 1_195_000 },
+} as const;
+
+const RATE_SCHEDULES_2024: RateSchedule = {
+  single: [
+    { ceilingCents: 1_160_000, numerator: 10, denominator: 100 }, { ceilingCents: 4_715_000, numerator: 12, denominator: 100 }, { ceilingCents: 10_052_500, numerator: 22, denominator: 100 }, { ceilingCents: 19_195_000, numerator: 24, denominator: 100 }, { ceilingCents: 24_372_500, numerator: 32, denominator: 100 }, { ceilingCents: 60_935_000, numerator: 35, denominator: 100 }, { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  married_jointly: [
+    { ceilingCents: 2_320_000, numerator: 10, denominator: 100 }, { ceilingCents: 9_430_000, numerator: 12, denominator: 100 }, { ceilingCents: 20_105_000, numerator: 22, denominator: 100 }, { ceilingCents: 38_390_000, numerator: 24, denominator: 100 }, { ceilingCents: 48_745_000, numerator: 32, denominator: 100 }, { ceilingCents: 73_120_000, numerator: 35, denominator: 100 }, { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  married_separately: [
+    { ceilingCents: 1_160_000, numerator: 10, denominator: 100 }, { ceilingCents: 4_715_000, numerator: 12, denominator: 100 }, { ceilingCents: 10_052_500, numerator: 22, denominator: 100 }, { ceilingCents: 19_195_000, numerator: 24, denominator: 100 }, { ceilingCents: 24_372_500, numerator: 32, denominator: 100 }, { ceilingCents: 36_560_000, numerator: 35, denominator: 100 }, { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  head_of_household: [
+    { ceilingCents: 1_655_000, numerator: 10, denominator: 100 }, { ceilingCents: 6_310_000, numerator: 12, denominator: 100 }, { ceilingCents: 10_050_000, numerator: 22, denominator: 100 }, { ceilingCents: 19_195_000, numerator: 24, denominator: 100 }, { ceilingCents: 24_370_000, numerator: 32, denominator: 100 }, { ceilingCents: 60_935_000, numerator: 35, denominator: 100 }, { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+};
+
+const RATE_SCHEDULES_2026: RateSchedule = {
+  single: [
+    { ceilingCents: 1_240_000, numerator: 10, denominator: 100 }, { ceilingCents: 5_040_000, numerator: 12, denominator: 100 }, { ceilingCents: 10_570_000, numerator: 22, denominator: 100 }, { ceilingCents: 20_177_500, numerator: 24, denominator: 100 }, { ceilingCents: 25_622_500, numerator: 32, denominator: 100 }, { ceilingCents: 64_060_000, numerator: 35, denominator: 100 }, { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  married_jointly: [
+    { ceilingCents: 2_480_000, numerator: 10, denominator: 100 }, { ceilingCents: 10_080_000, numerator: 12, denominator: 100 }, { ceilingCents: 21_140_000, numerator: 22, denominator: 100 }, { ceilingCents: 40_355_000, numerator: 24, denominator: 100 }, { ceilingCents: 51_245_000, numerator: 32, denominator: 100 }, { ceilingCents: 76_870_000, numerator: 35, denominator: 100 }, { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  married_separately: [
+    { ceilingCents: 1_240_000, numerator: 10, denominator: 100 }, { ceilingCents: 5_040_000, numerator: 12, denominator: 100 }, { ceilingCents: 10_570_000, numerator: 22, denominator: 100 }, { ceilingCents: 20_177_500, numerator: 24, denominator: 100 }, { ceilingCents: 25_622_500, numerator: 32, denominator: 100 }, { ceilingCents: 38_435_000, numerator: 35, denominator: 100 }, { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+  head_of_household: [
+    { ceilingCents: 1_770_000, numerator: 10, denominator: 100 }, { ceilingCents: 6_750_000, numerator: 12, denominator: 100 }, { ceilingCents: 10_570_000, numerator: 22, denominator: 100 }, { ceilingCents: 20_177_500, numerator: 24, denominator: 100 }, { ceilingCents: 25_620_000, numerator: 32, denominator: 100 }, { ceilingCents: 64_060_000, numerator: 35, denominator: 100 }, { ceilingCents: null, numerator: 37, denominator: 100 },
+  ],
+};
+
+const EITC_MAXIMUMS_2024: EitcMaximums = {
+  0: { earnedIncomeAmountCents: 826_000, maximumCreditCents: 63_200, phaseoutStartOtherCents: 1_033_000, phaseoutStartJointCents: 1_725_000, investmentIncomeLimitCents: 1_160_000 },
+  1: { earnedIncomeAmountCents: 1_239_000, maximumCreditCents: 421_300, phaseoutStartOtherCents: 2_272_000, phaseoutStartJointCents: 2_964_000, investmentIncomeLimitCents: 1_160_000 },
+  2: { earnedIncomeAmountCents: 1_740_000, maximumCreditCents: 696_000, phaseoutStartOtherCents: 2_272_000, phaseoutStartJointCents: 2_964_000, investmentIncomeLimitCents: 1_160_000 },
+  3: { earnedIncomeAmountCents: 1_740_000, maximumCreditCents: 783_000, phaseoutStartOtherCents: 2_272_000, phaseoutStartJointCents: 2_964_000, investmentIncomeLimitCents: 1_160_000 },
+};
+
+const FEDERAL_W2_ANNUAL_RULES: Readonly<Record<SupportedFederalW2AccuracyTaxYear, FederalW2AnnualRules>> = deepFreeze({
+  2024: {
+    taxYear: 2024, rateSchedules: RATE_SCHEDULES_2024,
+    standardDeductionCents: { single: 1_460_000, married_jointly: 2_920_000, married_separately: 1_460_000, head_of_household: 2_190_000 },
+    additionalStandardDeductionCents: { unmarriedOrHead: 195_000, married: 155_000 },
+    capitalGainsThresholdsCents: { single: { zeroRate: 4_702_500, fifteenRate: 51_890_000 }, married_jointly: { zeroRate: 9_405_000, fifteenRate: 58_375_000 }, married_separately: { zeroRate: 4_702_500, fifteenRate: 29_185_000 }, head_of_household: { zeroRate: 6_300_000, fifteenRate: 55_135_000 } },
+    additionalMedicareThresholdCents: ADDITIONAL_MEDICARE_THRESHOLD_CENTS,
+    qbiSimpleLimitCents: { single: 19_195_000, married_jointly: 38_390_000, married_separately: 19_195_000, head_of_household: 19_195_000 },
+    eitcMaximums: EITC_MAXIMUMS_2024, childTaxCreditPerChildCents: 200_000, socialSecurityWageBaseCents: 16_860_000,
+    supportsSchedule1A: false, supportsEnhancedSeniorDeduction: false,
+    salt: { upperCapCents: 1_000_000, mfsUpperCapCents: 500_000, floorCents: 1_000_000, mfsFloorCents: 500_000, phaseoutThresholdCents: null, mfsPhaseoutThresholdCents: null },
+    planningYearOnly: false,
+  },
+  2025: {
+    taxYear: 2025, rateSchedules: RATE_SCHEDULES_2025, standardDeductionCents: STANDARD_DEDUCTION_CENTS_2025,
+    additionalStandardDeductionCents: { unmarriedOrHead: 200_000, married: 160_000 }, capitalGainsThresholdsCents: CAPITAL_GAINS_THRESHOLDS_CENTS_2025,
+    additionalMedicareThresholdCents: ADDITIONAL_MEDICARE_THRESHOLD_CENTS, qbiSimpleLimitCents: QBI_SIMPLE_LIMIT_CENTS_2025,
+    eitcMaximums: EITC_MAXIMUMS_2025, childTaxCreditPerChildCents: 220_000, socialSecurityWageBaseCents: 17_610_000,
+    supportsSchedule1A: true, supportsEnhancedSeniorDeduction: true,
+    salt: { upperCapCents: 4_000_000, mfsUpperCapCents: 2_000_000, floorCents: 1_000_000, mfsFloorCents: 500_000, phaseoutThresholdCents: 50_000_000, mfsPhaseoutThresholdCents: 25_000_000 },
+    planningYearOnly: false,
+  },
+  2026: {
+    taxYear: 2026, rateSchedules: RATE_SCHEDULES_2026,
+    standardDeductionCents: { single: 1_610_000, married_jointly: 3_220_000, married_separately: 1_610_000, head_of_household: 2_415_000 },
+    additionalStandardDeductionCents: { unmarriedOrHead: 205_000, married: 165_000 },
+    capitalGainsThresholdsCents: { single: { zeroRate: 4_945_000, fifteenRate: 54_550_000 }, married_jointly: { zeroRate: 9_890_000, fifteenRate: 61_370_000 }, married_separately: { zeroRate: 4_945_000, fifteenRate: 30_685_000 }, head_of_household: { zeroRate: 6_620_000, fifteenRate: 57_960_000 } },
+    additionalMedicareThresholdCents: ADDITIONAL_MEDICARE_THRESHOLD_CENTS,
+    qbiSimpleLimitCents: { single: 20_175_000, married_jointly: 40_350_000, married_separately: 20_175_000, head_of_household: 20_175_000 },
+    eitcMaximums: null, childTaxCreditPerChildCents: null, socialSecurityWageBaseCents: 18_450_000,
+    supportsSchedule1A: false, supportsEnhancedSeniorDeduction: false,
+    salt: { upperCapCents: 4_040_000, mfsUpperCapCents: 2_020_000, floorCents: 1_000_000, mfsFloorCents: 500_000, phaseoutThresholdCents: 50_500_000, mfsPhaseoutThresholdCents: 25_250_000 },
+    planningYearOnly: true,
+  },
+});
+
+function annualRulesForTaxYear(taxYear: number): FederalW2AnnualRules | undefined {
+  return FEDERAL_W2_ANNUAL_RULES[taxYear as SupportedFederalW2AccuracyTaxYear];
+}
+
+const SOCIAL_SECURITY_RATE = { numerator: 62, denominator: 1000 } as const;
+const MEDICARE_RATE = { numerator: 145, denominator: 10_000 } as const;
+const ADDITIONAL_MEDICARE_RATE = { numerator: 9, denominator: 1000 } as const;
+const SELF_EMPLOYMENT_NET_EARNINGS_RATE = { numerator: 9_235, denominator: 10_000 } as const;
+const SELF_EMPLOYMENT_SOCIAL_SECURITY_RATE = { numerator: 124, denominator: 1000 } as const;
+const SELF_EMPLOYMENT_MEDICARE_RATE = { numerator: 29, denominator: 1000 } as const;
+
+function isCents(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function assertWholeDollar(valueCents: number, label: string, blockers: string[]): void {
+  if (valueCents % 100 !== 0) {
+    blockers.push(`${label} must be a whole-dollar amount for the applicable form worksheet branch; cents are not rounded silently.`);
+  }
+}
+
+function percentOf(amountCents: number, numerator: number, denominator: number): number {
+  return Math.round((amountCents * numerator) / denominator);
+}
+
+function sumCents(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
+
+function maxZero(value: number): number {
+  return Math.max(0, value);
+}
+
+function isFederalW2Input(value: unknown): value is FederalW2AccuracyInput {
+  return Boolean(value && typeof value === 'object' && Array.isArray((value as FederalW2AccuracyInput).w2Records));
+}
+
+function authorityIdsForRules(taxYear: SupportedFederalW2AccuracyTaxYear): readonly string[] {
+  return [...new Set(federalW2RulesForTaxYear(taxYear).flatMap((entry) => entry.authorityIds))];
+}
+
+function lineTreatment(kind: W2CompensationKind): {
+  readonly federal: boolean;
+  readonly socialSecurity: boolean;
+  readonly medicare: boolean;
+  readonly tip: boolean;
+  readonly qualifiedTip: boolean;
+  readonly overtime: boolean;
+} {
+  switch (kind) {
+    case 'traditional_401k_deferral':
+      return { federal: false, socialSecurity: true, medicare: true, tip: false, qualifiedTip: false, overtime: false };
+    case 'eligible_hsa_cafeteria_contribution':
+    case 'employer_retirement_contribution':
+    case 'dependent_care_excluded_benefit':
+    case 'employer_health_insurance':
+      return { federal: false, socialSecurity: false, medicare: false, tip: false, qualifiedTip: false, overtime: false };
+    case 'qualified_tip':
+      return { federal: true, socialSecurity: true, medicare: true, tip: true, qualifiedTip: true, overtime: false };
+    case 'nonqualified_tip':
+      return { federal: true, socialSecurity: true, medicare: true, tip: true, qualifiedTip: false, overtime: false };
+    case 'ordinary_overtime':
+    case 'qualified_overtime_wages':
+      return { federal: true, socialSecurity: true, medicare: true, tip: false, qualifiedTip: false, overtime: true };
+    default:
+      return { federal: true, socialSecurity: true, medicare: true, tip: false, qualifiedTip: false, overtime: false };
+  }
+}
+
+interface ClassifiedW2Record {
+  readonly record: FederalW2Record;
+  readonly socialSecurityWagesCents: number;
+  readonly qualifiedTipIncomeCents: number;
+  readonly grossOvertimeCents: number;
+  readonly qualifiedOvertimeCents: number;
+}
+
+function validateAndClassifyRecord(
+  record: FederalW2Record,
+  annualRules: FederalW2AnnualRules,
+  blockers: string[],
+): ClassifiedW2Record | undefined {
+  const moneyFields: readonly [keyof FederalW2Record, string][] = [
+    ['box1FederalTaxableWagesCents', 'Form W-2 box 1'],
+    ['box2FederalIncomeTaxWithheldCents', 'Form W-2 box 2'],
+    ['box3SocialSecurityWagesCents', 'Form W-2 box 3'],
+    ['box4SocialSecurityTaxWithheldCents', 'Form W-2 box 4'],
+    ['box5MedicareWagesCents', 'Form W-2 box 5'],
+    ['box6MedicareTaxWithheldCents', 'Form W-2 box 6'],
+    ['box7SocialSecurityTipsCents', 'Form W-2 box 7'],
+  ];
+  for (const [field, label] of moneyFields) {
+    if (!isCents(record[field])) blockers.push(`${record.id}: ${label} must be a non-negative safe integer cent amount.`);
+  }
+  if (!record.id || !record.employerId || !record.employmentRelationshipId) {
+    blockers.push('Every Form W-2 must have an ID, employer ID, and employment relationship ID.');
+  }
+  if (record.reportingStatus === 'corrected_replacement' && !record.correctsW2Id) {
+    blockers.push(`${record.id}: a corrected replacement must identify the original Form W-2 it replaces.`);
+  }
+  if (record.reportingStatus === 'original' && record.correctsW2Id) {
+    blockers.push(`${record.id}: an original Form W-2 cannot identify another Form W-2 as replaced.`);
+  }
+  if (blockers.length > 0) return undefined;
+
+  const socialSecurityWagesCents = record.box3SocialSecurityWagesCents + record.box7SocialSecurityTipsCents;
+  if (socialSecurityWagesCents > annualRules.socialSecurityWageBaseCents) {
+    blockers.push(`${record.id}: Form W-2 boxes 3 plus 7 exceed the ${annualRules.taxYear} Social Security wage base.`);
+  }
+  if (record.box5MedicareWagesCents < socialSecurityWagesCents) {
+    blockers.push(`${record.id}: Form W-2 box 5 cannot be less than boxes 3 plus 7 in this non-RRTA scope.`);
+  }
+  const maximumRecordSocialSecurityWithheld = percentOf(socialSecurityWagesCents, SOCIAL_SECURITY_RATE.numerator, SOCIAL_SECURITY_RATE.denominator);
+  if (record.box4SocialSecurityTaxWithheldCents > maximumRecordSocialSecurityWithheld) {
+    blockers.push(`${record.id}: Form W-2 box 4 exceeds 6.2% of this employer's Social Security wages and tips; employer correction is required.`);
+  }
+
+  let qualifiedTipIncomeCents = 0;
+  let grossOvertimeCents = 0;
+  let qualifiedOvertimeCents = 0;
+  if (record.compensationLines) {
+    let derivedFederal = 0;
+    let derivedSocialSecurityNonTip = 0;
+    let derivedSocialSecurityTips = 0;
+    let derivedMedicare = 0;
+    for (const line of record.compensationLines) {
+      if (!isCents(line.amountCents)) {
+        blockers.push(`${record.id}: compensation line ${line.kind} must be a non-negative safe integer cent amount.`);
+        continue;
+      }
+      const treatment = lineTreatment(line.kind);
+      if (treatment.federal) derivedFederal += line.amountCents;
+      if (treatment.socialSecurity) {
+        if (treatment.tip) derivedSocialSecurityTips += line.amountCents;
+        else derivedSocialSecurityNonTip += line.amountCents;
+      }
+      if (treatment.medicare) derivedMedicare += line.amountCents;
+      if (treatment.qualifiedTip) {
+        if (!annualRules.supportsSchedule1A) {
+          blockers.push(`${record.id}: the qualified-tip deduction did not exist for tax year ${annualRules.taxYear}.`);
+        }
+        if (!line.tippedOccupationIsListed || !line.supportingStatementAvailable) {
+          blockers.push(`${record.id}: a qualified-tip line requires an eligible tipped occupation and a supporting statement or payroll record.`);
+        }
+        qualifiedTipIncomeCents += line.amountCents;
+      }
+      if (treatment.overtime) {
+        grossOvertimeCents += line.amountCents;
+      }
+      if (line.kind === 'qualified_overtime_wages') {
+        if (!annualRules.supportsSchedule1A) {
+          blockers.push(`${record.id}: the qualified-overtime deduction did not exist for tax year ${annualRules.taxYear}.`);
+        }
+        if (!isCents(line.qualifiedOvertimePremiumCents) || line.qualifiedOvertimePremiumCents > line.amountCents) {
+          blockers.push(`${record.id}: qualified overtime premium must be a non-negative cent amount no greater than gross overtime compensation.`);
+        } else if (!line.supportingStatementAvailable) {
+          blockers.push(`${record.id}: qualified overtime requires a supporting statement or payroll record.`);
+        } else {
+          qualifiedOvertimeCents += line.qualifiedOvertimePremiumCents;
+        }
+      }
+    }
+    const derivedSocialSecurity = Math.min(
+      annualRules.socialSecurityWageBaseCents,
+      derivedSocialSecurityNonTip + derivedSocialSecurityTips,
+    );
+    if (derivedFederal !== record.box1FederalTaxableWagesCents) {
+      blockers.push(`${record.id}: compensation ledger does not reconcile to Form W-2 box 1.`);
+    }
+    if (derivedSocialSecurityTips !== record.box7SocialSecurityTipsCents) {
+      blockers.push(`${record.id}: compensation ledger does not reconcile to Form W-2 box 7.`);
+    }
+    if (derivedSocialSecurity !== socialSecurityWagesCents) {
+      blockers.push(`${record.id}: compensation ledger does not reconcile to Form W-2 boxes 3 plus 7.`);
+    }
+    if (derivedMedicare !== record.box5MedicareWagesCents) {
+      blockers.push(`${record.id}: compensation ledger does not reconcile to Form W-2 box 5.`);
+    }
+  }
+
+  return {
+    record,
+    socialSecurityWagesCents,
+    qualifiedTipIncomeCents,
+    grossOvertimeCents,
+    qualifiedOvertimeCents,
+  };
+}
+
+function resolveActiveW2Records(records: readonly FederalW2Record[], blockers: string[]): readonly FederalW2Record[] {
+  const byId = new Map<string, FederalW2Record>();
+  const replacedIds = new Set<string>();
+  const correctionTargets = new Set<string>();
+  const sameEmploymentOriginals = new Set<string>();
+
+  for (const record of records) {
+    if (byId.has(record.id)) blockers.push(`Duplicate Form W-2 ID ${record.id}.`);
+    byId.set(record.id, record);
+  }
+  for (const record of records) {
+    if (record.reportingStatus !== 'corrected_replacement') continue;
+    const original = record.correctsW2Id ? byId.get(record.correctsW2Id) : undefined;
+    if (!original) {
+      blockers.push(`${record.id}: the original Form W-2 ${record.correctsW2Id ?? '(missing)'} is not present.`);
+      continue;
+    }
+    if (original.reportingStatus !== 'original') {
+      blockers.push(`${record.id}: corrected replacements may replace only an original Form W-2 in this adapter.`);
+    }
+    if (original.employerId !== record.employerId || original.recipient !== record.recipient || original.employmentRelationshipId !== record.employmentRelationshipId) {
+      blockers.push(`${record.id}: a Form W-2c replacement must retain employer, recipient, and employment relationship identity.`);
+    }
+    if (correctionTargets.has(original.id)) blockers.push(`${record.id}: more than one corrected Form W-2 replaces ${original.id}.`);
+    correctionTargets.add(original.id);
+    replacedIds.add(original.id);
+  }
+
+  for (const record of records) {
+    if (record.reportingStatus !== 'original' || replacedIds.has(record.id)) continue;
+    const key = `${record.recipient}|${record.employerId}|${record.employmentRelationshipId}`;
+    if (sameEmploymentOriginals.has(key)) {
+      blockers.push(`${record.id}: duplicate original W-2 reporting for the same employment relationship requires a corrected-form relationship; it cannot be added twice.`);
+    }
+    sameEmploymentOriginals.add(key);
+  }
+
+  return records.filter((record) => !replacedIds.has(record.id));
+}
+
+function calculateOrdinaryIncomeTaxCents(
+  taxableIncomeCents: number,
+  filingStatus: FederalW2FilingStatus,
+  annualRules: FederalW2AnnualRules,
+): number {
+  let remaining = taxableIncomeCents;
+  let previousCeiling = 0;
+  let tax = 0;
+  for (const bracket of annualRules.rateSchedules[filingStatus]) {
+    if (remaining <= 0) break;
+    const width = bracket.ceilingCents === null ? remaining : bracket.ceilingCents - previousCeiling;
+    const amount = Math.min(remaining, width);
+    tax += percentOf(amount, bracket.numerator, bracket.denominator);
+    remaining -= amount;
+    if (bracket.ceilingCents === null) break;
+    previousCeiling = bracket.ceilingCents;
+  }
+  return tax;
+}
+
+function calculatePreferredIncomeTaxCents(
+  preferredIncomeCents: number,
+  ordinaryIncomeCents: number,
+  filingStatus: FederalW2FilingStatus,
+  annualRules: FederalW2AnnualRules,
+): number {
+  const thresholds = annualRules.capitalGainsThresholdsCents[filingStatus];
+  const zeroRateRoom = maxZero(thresholds.zeroRate - ordinaryIncomeCents);
+  const zeroRateAmount = Math.min(preferredIncomeCents, zeroRateRoom);
+  const remainingAfterZero = preferredIncomeCents - zeroRateAmount;
+  const fifteenRateRoom = maxZero(thresholds.fifteenRate - Math.max(ordinaryIncomeCents, thresholds.zeroRate));
+  const fifteenRateAmount = Math.min(remainingAfterZero, fifteenRateRoom);
+  const twentyRateAmount = remainingAfterZero - fifteenRateAmount;
+  return percentOf(fifteenRateAmount, 15, 100) + percentOf(twentyRateAmount, 20, 100);
+}
+
+function filingStatusThreshold(
+  filingStatus: FederalW2FilingStatus,
+  individualCents: number,
+  jointCents: number,
+): number {
+  return filingStatus === 'married_jointly' ? jointCents : individualCents;
+}
+
+function calculateSchedule1APhaseoutDeduction(
+  candidateCents: number,
+  maximumCents: number,
+  adjustedGrossIncomeCents: number,
+  filingStatus: FederalW2FilingStatus,
+  blockers: string[],
+  label: string,
+  annualRules: FederalW2AnnualRules,
+): number {
+  if (candidateCents === 0 || filingStatus === 'married_separately') return 0;
+  if (!annualRules.supportsSchedule1A) {
+    blockers.push(`${label} is not yet approved for tax year ${annualRules.taxYear}.`);
+    return 0;
+  }
+  assertWholeDollar(adjustedGrossIncomeCents, `${label} modified adjusted gross income`, blockers);
+  if (blockers.length > 0) return 0;
+  const cap = Math.min(candidateCents, maximumCents);
+  const threshold = filingStatusThreshold(filingStatus, 15_000_000, 30_000_000);
+  const excessCents = maxZero(adjustedGrossIncomeCents - threshold);
+  const phaseoutThousands = Math.floor(excessCents / 100_000);
+  return maxZero(cap - phaseoutThousands * 10_000);
+}
+
+function calculateStandardDeductionCents(
+  input: FederalW2AccuracyInput,
+  annualRules: FederalW2AnnualRules,
+  blockers: string[],
+): number {
+  if (input.filingStatus === 'married_separately' && input.mfsSpouseItemizes === undefined) {
+    blockers.push('Married-filing-separately standard deduction requires the spouse itemization fact.');
+    return 0;
+  }
+  if (input.filingStatus === 'married_separately' && input.mfsSpouseItemizes) {
+    blockers.push('This W-2 adapter does not calculate the required MFS itemized return when the spouse itemizes.');
+    return 0;
+  }
+  let deduction = annualRules.standardDeductionCents[input.filingStatus];
+  const additionalAmount = input.filingStatus === 'single' || input.filingStatus === 'head_of_household'
+    ? annualRules.additionalStandardDeductionCents.unmarriedOrHead
+    : annualRules.additionalStandardDeductionCents.married;
+  const primaryCount = Number(Boolean(input.primaryAge65OrOlder)) + Number(Boolean(input.primaryIsBlind));
+  const spouseCount = input.filingStatus === 'married_jointly'
+    ? Number(Boolean(input.spouseAge65OrOlder)) + Number(Boolean(input.spouseIsBlind))
+    : 0;
+  deduction += (primaryCount + spouseCount) * additionalAmount;
+  return deduction;
+}
+
+function calculateEnhancedSeniorDeductionCents(
+  input: FederalW2AccuracyInput,
+  adjustedGrossIncomeCents: number,
+  annualRules: FederalW2AnnualRules,
+  blockers: string[],
+): number {
+  if (!annualRules.supportsEnhancedSeniorDeduction) return 0;
+  if (input.filingStatus === 'married_separately') return 0;
+  const eligiblePeople = Number(Boolean(input.primaryAge65OrOlder)) + Number(Boolean(input.filingStatus === 'married_jointly' && input.spouseAge65OrOlder));
+  if (eligiblePeople === 0) return 0;
+  if (input.primaryAge65OrOlder && !input.primaryHasValidEmploymentSsn) {
+    blockers.push('A taxpayer claiming the enhanced senior deduction must have a valid Social Security number.');
+  }
+  if (input.filingStatus === 'married_jointly' && input.spouseAge65OrOlder && !input.spouseHasValidEmploymentSsn) {
+    blockers.push('A spouse claiming the enhanced senior deduction must have a valid Social Security number.');
+  }
+  assertWholeDollar(adjustedGrossIncomeCents, 'Enhanced senior deduction modified adjusted gross income', blockers);
+  if (blockers.length > 0) return 0;
+  const threshold = filingStatusThreshold(input.filingStatus, 7_500_000, 15_000_000);
+  const phaseoutPerPerson = percentOf(maxZero(adjustedGrossIncomeCents - threshold), 6, 100);
+  return eligiblePeople * maxZero(600_000 - phaseoutPerPerson);
+}
+
+function calculateSaltDeductionCents(
+  input: FederalW2AccuracyInput,
+  adjustedGrossIncomeCents: number,
+  annualRules: FederalW2AnnualRules,
+  blockers: string[],
+): number {
+  const itemized = input.itemizedDeductions;
+  if (!itemized) return 0;
+  if (!isCents(itemized.stateAndLocalTaxPaidCents) || !isCents(itemized.otherItemizedDeductionsCents ?? 0)) {
+    blockers.push('Schedule A SALT and other itemized amounts must be non-negative safe integer cent amounts.');
+    return 0;
+  }
+  if ((itemized.otherItemizedDeductionsCents ?? 0) !== 0) {
+    blockers.push('Other Schedule A categories require their own worksheet adapters and cannot be silently added to this W-2 scope.');
+  }
+  if (itemized.hasForeignIncomeExclusion) {
+    blockers.push('Schedule A SALT modified AGI with foreign exclusions requires the full worksheet adapter.');
+  }
+  assertWholeDollar(adjustedGrossIncomeCents, 'Schedule A SALT modified adjusted gross income', blockers);
+  if (blockers.length > 0) return 0;
+  const isMfs = input.filingStatus === 'married_separately';
+  const upperCap = isMfs ? annualRules.salt.mfsUpperCapCents : annualRules.salt.upperCapCents;
+  const floor = isMfs ? annualRules.salt.mfsFloorCents : annualRules.salt.floorCents;
+  const threshold = isMfs ? annualRules.salt.mfsPhaseoutThresholdCents : annualRules.salt.phaseoutThresholdCents;
+  const raw = itemized.stateAndLocalTaxPaidCents;
+  if (raw <= floor) return raw;
+  if (threshold === null || adjustedGrossIncomeCents <= threshold) return Math.min(raw, upperCap);
+  const phasedCap = Math.max(floor, upperCap - percentOf(adjustedGrossIncomeCents - threshold, 30, 100));
+  return Math.min(raw, phasedCap);
+}
+
+function calculateQbiDeductionCents(
+  input: FederalW2AccuracyInput,
+  taxableIncomeBeforeQbiCents: number,
+  preferredIncomeCents: number,
+  annualRules: FederalW2AnnualRules,
+  blockers: string[],
+): number {
+  const businesses = input.scheduleCBusinesses ?? [];
+  if (businesses.length === 0) return 0;
+  if (taxableIncomeBeforeQbiCents > annualRules.qbiSimpleLimitCents[input.filingStatus]) {
+    blockers.push(`QBI above the ${annualRules.taxYear} Form 8995 simple-computation taxable-income limit requires Form 8995-A facts.`);
+    return 0;
+  }
+  if (businesses.some((business) => business.usesAgriculturalOrHorticulturalCooperative)) {
+    blockers.push('Agricultural or horticultural cooperative QBI requires its dedicated form path.');
+    return 0;
+  }
+  const qbi = sumCents(businesses.map((business) => business.qualifiedBusinessIncomeCents));
+  const qbiLimit = maxZero(taxableIncomeBeforeQbiCents - preferredIncomeCents);
+  return Math.min(percentOf(qbi, 20, 100), percentOf(qbiLimit, 20, 100));
+}
+
+function calculateChildTaxCreditCents(
+  input: FederalW2AccuracyInput,
+  adjustedGrossIncomeCents: number,
+  regularIncomeTaxBeforeCreditsCents: number,
+  annualRules: FederalW2AnnualRules,
+  blockers: string[],
+): number {
+  const facts = input.creditFacts;
+  const childCount = facts?.qualifyingChildrenForCtc ?? 0;
+  if (childCount === 0) return 0;
+  if (annualRules.childTaxCreditPerChildCents === null) {
+    blockers.push(`The ${annualRules.taxYear} Child Tax Credit form package is not yet approved for this engine.`);
+    return 0;
+  }
+  if (!facts?.ctcEligibilityVerified) {
+    blockers.push('Child Tax Credit requires resolved qualifying-child and SSN eligibility facts.');
+    return 0;
+  }
+  const phaseoutThreshold = input.filingStatus === 'married_jointly' ? 40_000_000 : 20_000_000;
+  const phaseoutSteps = adjustedGrossIncomeCents > phaseoutThreshold
+    ? Math.ceil((adjustedGrossIncomeCents - phaseoutThreshold) / 100_000)
+    : 0;
+  const candidate = maxZero(childCount * annualRules.childTaxCreditPerChildCents - phaseoutSteps * 5_000);
+  return Math.min(candidate, regularIncomeTaxBeforeCreditsCents);
+}
+
+function calculateMaximumBandEitcCents(
+  input: FederalW2AccuracyInput,
+  adjustedGrossIncomeCents: number,
+  annualRules: FederalW2AnnualRules,
+  blockers: string[],
+): number {
+  const facts = input.creditFacts;
+  if (!facts) return 0;
+  const childCount = facts.qualifyingChildrenForEitc;
+  if (childCount === undefined) return 0;
+  if (annualRules.eitcMaximums === null) {
+    blockers.push(`The ${annualRules.taxYear} EITC table package is not yet approved for this engine.`);
+    return 0;
+  }
+  if (!facts.eitcEligibilityVerified || !isCents(facts.earnedIncomeForEitcCents) || !isCents(facts.investmentIncomeForEitcCents)) {
+    blockers.push('EITC requires resolved eligibility, earned-income, and investment-income facts.');
+    return 0;
+  }
+  if (input.filingStatus === 'married_separately') {
+    blockers.push('MFS EITC requires the separated-spouse exception facts and is outside this W-2 adapter.');
+    return 0;
+  }
+  const rules = annualRules.eitcMaximums[childCount];
+  const phaseoutStart = input.filingStatus === 'married_jointly'
+    ? rules.phaseoutStartJointCents
+    : rules.phaseoutStartOtherCents;
+  if (facts.investmentIncomeForEitcCents > rules.investmentIncomeLimitCents) {
+    return 0;
+  }
+  if (facts.earnedIncomeForEitcCents < rules.earnedIncomeAmountCents || Math.max(adjustedGrossIncomeCents, facts.earnedIncomeForEitcCents) > phaseoutStart) {
+    blockers.push(`This W-2 adapter supports only the ${annualRules.taxYear} published EITC maximum-credit band; use the EIC table adapter for phase-in or phaseout rows.`);
+    return 0;
+  }
+  return rules.maximumCreditCents;
+}
+
+function createTrace(
+  input: FederalW2AccuracyInput,
+  outputs: FederalW2AccuracyOutputs,
+  annualRules: FederalW2AnnualRules,
+  warnings: readonly string[],
+): TaxScenarioCalculation['trace'] {
+  const yearlyRules = federalW2RulesForTaxYear(annualRules.taxYear);
+  const evaluatedRules: readonly TaxTraceRuleEvaluation[] = yearlyRules.map((definition) => ({
+    ruleId: definition.id,
+    ruleVersion: definition.version,
+    formulaId: definition.implementation.formulaId,
+    outcome: 'applied',
+    authorityIds: definition.authorityIds,
+  }));
+  const intermediateValues: readonly TaxTraceValue[] = [
+    { key: 'federalTaxableWages', label: 'Form W-2 box 1 wages', amountCents: outputs.federalTaxableWagesCents },
+    { key: 'socialSecurityWages', label: 'Form W-2 boxes 3 plus 7 Social Security wages', amountCents: outputs.socialSecurityWagesCents },
+    { key: 'medicareWages', label: 'Form W-2 box 5 Medicare wages', amountCents: outputs.medicareWagesCents },
+    { key: 'additionalMedicareWages', label: 'Form 8959 taxable Medicare wages', amountCents: outputs.additionalMedicareWagesCents },
+    { key: 'federalWithholding', label: 'Form W-2 box 2 federal income tax withheld', amountCents: outputs.federalIncomeTaxWithheldCents },
+    { key: 'qualifiedTipIncome', label: 'Qualified tip income before Schedule 1-A cap and phaseout', amountCents: outputs.qualifiedTipIncomeCents },
+    { key: 'qualifiedTipDeduction', label: 'Schedule 1-A qualified tips deduction', amountCents: outputs.qualifiedTipDeductionCents },
+    { key: 'grossOvertimeCompensation', label: 'Gross overtime compensation included in wages', amountCents: outputs.grossOvertimeCompensationCents },
+    { key: 'qualifiedOvertimeCompensation', label: 'Qualified overtime premium above regular rate', amountCents: outputs.qualifiedOvertimeCompensationCents },
+    { key: 'qualifiedOvertimeDeduction', label: 'Schedule 1-A qualified overtime deduction', amountCents: outputs.qualifiedOvertimeDeductionCents },
+    { key: 'adjustedGrossIncome', label: 'Adjusted gross income before Schedule 1-A deductions', amountCents: outputs.adjustedGrossIncomeCents },
+    { key: 'schedule1ADeductions', label: 'Total Schedule 1-A deductions', amountCents: outputs.schedule1ADeductionsCents },
+    { key: 'taxableIncome', label: 'Taxable income after QBI', amountCents: outputs.taxableIncomeCents },
+    { key: 'regularIncomeTaxBeforeCredits', label: 'Regular income tax before credits', amountCents: outputs.regularIncomeTaxBeforeCreditsCents },
+    { key: 'employeePayrollTax', label: 'Employee Social Security and Medicare tax, separately reported', amountCents: outputs.employeePayrollTaxCents },
+    { key: 'returnTax', label: 'Form 1040 return tax excluding normal employee FICA', amountCents: outputs.returnTaxCents },
+    { key: 'totalPayments', label: 'Federal withholding, Form 8959 withholding, credits, and estimated payments', amountCents: outputs.totalPaymentsCents },
+    { key: 'balanceDue', label: 'Final balance due', amountCents: outputs.balanceDueCents },
+    { key: 'refund', label: 'Final refund', amountCents: outputs.refundCents },
+  ];
+  return {
+    schemaVersion: '1.0',
+    engineId: FEDERAL_W2_ACCURACY_ENGINE_ID,
+    engineVersion: FEDERAL_W2_ACCURACY_ENGINE_VERSION,
+    taxYear: input.taxYear,
+    jurisdiction: FEDERAL_JURISDICTION,
+    inputFingerprint: createDeterministicFingerprint(input),
+    ruleSetFingerprint: createTaxRuleSetFingerprint(yearlyRules),
+    precisionPolicy: 'integer cents; no implicit form rounding; Schedule 1-A and Schedule A whole-dollar inputs are required where the official form branches on dollars',
+    evaluatedRules,
+    intermediateValues,
+    authorityIds: authorityIdsForRules(annualRules.taxYear),
+    warnings,
+  };
+}
+
+function unableToCalculate(
+  status: 'needs_review' | 'unsupported',
+  blockers: readonly string[],
+): FederalW2AccuracyCalculation {
+  return deepFreeze({ status, outputs: EMPTY_OUTPUTS, blockers, warnings: [] });
+}
+
+/**
+ * Computes a deliberately explicit 2024–2026 federal W-2 compensation result.
+ * It is intentionally not wired into the older dashboard engine yet: that
+ * adapter has no lossless W-2-box contract and would discard material facts.
+ */
+export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): FederalW2AccuracyCalculation {
+  const blockers: string[] = [];
+  const warnings: string[] = [];
+  const annualRules = annualRulesForTaxYear(input.taxYear);
+  if (!annualRules) {
+    return unableToCalculate('unsupported', [`Tax year ${input.taxYear} is outside the published 2024–2026 W-2 accuracy packages.`]);
+  }
+  if (!Array.isArray(input.w2Records) || input.w2Records.length === 0) {
+    return unableToCalculate('needs_review', ['At least one Form W-2 is required; absent compensation is not assumed to be zero.']);
+  }
+  if (!input.primaryHasValidEmploymentSsn) {
+    blockers.push('The primary taxpayer must have a valid employment Social Security number for this W-2 federal calculation package.');
+  }
+  if (input.filingStatus === 'married_jointly' && input.spouseHasValidEmploymentSsn === undefined) {
+    blockers.push('Joint W-2 calculations require the spouse valid-employment-SSN fact.');
+  }
+  if ((input.foreignIncomeExcludedForMagiCents ?? 0) !== 0) {
+    blockers.push('Foreign income exclusions change Schedule 1-A and NIIT MAGI and require their dedicated worksheets.');
+  }
+  if (!isCents(input.estimatedTaxPaymentsCents ?? 0) || !isCents(input.otherOrdinaryIncomeCents ?? 0) || !isCents(input.shortTermCapitalGainCents ?? 0) || !isCents(input.longTermCapitalGainCents ?? 0) || !isCents(input.qualifiedDividendCents ?? 0) || !isCents(input.netInvestmentIncomeCents ?? 0)) {
+    blockers.push('All supplemental income, investment-income, and payment values must be non-negative safe integer cent amounts.');
+  }
+
+  const activeRecords = resolveActiveW2Records(input.w2Records, blockers);
+  const classifiedRecords = activeRecords
+    .map((record) => validateAndClassifyRecord(record, annualRules, blockers))
+    .filter((record): record is ClassifiedW2Record => record !== undefined);
+  if (input.filingStatus !== 'married_jointly' && classifiedRecords.some((record) => record.record.recipient === 'spouse')) {
+    blockers.push('A non-joint federal return cannot include a spouse Form W-2; model that spouse on the separate return instead.');
+  }
+  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+
+  const businesses = input.scheduleCBusinesses ?? [];
+  const businessByRecipient: Record<W2Recipient, FederalW2ScheduleCBusiness[]> = { primary: [], spouse: [] };
+  const businessIds = new Set<string>();
+  for (const business of businesses) {
+    if (!business.id || businessIds.has(business.id)) blockers.push(`Schedule C business ID ${business.id || '(missing)'} must be unique.`);
+    businessIds.add(business.id);
+    if (!isCents(business.netProfitCents) || !isCents(business.qualifiedBusinessIncomeCents)) {
+      blockers.push(`Schedule C business ${business.id || '(missing)'} needs non-negative net-profit and reconciled-QBI amounts in cents.`);
+      continue;
+    }
+    if (business.qualifiedBusinessIncomeCents > business.netProfitCents) {
+      blockers.push(`Schedule C business ${business.id}: reconciled QBI cannot exceed its net profit in this simple adapter.`);
+    }
+    businessByRecipient[business.recipient].push(business);
+  }
+  if (input.filingStatus !== 'married_jointly' && businessByRecipient.spouse.length > 0) {
+    blockers.push('A non-joint federal return cannot include spouse Schedule C income.');
+  }
+  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+
+  const federalTaxableWagesCents = sumCents(classifiedRecords.map(({ record }) => record.box1FederalTaxableWagesCents));
+  const socialSecurityWagesCents = sumCents(classifiedRecords.map((record) => record.socialSecurityWagesCents));
+  const medicareWagesCents = sumCents(classifiedRecords.map(({ record }) => record.box5MedicareWagesCents));
+  const federalIncomeTaxWithheldCents = sumCents(classifiedRecords.map(({ record }) => record.box2FederalIncomeTaxWithheldCents));
+  const socialSecurityTaxWithheldCents = sumCents(classifiedRecords.map(({ record }) => record.box4SocialSecurityTaxWithheldCents));
+  const medicareTaxWithheldCents = sumCents(classifiedRecords.map(({ record }) => record.box6MedicareTaxWithheldCents));
+  const qualifiedTipIncomeCents = sumCents(classifiedRecords.map((record) => record.qualifiedTipIncomeCents));
+  const grossOvertimeCompensationCents = sumCents(classifiedRecords.map((record) => record.grossOvertimeCents));
+  const qualifiedOvertimeCompensationCents = sumCents(classifiedRecords.map((record) => record.qualifiedOvertimeCents));
+  const qualifiedTipRecipients = new Set<W2Recipient>();
+  const qualifiedOvertimeRecipients = new Set<W2Recipient>();
+  for (const classified of classifiedRecords) {
+    if (classified.qualifiedTipIncomeCents > 0) {
+      qualifiedTipRecipients.add(classified.record.recipient);
+      if (classified.record.box5MedicareWagesCents > annualRules.socialSecurityWageBaseCents) {
+        blockers.push(`${classified.record.id}: qualified tips with Form W-2 box 5 above the Social Security wage base require the Schedule 1-A instructions and are not approximated.`);
+      }
+    }
+    if (classified.qualifiedOvertimeCents > 0) qualifiedOvertimeRecipients.add(classified.record.recipient);
+  }
+  if (input.filingStatus === 'married_jointly') {
+    if ((qualifiedTipRecipients.has('spouse') || qualifiedOvertimeRecipients.has('spouse')) && !input.spouseHasValidEmploymentSsn) {
+      blockers.push('A spouse claiming the qualified-tip or qualified-overtime deduction must have a valid Social Security number.');
+    }
+  }
+
+  const recipientSocialSecurityWages: Record<W2Recipient, number> = { primary: 0, spouse: 0 };
+  const recipientSocialSecurityWithheld: Record<W2Recipient, number> = { primary: 0, spouse: 0 };
+  const recipientEmployerCount: Record<W2Recipient, Set<string>> = { primary: new Set<string>(), spouse: new Set<string>() };
+  for (const classified of classifiedRecords) {
+    recipientSocialSecurityWages[classified.record.recipient] += classified.socialSecurityWagesCents;
+    recipientSocialSecurityWithheld[classified.record.recipient] += classified.record.box4SocialSecurityTaxWithheldCents;
+    recipientEmployerCount[classified.record.recipient].add(classified.record.employerId);
+  }
+  const employeeSocialSecurityTaxCents = (['primary', 'spouse'] as const)
+    .filter((recipient) => input.filingStatus === 'married_jointly' || recipient === 'primary')
+    .reduce((total, recipient) => total + percentOf(
+      Math.min(annualRules.socialSecurityWageBaseCents, recipientSocialSecurityWages[recipient]),
+      SOCIAL_SECURITY_RATE.numerator,
+      SOCIAL_SECURITY_RATE.denominator,
+    ), 0);
+  let excessSocialSecurityCreditCents = 0;
+  let employerRefundRequiredForExcessSocialSecurityCents = 0;
+  for (const recipient of ['primary', 'spouse'] as const) {
+    if (recipient === 'spouse' && input.filingStatus !== 'married_jointly') continue;
+    const finalLiability = percentOf(
+      Math.min(annualRules.socialSecurityWageBaseCents, recipientSocialSecurityWages[recipient]),
+      SOCIAL_SECURITY_RATE.numerator,
+      SOCIAL_SECURITY_RATE.denominator,
+    );
+    const excess = maxZero(recipientSocialSecurityWithheld[recipient] - finalLiability);
+    if (excess === 0) continue;
+    if (recipientEmployerCount[recipient].size > 1) excessSocialSecurityCreditCents += excess;
+    else employerRefundRequiredForExcessSocialSecurityCents += excess;
+  }
+  const employeeMedicareTaxCents = percentOf(medicareWagesCents, MEDICARE_RATE.numerator, MEDICARE_RATE.denominator);
+
+  const scheduleCNetProfitCents = sumCents(businesses.map((business) => business.netProfitCents));
+  const selfEmploymentByRecipient: Record<W2Recipient, { netEarningsCents: number; socialSecurityTaxCents: number; medicareTaxCents: number }> = {
+    primary: { netEarningsCents: 0, socialSecurityTaxCents: 0, medicareTaxCents: 0 },
+    spouse: { netEarningsCents: 0, socialSecurityTaxCents: 0, medicareTaxCents: 0 },
+  };
+  for (const recipient of ['primary', 'spouse'] as const) {
+    const netProfitCents = sumCents(businessByRecipient[recipient].map((business) => business.netProfitCents));
+    if (netProfitCents === 0) continue;
+    const netEarningsCents = percentOf(netProfitCents, SELF_EMPLOYMENT_NET_EARNINGS_RATE.numerator, SELF_EMPLOYMENT_NET_EARNINGS_RATE.denominator);
+    const remainingSocialSecurityBase = maxZero(annualRules.socialSecurityWageBaseCents - recipientSocialSecurityWages[recipient]);
+    const socialSecurityTaxCents = percentOf(
+      Math.min(netEarningsCents, remainingSocialSecurityBase),
+      SELF_EMPLOYMENT_SOCIAL_SECURITY_RATE.numerator,
+      SELF_EMPLOYMENT_SOCIAL_SECURITY_RATE.denominator,
+    );
+    const medicareTaxCents = percentOf(netEarningsCents, SELF_EMPLOYMENT_MEDICARE_RATE.numerator, SELF_EMPLOYMENT_MEDICARE_RATE.denominator);
+    selfEmploymentByRecipient[recipient] = { netEarningsCents, socialSecurityTaxCents, medicareTaxCents };
+  }
+  const selfEmploymentNetEarningsCents = selfEmploymentByRecipient.primary.netEarningsCents + selfEmploymentByRecipient.spouse.netEarningsCents;
+  const selfEmploymentTaxCents = selfEmploymentByRecipient.primary.socialSecurityTaxCents + selfEmploymentByRecipient.primary.medicareTaxCents + selfEmploymentByRecipient.spouse.socialSecurityTaxCents + selfEmploymentByRecipient.spouse.medicareTaxCents;
+  const halfSelfEmploymentTaxDeductionCents = Math.round(selfEmploymentTaxCents / 2);
+
+  const otherOrdinaryIncomeCents = input.otherOrdinaryIncomeCents ?? 0;
+  const shortTermCapitalGainCents = input.shortTermCapitalGainCents ?? 0;
+  const longTermCapitalGainCents = input.longTermCapitalGainCents ?? 0;
+  const qualifiedDividendCents = input.qualifiedDividendCents ?? 0;
+  const preferredIncomeCents = longTermCapitalGainCents + qualifiedDividendCents;
+  const grossIncomeCents = federalTaxableWagesCents + scheduleCNetProfitCents + otherOrdinaryIncomeCents + shortTermCapitalGainCents + preferredIncomeCents;
+  const adjustedGrossIncomeCents = maxZero(grossIncomeCents - halfSelfEmploymentTaxDeductionCents);
+
+  if (qualifiedTipIncomeCents > 0) {
+    const tipEmployerCounts: Record<W2Recipient, Set<string>> = { primary: new Set<string>(), spouse: new Set<string>() };
+    for (const classified of classifiedRecords) {
+      if (classified.qualifiedTipIncomeCents > 0) tipEmployerCounts[classified.record.recipient].add(classified.record.employerId);
+      if (classified.qualifiedTipIncomeCents > classified.record.box7SocialSecurityTipsCents) {
+        blockers.push(`${classified.record.id}: qualified employee tips exceed Form W-2 box 7 in the single-employer W-2 scope.`);
+      }
+    }
+    if (tipEmployerCounts.primary.size > 1 || tipEmployerCounts.spouse.size > 1) {
+      blockers.push('Qualified tips from more than one employer require the Schedule 1-A multi-employer instructions and are not approximated.');
+    }
+    if (input.filingStatus !== 'married_separately' && qualifiedTipRecipients.has('primary') && !input.primaryHasValidEmploymentSsn) {
+      blockers.push('Qualified-tip deduction requires a valid employment Social Security number.');
+    }
+  }
+  const qualifiedTipDeductionCents = calculateSchedule1APhaseoutDeduction(
+    qualifiedTipIncomeCents,
+    2_500_000,
+    adjustedGrossIncomeCents,
+    input.filingStatus,
+    blockers,
+    'Qualified-tip deduction',
+    annualRules,
+  );
+  const qualifiedOvertimeDeductionCents = calculateSchedule1APhaseoutDeduction(
+    qualifiedOvertimeCompensationCents,
+    input.filingStatus === 'married_jointly' ? 2_500_000 : 1_250_000,
+    adjustedGrossIncomeCents,
+    input.filingStatus,
+    blockers,
+    'Qualified-overtime deduction',
+    annualRules,
+  );
+  const enhancedSeniorDeductionCents = calculateEnhancedSeniorDeductionCents(input, adjustedGrossIncomeCents, annualRules, blockers);
+  const saltDeductionCents = calculateSaltDeductionCents(input, adjustedGrossIncomeCents, annualRules, blockers);
+  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+
+  const standardDeductionCents = calculateStandardDeductionCents(input, annualRules, blockers);
+  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+  const itemizedDeductionCents = saltDeductionCents;
+  const standardOrItemizedDeductionCents = Math.max(standardDeductionCents, itemizedDeductionCents);
+  const schedule1ADeductionsCents = qualifiedTipDeductionCents + qualifiedOvertimeDeductionCents + enhancedSeniorDeductionCents;
+  const taxableIncomeBeforeQbiCents = maxZero(adjustedGrossIncomeCents - standardOrItemizedDeductionCents - schedule1ADeductionsCents);
+  const qbiDeductionCents = calculateQbiDeductionCents(input, taxableIncomeBeforeQbiCents, preferredIncomeCents, annualRules, blockers);
+  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+  const taxableIncomeCents = maxZero(taxableIncomeBeforeQbiCents - qbiDeductionCents);
+  const ordinaryTaxableIncomeCents = maxZero(taxableIncomeCents - preferredIncomeCents);
+  const regularIncomeTaxBeforeCreditsCents = calculateOrdinaryIncomeTaxCents(ordinaryTaxableIncomeCents, input.filingStatus, annualRules) + calculatePreferredIncomeTaxCents(Math.min(preferredIncomeCents, taxableIncomeCents), ordinaryTaxableIncomeCents, input.filingStatus, annualRules);
+  const childTaxCreditCents = calculateChildTaxCreditCents(input, adjustedGrossIncomeCents, regularIncomeTaxBeforeCreditsCents, annualRules, blockers);
+  const earnedIncomeCreditCents = calculateMaximumBandEitcCents(input, adjustedGrossIncomeCents, annualRules, blockers);
+  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+  const federalIncomeTaxAfterCreditsCents = maxZero(regularIncomeTaxBeforeCreditsCents - childTaxCreditCents);
+
+  const additionalMedicareThresholdCents = annualRules.additionalMedicareThresholdCents[input.filingStatus];
+  const additionalMedicareWagesCents = maxZero(medicareWagesCents - additionalMedicareThresholdCents);
+  const additionalMedicareSeIncomeCents = maxZero(
+    medicareWagesCents + selfEmploymentNetEarningsCents - additionalMedicareThresholdCents,
+  ) - additionalMedicareWagesCents;
+  const additionalMedicareTaxCents = percentOf(additionalMedicareWagesCents + additionalMedicareSeIncomeCents, ADDITIONAL_MEDICARE_RATE.numerator, ADDITIONAL_MEDICARE_RATE.denominator);
+  const regularMedicareWithholdingCents = sumCents(classifiedRecords.map(({ record }) =>
+    percentOf(record.box5MedicareWagesCents, MEDICARE_RATE.numerator, MEDICARE_RATE.denominator),
+  ));
+  if (medicareTaxWithheldCents < regularMedicareWithholdingCents) {
+    return unableToCalculate('needs_review', ['Form W-2 box 6 is below the regular Medicare calculation; uncollected tax or payroll rounding needs a dedicated Form 8959 reconciliation input.']);
+  }
+  const additionalMedicareTaxWithheldCents = medicareTaxWithheldCents - regularMedicareWithholdingCents;
+
+  const netInvestmentIncomeCents = input.netInvestmentIncomeCents ?? 0;
+  const niitThresholdCents = annualRules.additionalMedicareThresholdCents[input.filingStatus];
+  const netInvestmentIncomeTaxCents = percentOf(
+    Math.min(netInvestmentIncomeCents, maxZero(adjustedGrossIncomeCents - niitThresholdCents)),
+    38,
+    1000,
+  );
+  const returnTaxCents = federalIncomeTaxAfterCreditsCents + selfEmploymentTaxCents + additionalMedicareTaxCents + netInvestmentIncomeTaxCents;
+  const totalPaymentsCents = federalIncomeTaxWithheldCents + additionalMedicareTaxWithheldCents + excessSocialSecurityCreditCents + earnedIncomeCreditCents + (input.estimatedTaxPaymentsCents ?? 0);
+  const balanceAfterPaymentsCents = returnTaxCents - totalPaymentsCents;
+  const outputs: FederalW2AccuracyOutputs = {
+    federalTaxableWagesCents,
+    socialSecurityWagesCents,
+    medicareWagesCents,
+    additionalMedicareWagesCents,
+    federalIncomeTaxWithheldCents,
+    socialSecurityTaxWithheldCents,
+    medicareTaxWithheldCents,
+    additionalMedicareTaxWithheldCents,
+    employeeSocialSecurityTaxCents,
+    employeeMedicareTaxCents,
+    excessSocialSecurityCreditCents,
+    employerRefundRequiredForExcessSocialSecurityCents,
+    qualifiedTipIncomeCents,
+    qualifiedTipDeductionCents,
+    grossOvertimeCompensationCents,
+    qualifiedOvertimeCompensationCents,
+    qualifiedOvertimeDeductionCents,
+    scheduleCNetProfitCents,
+    selfEmploymentNetEarningsCents,
+    selfEmploymentTaxCents,
+    halfSelfEmploymentTaxDeductionCents,
+    qbiDeductionCents,
+    saltDeductionCents,
+    standardOrItemizedDeductionCents,
+    enhancedSeniorDeductionCents,
+    adjustedGrossIncomeCents,
+    schedule1ADeductionsCents,
+    taxableIncomeBeforeQbiCents,
+    taxableIncomeCents,
+    regularIncomeTaxBeforeCreditsCents,
+    childTaxCreditCents,
+    earnedIncomeCreditCents,
+    federalIncomeTaxAfterCreditsCents,
+    additionalMedicareTaxCents,
+    netInvestmentIncomeTaxCents,
+    returnTaxCents,
+    employeePayrollTaxCents: employeeSocialSecurityTaxCents + employeeMedicareTaxCents + additionalMedicareTaxCents,
+    totalPaymentsCents,
+    balanceDueCents: maxZero(balanceAfterPaymentsCents),
+    refundCents: maxZero(-balanceAfterPaymentsCents),
+  };
+  if (annualRules.planningYearOnly) {
+    warnings.push('Tax year 2026 is an in-progress planning year. This result is not a filed-return determination and must be reconciled to final 2026 forms and year-end payroll facts.');
+  }
+  const trace = createTrace(input, outputs, annualRules, warnings);
+  const planningBlockers = annualRules.planningYearOnly
+    ? ['Tax year 2026 remains a planning-year result until final 2026 return instructions and complete year-end W-2 facts are available.']
+    : [];
+  return deepFreeze({ status: annualRules.planningYearOnly ? 'needs_review' : 'supported', outputs: deepFreeze(outputs), blockers: planningBlockers, warnings, trace });
+}
+
+/** The evidence assessment is separated from an internal deterministic calculation. */
+export function assessFederalW2AccuracySupport(input: FederalW2AccuracyInput): TaxCalculationSupportAssessment {
+  const calculation = calculateFederalW2Accuracy(input);
+  if (calculation.status === 'unsupported') {
+    return { band: 'unsupported', reasons: [...calculation.blockers] };
+  }
+  if (calculation.status === 'needs_review') {
+    return { band: 'needs_review', reasons: [...calculation.blockers] };
+  }
+  return {
+    band: 'limited',
+    reasons: [
+      'The 2025 W-2 calculation trace is deterministic and source-mapped, but the rule package remains in TAOS review pending independent tax, engineering, and release approvals.',
+      ...calculation.warnings,
+    ],
+  };
+}
+
+function outputRecord(outputs: FederalW2AccuracyOutputs): Readonly<Record<string, number>> {
+  return { ...outputs };
+}
+
+/** Adapts the typed W-2 calculation to the generic TAOS scenario runner. */
+export const federalW2AccuracyScenarioEngine: TaxScenarioEngine = {
+  id: FEDERAL_W2_ACCURACY_ENGINE_ID,
+  calculate(scenario: TaxScenario): TaxScenarioCalculation {
+    if (!isFederalW2Input(scenario.input)) {
+      return {
+        status: 'unsupported',
+        outputs: {},
+        intermediates: {},
+        warnings: [],
+        unsupportedReasons: ['Scenario input is not a federal W-2 accuracy input object.'],
+      };
+    }
+    if (scenario.taxYear !== scenario.input.taxYear) {
+      return {
+        status: 'unsupported',
+        outputs: {},
+        intermediates: {},
+        warnings: [],
+        unsupportedReasons: ['Scenario tax year does not match the federal W-2 calculation input tax year.'],
+      };
+    }
+    if (scenario.jurisdiction.country !== 'US' || scenario.jurisdiction.stateCode) {
+      return {
+        status: 'unsupported',
+        outputs: {},
+        intermediates: {},
+        warnings: [],
+        unsupportedReasons: ['The W-2 accuracy engine supports U.S. federal scenarios only.'],
+      };
+    }
+    if (scenario.taxpayer.filingStatus !== scenario.input.filingStatus) {
+      return {
+        status: 'unsupported',
+        outputs: {},
+        intermediates: {},
+        warnings: [],
+        unsupportedReasons: ['Scenario taxpayer filing status does not match the W-2 calculation input.'],
+      };
+    }
+    const calculation = calculateFederalW2Accuracy(scenario.input);
+    if (calculation.status !== 'supported') {
+      return {
+        status: 'unsupported',
+        outputs: {},
+        intermediates: {},
+        warnings: [...calculation.warnings],
+        unsupportedReasons: [...calculation.blockers],
+      };
+    }
+    return {
+      status: 'supported',
+      outputs: outputRecord(calculation.outputs),
+      intermediates: Object.fromEntries(
+        calculation.trace?.intermediateValues
+          .filter((value): value is TaxTraceValue & { amountCents: number } => value.amountCents !== undefined)
+          .map((value) => [value.key, value.amountCents]) ?? [],
+      ),
+      trace: calculation.trace,
+      warnings: [...calculation.warnings],
+      unsupportedReasons: [],
+    };
+  },
+};
+
+export function validateFederalW2RulePackage(): readonly string[] {
+  const errors: string[] = [];
+  const authorityIds = new Set(FEDERAL_W2_2025_AUTHORITIES.map((authority) => authority.id));
+  const ruleIds = new Set<string>();
+  for (const definition of FEDERAL_W2_2025_RULES) {
+    if (ruleIds.has(definition.id)) errors.push(`Duplicate W-2 rule ID ${definition.id}.`);
+    ruleIds.add(definition.id);
+    for (const authorityId of definition.authorityIds) {
+      if (!authorityIds.has(authorityId)) errors.push(`W-2 rule ${definition.id} references missing authority ${authorityId}.`);
+    }
+    for (const dependency of definition.dependencies) {
+      if (!ruleIds.has(dependency) && !FEDERAL_W2_2025_RULES.some((ruleDefinition) => ruleDefinition.id === dependency)) {
+        errors.push(`W-2 rule ${definition.id} references missing dependency ${dependency}.`);
+      }
+    }
+  }
+  if (FEDERAL_W2_2025_RULE_PACKAGE.ruleIds.length !== FEDERAL_W2_2025_RULES.length) {
+    errors.push('W-2 rule package does not contain every executable W-2 rule.');
+  }
+  return errors;
+}
+
+/** Validates every annual package; the 2025 export remains for compatibility. */
+export function validateFederalW2AnnualRulePackages(): readonly string[] {
+  const errors: string[] = [];
+  const packages: readonly [SupportedFederalW2AccuracyTaxYear, readonly TaxAuthorityCitation[], readonly TaxRuleDefinition[], TaxRulePackageManifest][] = [
+    [2024, FEDERAL_W2_2024_AUTHORITIES, FEDERAL_W2_2024_RULES, FEDERAL_W2_2024_RULE_PACKAGE],
+    [2025, FEDERAL_W2_2025_AUTHORITIES, FEDERAL_W2_2025_RULES, FEDERAL_W2_2025_RULE_PACKAGE],
+    [2026, FEDERAL_W2_2026_AUTHORITIES, FEDERAL_W2_2026_RULES, FEDERAL_W2_2026_RULE_PACKAGE],
+  ];
+  for (const [taxYear, authorities, rules, rulePackage] of packages) {
+    const authorityIds = new Set(authorities.map((authority) => authority.id));
+    const ruleIds = new Set(rules.map((definition) => definition.id));
+    for (const definition of rules) {
+      if (definition.taxYear !== taxYear) errors.push(`W-2 rule ${definition.id} has the wrong tax year.`);
+      for (const authorityId of definition.authorityIds) {
+        if (!authorityIds.has(authorityId)) errors.push(`W-2 rule ${definition.id} references missing authority ${authorityId}.`);
+      }
+      for (const dependency of definition.dependencies) {
+        if (!ruleIds.has(dependency)) errors.push(`W-2 rule ${definition.id} references missing dependency ${dependency}.`);
+      }
+    }
+    if (rulePackage.ruleIds.length !== rules.length) errors.push(`W-2 ${taxYear} rule package does not contain every executable rule.`);
+    if (rulePackage.taxYear !== taxYear) errors.push(`W-2 rule package has the wrong tax year for ${taxYear}.`);
+  }
+  return errors;
+}
