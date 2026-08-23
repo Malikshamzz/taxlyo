@@ -14,14 +14,14 @@ export function OAuthButtons() {
   const searchParams = useSearchParams();
   const supabase = useMemo(() => createClient(), []);
 
-  const handleOAuthLogin = async (provider: 'google' | 'github') => {
-    setIsLoading(provider);
+  const handleOAuthLogin = async () => {
+    setIsLoading('google');
     setAuthError(null);
     const nextPath = sanitizeRedirectPath(searchParams.get('redirect'));
     const redirectUrl = getAuthCallbackUrl(nextPath);
 
     const { error } = await supabase.auth.signInWithOAuth({
-      provider,
+      provider: 'google',
       options: {
         redirectTo: redirectUrl,
       },
@@ -40,24 +40,15 @@ export function OAuthButtons() {
           <AlertDescription>{authError}</AlertDescription>
         </Alert>
       )}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <Button
           variant="outline"
           type="button"
-          onClick={() => handleOAuthLogin('google')}
+          onClick={handleOAuthLogin}
           disabled={!!isLoading}
         >
           {isLoading === 'google' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Google
-        </Button>
-        <Button
-          variant="outline"
-          type="button"
-          onClick={() => handleOAuthLogin('github')}
-          disabled={!!isLoading}
-        >
-          {isLoading === 'github' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          GitHub
+          Continue with Google
         </Button>
       </div>
     </div>

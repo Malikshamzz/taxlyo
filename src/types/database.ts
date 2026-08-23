@@ -1705,6 +1705,30 @@ export interface Database {
         Args: { profile_id: string }
         Returns: boolean
       }
+      save_tax_w2_record: {
+        Args: {
+          p_tax_profile_id: string
+          p_record_id: string | null
+          p_employer_id: string
+          p_employment_relationship_id: string
+          p_recipient: 'primary' | 'spouse'
+          p_reporting_status: 'original' | 'corrected_replacement'
+          p_corrects_w2_id: string | null
+          p_box1_federal_taxable_wages_cents: number
+          p_box2_federal_income_tax_withheld_cents: number
+          p_box3_social_security_wages_cents: number
+          p_box4_social_security_tax_withheld_cents: number
+          p_box5_medicare_wages_cents: number
+          p_box6_medicare_tax_withheld_cents: number
+          p_box7_social_security_tips_cents: number
+          p_compensation_lines: Json
+          p_supplemental_withholding_method: 'aggregate' | 'flat_rate' | 'other' | null
+          p_data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported'
+          p_source_document_reference: string | null
+          p_metadata?: Json
+        }
+        Returns: Database['public']['Tables']['tax_w2_records']['Row']
+      }
       can_access_business_entity: {
         Args: { entity_id: string }
         Returns: boolean

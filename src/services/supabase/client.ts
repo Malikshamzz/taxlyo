@@ -1,13 +1,9 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { Database } from '@/types/database';
+import { getSupabasePublicConfig } from './validate';
 
 export function createClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseKey) {
-    throw new Error('Supabase public environment variables are required.');
-  }
+  const { url: supabaseUrl, key: supabaseKey } = getSupabasePublicConfig();
 
   return createBrowserClient<Database>(supabaseUrl, supabaseKey, {
     cookieOptions: {

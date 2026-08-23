@@ -100,15 +100,16 @@ CREATE TRIGGER tr_tax_w2_records_updated_at
 ALTER TABLE public.tax_w2_records ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.tax_w2_records FROM anon;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tax_w2_records TO authenticated;
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.tax_w2_records FROM authenticated;
+GRANT SELECT ON TABLE public.tax_w2_records TO authenticated;
 
 DROP POLICY IF EXISTS tax_w2_records_access ON public.tax_w2_records;
-CREATE POLICY tax_w2_records_access
+DROP POLICY IF EXISTS tax_w2_records_select ON public.tax_w2_records;
+CREATE POLICY tax_w2_records_select
   ON public.tax_w2_records
-  FOR ALL
+  FOR SELECT
   TO authenticated
-  USING (public.can_access_tax_profile(tax_profile_id))
-  WITH CHECK (public.can_access_tax_profile(tax_profile_id));
+  USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
 
 COMMENT ON TABLE public.tax_w2_records IS
   'Phase 2 Form W-2 boxes and compensation-ledger facts. Values are owner-scoped by tax profile and never inferred from a generic income total.';
@@ -118,8 +119,9 @@ COMMENT ON COLUMN public.tax_w2_records.corrects_w2_id IS
   'The original W-2 replaced by this W-2c-equivalent record; the trigger requires the same tax profile.';
 
 -- Keep the existing income module and the detailed W-2 module synchronized in
--- one transaction. SECURITY INVOKER means RLS remains effective for the
--- caller; the function verifies profile access before either write occurs.
+-- one transaction. This tightly scoped SECURITY DEFINER function is the only
+-- write capability: it verifies auth.uid() and profile access before either
+-- write occurs, and direct table INSERT/UPDATE/DELETE grants are revoked.
 CREATE OR REPLACE FUNCTION public.save_tax_w2_record(
   p_tax_profile_id uuid,
   p_record_id uuid,
@@ -143,7 +145,7 @@ CREATE OR REPLACE FUNCTION public.save_tax_w2_record(
 )
 RETURNS public.tax_w2_records
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
@@ -151,7 +153,7 @@ DECLARE
   v_tax_year integer;
   v_record public.tax_w2_records;
 BEGIN
-  IF NOT public.can_access_tax_profile(p_tax_profile_id) THEN
+  IF (SELECT auth.uid()) IS NULL OR NOT public.can_access_tax_profile(p_tax_profile_id) THEN
     RAISE EXCEPTION 'You do not have access to this tax profile.' USING ERRCODE = '42501';
   END IF;
 

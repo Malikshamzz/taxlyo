@@ -503,6 +503,21 @@ export const FEDERAL_W2_2024_AUTHORITIES: readonly TaxAuthorityCitation[] = deep
     canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040sca--2024.pdf', locator: 'Line 5e, state and local tax deduction limit', jurisdiction: FEDERAL_JURISDICTION,
     publishedAt: '2024-12-01', retrievedAt: '2026-08-15', contentSha256: 'a8d762028c317629e841e4b600a1f6d55b41a9b778bce7e07726205187d3a599',
   },
+  {
+    id: 'irs.form-8995-instructions.2024', authorityType: 'irs_form_instruction', title: 'Instructions for Form 8995, Qualified Business Income Deduction, tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8995--2024.pdf', locator: 'Purpose, taxable-income limitation, and QBI limitation', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-12-01', retrievedAt: '2026-08-16', contentSha256: 'fb99c8d2a74b4fcbd7cd6fd085e4733dcb40dfaa167121c5f7a6e69a1a16eb95',
+  },
+  {
+    id: 'irs.form-8960-instructions.2024', authorityType: 'irs_form_instruction', title: 'Instructions for Form 8960, Net Investment Income Tax, tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8960--2024.pdf', locator: 'Line 14 threshold and line 17 NIIT computation', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-12-01', retrievedAt: '2026-08-16', contentSha256: 'b2befeae2ec440ab3475e8ebad50df87a308a26512c989c8f9301938a14cb9a9',
+  },
+  {
+    id: 'irs.schedule-8812-instructions.2024', authorityType: 'irs_form_instruction', title: 'Instructions for Schedule 8812 (Form 1040), tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040s8--2024.pdf', locator: 'Child Tax Credit amount, SSN requirements, and phaseout', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-12-01', retrievedAt: '2026-08-16', contentSha256: '90a5507b485f6e8c5ebb7aaaca0d9f999a0ad709269ac22c48320992d25f8d60',
+  },
 ]);
 
 export const FEDERAL_W2_2026_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
@@ -550,10 +565,18 @@ function annualRule(
 
 function createAnnualW2Rules(
   taxYear: 2024 | 2026,
-  authority: { readonly wage: string; readonly inflation: string; readonly medicare?: string; readonly salt?: string },
+  authority: {
+    readonly wage: string;
+    readonly inflation: string;
+    readonly medicare?: string;
+    readonly salt?: string;
+    readonly qbi?: string;
+    readonly niit?: string;
+    readonly ctc?: string;
+  },
 ): readonly TaxRuleDefinition[] {
   const root = `federal.${taxYear}.w2`;
-  return deepFreeze([
+  const rules: TaxRuleDefinition[] = [
     annualRule(taxYear, 'corrected-w2-resolution', [authority.wage], [], 'w2c-replacement-resolution-v1'),
     annualRule(taxYear, 'compensation-classification', [authority.wage], [`${root}.corrected-w2-resolution`], 'w2-box-classification-v1'),
     annualRule(taxYear, 'social-security-wage-base', [authority.wage], [`${root}.compensation-classification`], 'per-recipient-wage-base-v1'),
@@ -561,11 +584,21 @@ function createAnnualW2Rules(
     annualRule(taxYear, 'additional-medicare', authority.medicare ? [authority.medicare] : [authority.wage], [`${root}.compensation-classification`], 'form-8959-wage-and-se-coordination-v1'),
     annualRule(taxYear, 'standard-deduction-and-rate-table', [authority.inflation], [], `${taxYear}-rate-table-and-deduction-v1`),
     annualRule(taxYear, 'salt', authority.salt ? [authority.salt] : [authority.inflation], [], 'schedule-a-salt-cap-and-phaseout-v1'),
-  ]);
+  ];
+  if (authority.qbi && authority.niit && authority.ctc) {
+    rules.push(
+      annualRule(taxYear, 'qbi-simple-computation', [authority.qbi], [`${root}.standard-deduction-and-rate-table`], 'form-8995-simple-computation-v1'),
+      annualRule(taxYear, 'niit', [authority.niit], [], 'form-8960-niit-v1'),
+      annualRule(taxYear, 'child-tax-credit', [authority.ctc], [`${root}.standard-deduction-and-rate-table`], 'schedule-8812-nonrefundable-ctc-v1'),
+      annualRule(taxYear, 'eitc-max-band', [authority.inflation], [`${root}.standard-deduction-and-rate-table`], `${taxYear}-eitc-max-band-v1`),
+    );
+  }
+  return deepFreeze(rules);
 }
 
 export const FEDERAL_W2_2024_RULES = createAnnualW2Rules(2024, {
   wage: 'irs.w2-w3-instructions.2024', medicare: 'irs.form-8959.2024', inflation: 'irs.rev-proc.2023-34', salt: 'irs.schedule-a-instructions.2024',
+  qbi: 'irs.form-8995-instructions.2024', niit: 'irs.form-8960-instructions.2024', ctc: 'irs.schedule-8812-instructions.2024',
 });
 export const FEDERAL_W2_2026_RULES = createAnnualW2Rules(2026, {
   wage: 'ssa.efw2.2026', inflation: 'irs.rev-proc.2025-32', salt: 'irs.rev-proc.2025-32',
@@ -643,6 +676,7 @@ interface FederalW2AnnualRules {
   readonly socialSecurityWageBaseCents: number;
   readonly supportsSchedule1A: boolean;
   readonly supportsEnhancedSeniorDeduction: boolean;
+  readonly supportsAdvancedForms: boolean;
   readonly salt: {
     readonly upperCapCents: number;
     readonly mfsUpperCapCents: number;
@@ -775,7 +809,7 @@ const FEDERAL_W2_ANNUAL_RULES: Readonly<Record<SupportedFederalW2AccuracyTaxYear
     additionalMedicareThresholdCents: ADDITIONAL_MEDICARE_THRESHOLD_CENTS,
     qbiSimpleLimitCents: { single: 19_195_000, married_jointly: 38_390_000, married_separately: 19_195_000, head_of_household: 19_195_000 },
     eitcMaximums: EITC_MAXIMUMS_2024, childTaxCreditPerChildCents: 200_000, socialSecurityWageBaseCents: 16_860_000,
-    supportsSchedule1A: false, supportsEnhancedSeniorDeduction: false,
+    supportsSchedule1A: false, supportsEnhancedSeniorDeduction: false, supportsAdvancedForms: true,
     salt: { upperCapCents: 1_000_000, mfsUpperCapCents: 500_000, floorCents: 1_000_000, mfsFloorCents: 500_000, phaseoutThresholdCents: null, mfsPhaseoutThresholdCents: null },
     planningYearOnly: false,
   },
@@ -784,7 +818,7 @@ const FEDERAL_W2_ANNUAL_RULES: Readonly<Record<SupportedFederalW2AccuracyTaxYear
     additionalStandardDeductionCents: { unmarriedOrHead: 200_000, married: 160_000 }, capitalGainsThresholdsCents: CAPITAL_GAINS_THRESHOLDS_CENTS_2025,
     additionalMedicareThresholdCents: ADDITIONAL_MEDICARE_THRESHOLD_CENTS, qbiSimpleLimitCents: QBI_SIMPLE_LIMIT_CENTS_2025,
     eitcMaximums: EITC_MAXIMUMS_2025, childTaxCreditPerChildCents: 220_000, socialSecurityWageBaseCents: 17_610_000,
-    supportsSchedule1A: true, supportsEnhancedSeniorDeduction: true,
+    supportsSchedule1A: true, supportsEnhancedSeniorDeduction: true, supportsAdvancedForms: true,
     salt: { upperCapCents: 4_000_000, mfsUpperCapCents: 2_000_000, floorCents: 1_000_000, mfsFloorCents: 500_000, phaseoutThresholdCents: 50_000_000, mfsPhaseoutThresholdCents: 25_000_000 },
     planningYearOnly: false,
   },
@@ -796,7 +830,7 @@ const FEDERAL_W2_ANNUAL_RULES: Readonly<Record<SupportedFederalW2AccuracyTaxYear
     additionalMedicareThresholdCents: ADDITIONAL_MEDICARE_THRESHOLD_CENTS,
     qbiSimpleLimitCents: { single: 20_175_000, married_jointly: 40_350_000, married_separately: 20_175_000, head_of_household: 20_175_000 },
     eitcMaximums: null, childTaxCreditPerChildCents: null, socialSecurityWageBaseCents: 18_450_000,
-    supportsSchedule1A: false, supportsEnhancedSeniorDeduction: false,
+    supportsSchedule1A: false, supportsEnhancedSeniorDeduction: false, supportsAdvancedForms: false,
     salt: { upperCapCents: 4_040_000, mfsUpperCapCents: 2_020_000, floorCents: 1_000_000, mfsFloorCents: 500_000, phaseoutThresholdCents: 50_500_000, mfsPhaseoutThresholdCents: 25_250_000 },
     planningYearOnly: true,
   },
@@ -1186,6 +1220,10 @@ function calculateQbiDeductionCents(
 ): number {
   const businesses = input.scheduleCBusinesses ?? [];
   if (businesses.length === 0) return 0;
+  if (!annualRules.supportsAdvancedForms) {
+    blockers.push(`The ${annualRules.taxYear} Form 8995 package is not yet approved for this engine.`);
+    return 0;
+  }
   if (taxableIncomeBeforeQbiCents > annualRules.qbiSimpleLimitCents[input.filingStatus]) {
     blockers.push(`QBI above the ${annualRules.taxYear} Form 8995 simple-computation taxable-income limit requires Form 8995-A facts.`);
     return 0;
@@ -1357,6 +1395,9 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
   if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
 
   const businesses = input.scheduleCBusinesses ?? [];
+  if (!annualRules.supportsAdvancedForms && (businesses.length > 0 || (input.netInvestmentIncomeCents ?? 0) > 0)) {
+    blockers.push(`The ${annualRules.taxYear} Schedule SE/Form 8960 package is not yet approved for this engine.`);
+  }
   const businessByRecipient: Record<W2Recipient, FederalW2ScheduleCBusiness[]> = { primary: [], spouse: [] };
   const businessIds = new Set<string>();
   for (const business of businesses) {

@@ -1,5 +1,3 @@
-import type { User } from '@supabase/supabase-js';
-
 export const SUPER_ADMIN_EMAIL = 'malik.shamzz@gmail.com';
 export const SUPER_ADMIN_PHONE = '+923068498004';
 
@@ -18,6 +16,16 @@ export const ASSIGNABLE_ADMIN_ROLES = [
 
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 export type AssignableAdminRole = (typeof ASSIGNABLE_ADMIN_ROLES)[number];
+
+/**
+ * The minimum verified identity shape needed for route-level RBAC. Both a
+ * Supabase Auth User and a verified JWT claim set satisfy this contract.
+ */
+export type AdminIdentity = {
+  email?: string | null;
+  phone?: string | null;
+  app_metadata?: { role?: unknown } | null;
+};
 
 export const ROUTE_PERMISSIONS: Record<string, readonly AdminRole[]> = {
   '/ms-admin': ['super-admin'],
@@ -66,7 +74,7 @@ export function normalizePakistanPhone(phone?: string | null): string | null {
   return null;
 }
 
-export function isPermanentSuperAdmin(user: Pick<User, 'email' | 'phone'> | null | undefined) {
+export function isPermanentSuperAdmin(user: AdminIdentity | null | undefined) {
   if (!user) return false;
 
   const emailMatches = user.email?.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
@@ -75,7 +83,7 @@ export function isPermanentSuperAdmin(user: Pick<User, 'email' | 'phone'> | null
   return emailMatches || phoneMatches;
 }
 
-export function getAdminRole(user: User | null | undefined): AdminRole | null {
+export function getAdminRole(user: AdminIdentity | null | undefined): AdminRole | null {
   if (!user) return null;
   if (isPermanentSuperAdmin(user)) return 'super-admin';
 

@@ -7,7 +7,7 @@ import {
   getRoleDefaultPath,
 } from "@/lib/auth/admin-rbac";
 
-const PROTECTED_ROUTES = [
+export const PROTECTED_ROUTES = [
   "/dashboard",
   "/ms-admin",
   "/settings",
@@ -24,7 +24,7 @@ const PROTECTED_ROUTES = [
   "/onboarding",
 ];
 
-const AUTH_REDIRECT_ROUTES = [
+export const AUTH_REDIRECT_ROUTES = [
   "/auth/login",
   "/auth/register",
   "/auth/forgot-password",
@@ -36,10 +36,29 @@ const AUTH_REDIRECT_ROUTES = [
   "/verify-email",
 ];
 
-const SESSION_CACHE_HEADERS = ["cache-control", "expires", "pragma"];
+const SESSION_AND_SECURITY_HEADERS = [
+  "cache-control",
+  "expires",
+  "pragma",
+  "content-security-policy",
+  "x-content-type-options",
+  "x-frame-options",
+  "referrer-policy",
+  "permissions-policy",
+];
 
-function matchesRoute(pathname: string, route: string) {
+export function matchesRoute(pathname: string, route: string) {
   return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+export function isProtectedPath(pathname: string) {
+  return PROTECTED_ROUTES.some((route) => matchesRoute(pathname, route));
+}
+
+export function hasAuthenticatedSupabaseClaims(
+  claims: { sub?: string; role?: string; is_anonymous?: boolean } | null | undefined,
+) {
+  return Boolean(claims?.sub && claims.role === "authenticated" && !claims.is_anonymous);
 }
 
 function copySessionResponse(source: NextResponse, target: NextResponse) {
@@ -47,7 +66,7 @@ function copySessionResponse(source: NextResponse, target: NextResponse) {
     target.cookies.set(name, value, options);
   });
 
-  SESSION_CACHE_HEADERS.forEach((header) => {
+  SESSION_AND_SECURITY_HEADERS.forEach((header) => {
     const value = source.headers.get(header);
     if (value) target.headers.set(header, value);
   });
@@ -55,23 +74,24 @@ function copySessionResponse(source: NextResponse, target: NextResponse) {
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const isProtectedRoute = PROTECTED_ROUTES.some((route) => matchesRoute(pathname, route));
+  const isProtectedRoute = isProtectedPath(pathname);
 
   try {
-    const { response, user } = await updateSession(request);
+    const { response, claims } = await updateSession(request);
+    const hasAuthenticatedUser = hasAuthenticatedSupabaseClaims(claims);
 
     let redirectUrl: URL | null = null;
     const isAuthRedirectRoute = AUTH_REDIRECT_ROUTES.some((route) => matchesRoute(pathname, route));
 
-    if (isProtectedRoute && !user) {
+    if (isProtectedRoute && !hasAuthenticatedUser) {
       redirectUrl = new URL("/auth/login", request.url);
       redirectUrl.searchParams.set("redirect", sanitizeRedirectPath(`${pathname}${search}`));
-    } else if (isAuthRedirectRoute && user) {
+    } else if (isAuthRedirectRoute && hasAuthenticatedUser) {
       const nextPath = sanitizeRedirectPath(request.nextUrl.searchParams.get("redirect"), "/dashboard");
       redirectUrl = new URL(nextPath, request.url);
-    } else if (pathname.startsWith('/ms-admin') && user) {
+    } else if (pathname.startsWith('/ms-admin') && hasAuthenticatedUser) {
       // Admin RBAC Check
-      const role = getAdminRole(user);
+      const role = getAdminRole(claims);
       if (!role) {
         redirectUrl = new URL('/dashboard', request.url);
       } else {
