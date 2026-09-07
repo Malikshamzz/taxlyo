@@ -71,7 +71,7 @@ function scenarioForDraft(draft: FederalAdjustmentsScenarioDraft): TaxScenario<F
     title: draft.title,
     status: 'required' as const,
     taxYear: draft.input.taxYear,
-    jurisdiction: { country: 'US' },
+    jurisdiction: { country: 'US' as const },
     taxpayer: taxpayer(draft.input),
     input: draft.input,
     expected: expectedResults,
@@ -82,7 +82,7 @@ function scenarioForDraft(draft: FederalAdjustmentsScenarioDraft): TaxScenario<F
       domain: 'federal-deductions-and-adjustments',
       tags: draft.tags,
     },
-    boundary: draft.boundary,
+    boundary: draft.boundary ?? { dimension: 'none', relation: 'not_applicable' },
     engineId: FEDERAL_ADJUSTMENTS_ACCURACY_ENGINE_ID,
   };
 

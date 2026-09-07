@@ -42,6 +42,8 @@ export interface SimulationEngineResult {
   riskLevel: 'low' | 'medium' | 'high';
   projections: {
     quarterlyPaymentSchedule: EstimatedQuarterlyPayment[];
+    paymentDeterminationStatus: "needs_review";
+    paymentReviewReasons: readonly string[];
     annualForecast: AnnualForecastItem[];
   };
   comparisonData: {
@@ -123,7 +125,11 @@ export class SimulationEngine {
     });
 
     // 8. Quarterly Payments & Multi-Year Forecasts
-    const { paymentSchedule } = calculateQuarterlyEstimates({
+    const {
+      paymentSchedule,
+      determinationStatus,
+      reviewReasons,
+    } = calculateQuarterlyEstimates({
       projectedTaxLiability: totalTaxLiability,
       lastYearTaxLiability,
       grossIncome
@@ -185,6 +191,8 @@ export class SimulationEngine {
       riskLevel: savingsOpportunities.riskLevel,
       projections: {
         quarterlyPaymentSchedule: paymentSchedule,
+        paymentDeterminationStatus: determinationStatus,
+        paymentReviewReasons: reviewReasons,
         annualForecast
       },
       comparisonData: {

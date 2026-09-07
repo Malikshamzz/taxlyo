@@ -1,14 +1,22 @@
 import { DashboardShell, PageHeader } from "@/features/dashboard";
 import { StateCompareView } from "@/features/state-compare";
-
-import { getProfile } from "@/features/settings";
+import {
+  createTaxProfileNeedingReview,
+  getTaxProfileFromIntelligenceProfile,
+} from "@/features/dashboard";
+import { getTaxIntelligenceProfile } from "@/features/settings";
 
 export default async function StateComparePage() {
-  let profileData;
+  let taxProfile = createTaxProfileNeedingReview({
+    unreconciledTaxFacts: [
+      "The owner-scoped profile could not be loaded. State comparisons are not determined without it.",
+    ],
+  });
+
   try {
-    profileData = await getProfile();
+    taxProfile = getTaxProfileFromIntelligenceProfile(await getTaxIntelligenceProfile(2026));
   } catch {
-    profileData = null;
+    // Preserve the safe unresolved profile.
   }
 
   return (
@@ -18,7 +26,7 @@ export default async function StateComparePage() {
         title="Which state saves more?"
         description="Compare tax impact, savings delta, directional cost difference, and relocation-sensitive projections."
       />
-      <StateCompareView initialProfile={profileData} />
+      <StateCompareView initialProfile={taxProfile} />
     </DashboardShell>
   );
 }

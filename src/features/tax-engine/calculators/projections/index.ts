@@ -16,7 +16,12 @@ export function calculateProjections(
 ): TaxProjectionResult {
   const targetYear = new Date().getFullYear();
 
-  const { safeHarborTotal, paymentSchedule } = calculateQuarterlyEstimates({
+  const {
+    safeHarborTotal,
+    paymentSchedule,
+    determinationStatus,
+    reviewReasons,
+  } = calculateQuarterlyEstimates({
     projectedTaxLiability: baseResult.totalTaxLiability,
     lastYearTaxLiability,
     grossIncome: baseResult.grossIncome
@@ -54,6 +59,8 @@ export function calculateProjections(
     projectedEffectiveRate: baseResult.effectiveTaxRate,
     recommendedQuarterlyPayments: paymentSchedule,
     safeHarborPaymentTotal: safeHarborTotal,
+    paymentDeterminationStatus: determinationStatus,
+    paymentReviewReasons: reviewReasons,
     taxOptimizationRecommendations
   };
 }

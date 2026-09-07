@@ -194,7 +194,8 @@ export function runDiagnostics(): { passed: boolean; logs: string[] } {
 
     assert(simulationEngineResult.grossIncome === 120000, `SimulationEngine gross income should be $120,000, got: $${simulationEngineResult.grossIncome}`);
     assert(simulationEngineResult.estimatedTaxes.totalTaxLiability > 0, `SimulationEngine total tax liability should be positive, got: $${simulationEngineResult.estimatedTaxes.totalTaxLiability}`);
-    assert(simulationEngineResult.projections.quarterlyPaymentSchedule.length === 4, `SimulationEngine quarterly payment schedule should contain 4 periods, got: ${simulationEngineResult.projections.quarterlyPaymentSchedule.length}`);
+    assert(simulationEngineResult.projections.paymentDeterminationStatus === 'needs_review', 'SimulationEngine must not turn generic totals into a payment recommendation.');
+    assert(simulationEngineResult.projections.quarterlyPaymentSchedule.length === 0, `SimulationEngine payment schedule must stay empty until worksheet review, got: ${simulationEngineResult.projections.quarterlyPaymentSchedule.length}`);
     assert(simulationEngineResult.comparisonData.scenarioComparisons.length === 4, `SimulationEngine scenario comparisons should cover 4 entity structures, got: ${simulationEngineResult.comparisonData.scenarioComparisons.length}`);
     assert(simulationEngineResult.riskLevel === 'medium' || simulationEngineResult.riskLevel === 'low', 'SimulationEngine risk level calculation successful.');
 

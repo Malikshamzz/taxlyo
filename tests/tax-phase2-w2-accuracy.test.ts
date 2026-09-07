@@ -185,6 +185,33 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
     expect(credits.refundCents).toBe(376_281);
   });
 
+  it('uses the official 2025 MFS SALT worksheet order rather than phasing down the already-halved cap', () => {
+    const result = calculateFederalW2Accuracy({
+      taxYear: 2025,
+      filingStatus: 'married_separately',
+      mfsSpouseItemizes: false,
+      primaryHasValidEmploymentSsn: true,
+      w2Records: [{
+        id: 'mfs-salt-worksheet',
+        employerId: 'mfs-salt-employer',
+        employmentRelationshipId: 'mfs-salt-employment',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1FederalTaxableWagesCents: 30_000_000,
+        box2FederalIncomeTaxWithheldCents: 0,
+        box3SocialSecurityWagesCents: 17_610_000,
+        box4SocialSecurityTaxWithheldCents: 1_091_820,
+        box5MedicareWagesCents: 30_000_000,
+        box6MedicareTaxWithheldCents: 435_000,
+        box7SocialSecurityTipsCents: 0,
+      }],
+      itemizedDeductions: { stateAndLocalTaxPaidCents: 3_000_000 },
+    });
+
+    // Schedule A worksheet: (($40,000 - 30% × ($300,000 - $250,000)) / 2).
+    expect(result.outputs.saltDeductionCents).toBe(1_250_000);
+  });
+
   it('fails closed for out-of-package years and fact patterns that need a dedicated worksheet', () => {
     const outsideYear = calculateFederalW2Accuracy({
       ...scenarioInput('FED-W2-001'),

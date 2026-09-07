@@ -12,9 +12,11 @@ import { createCalculationTrace, type TraceableCalculation } from "./traceabilit
 import type { TaxProfile } from "./profile";
 
 export interface ProjectionServiceResult {
-  quarterlyPaymentAmount: number;
-  safeHarborTotal: number;
+  quarterlyPaymentAmount: number | null;
+  safeHarborTotal: number | null;
   paymentSchedule: EstimatedQuarterlyPayment[];
+  paymentDeterminationStatus: "needs_review";
+  paymentReviewReasons: readonly string[];
   annualForecast: AnnualForecastItem[];
 }
 
@@ -42,13 +44,17 @@ export class ProjectionService {
 
     return {
       result: {
-        ...quarterly,
+        quarterlyPaymentAmount: quarterly.quarterlyPaymentAmount,
+        safeHarborTotal: quarterly.safeHarborTotal,
+        paymentSchedule: quarterly.paymentSchedule,
+        paymentDeterminationStatus: quarterly.determinationStatus,
+        paymentReviewReasons: quarterly.reviewReasons,
         annualForecast,
       },
       trace: createCalculationTrace(profile, {
         formulas: [
           "Forecast income and deductions compound by the profile growth rate.",
-          "Quarterly estimates divide the annual safe harbor target across four periods.",
+          "Quarterly payment amounts are withheld until a source-reconciled estimated-tax worksheet is available.",
         ],
       }),
     };

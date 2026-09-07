@@ -24,7 +24,7 @@ export type AssignableAdminRole = (typeof ASSIGNABLE_ADMIN_ROLES)[number];
 export type AdminIdentity = {
   email?: string | null;
   phone?: string | null;
-  app_metadata?: { role?: unknown } | null;
+  app_metadata?: { role?: unknown; [key: string]: unknown } | null;
 };
 
 export const ROUTE_PERMISSIONS: Record<string, readonly AdminRole[]> = {

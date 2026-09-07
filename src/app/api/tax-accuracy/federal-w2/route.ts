@@ -170,14 +170,26 @@ function profileScopeBlockers(
   }
   const deductions = profile.deductions?.preferences;
   if (deductions) {
-    const unsupportedDeductionFields = [
-      deductions.mortgageInterestCents, deductions.charitableCashCents, deductions.charitableNoncashCents,
-      deductions.medicalExpensesCents, deductions.studentLoanInterestCents, deductions.educatorExpensesCents,
+    // A profile preference is not a Schedule A worksheet. In particular, the
+    // Phase 2 W-2 adapter cannot derive the verified tax-payment, election,
+    // modified-AGI, mortgage, charitable, casualty, and Form 4952 facts that
+    // Phase 5 needs. Do not turn a couple of preference fields into a false
+    // itemized deduction or let its standard-deduction replay look final.
+    const candidateScheduleAFields = [
+      deductions.stateLocalTaxesCents, deductions.propertyTaxesCents,
+      deductions.mortgageInterestCents, deductions.charitableCashCents,
+      deductions.charitableNoncashCents, deductions.medicalExpensesCents,
+    ];
+    if (candidateScheduleAFields.some((value) => value > 0)) {
+      blockers.push('The profile contains candidate Schedule A deduction facts. The Phase 5 Schedule A package is not release-approved, so this W-2 endpoint will not synthesize an itemized deduction or present its standard-deduction replay as a complete federal result.');
+    }
+    const unsupportedSchedule1AndBusinessDeductionFields = [
+      deductions.studentLoanInterestCents, deductions.educatorExpensesCents,
       deductions.homeOfficeDeductionCents, deductions.vehicleDeductionCents, deductions.travelDeductionCents,
       deductions.equipmentDeductionCents, deductions.otherBusinessDeductionCents,
       deductions.hsaContributionCents, deductions.fsaContributionCents,
     ];
-    if (unsupportedDeductionFields.some((value) => value > 0)) {
+    if (unsupportedSchedule1AndBusinessDeductionFields.some((value) => value > 0)) {
       blockers.push('The profile contains deduction facts outside the current Schedule A/Schedule 1 W-2 adapter and they will not be omitted silently.');
     }
   }
@@ -190,16 +202,6 @@ function profileScopeBlockers(
     blockers.push('A special tax situation is recorded on the profile and requires its dedicated federal form path before this result can be complete.');
   }
   return blockers;
-}
-
-function supportedItemizedDeductions(
-  profile: Awaited<ReturnType<typeof loadFullProfile>>,
-): FederalW2AccuracyInput['itemizedDeductions'] | undefined {
-  const preferences = profile.deductions?.preferences;
-  if (!preferences) return undefined;
-  const saltCents = preferences.stateLocalTaxesCents + preferences.propertyTaxesCents;
-  if (saltCents === 0) return undefined;
-  return { stateAndLocalTaxPaidCents: saltCents, otherItemizedDeductionsCents: 0 };
 }
 
 /**
@@ -251,19 +253,24 @@ export const GET = withApiSecurity(
       ...(spouseAge65OrOlder !== undefined ? { spouseAge65OrOlder } : {}),
       primaryIsBlind: profile.personal?.isBlind ?? false,
       ...(filingStatus === 'married_jointly' ? { spouseIsBlind: spouse?.isBlind ?? false } : {}),
-      ...(supportedItemizedDeductions(profile) ? { itemizedDeductions: supportedItemizedDeductions(profile) } : {}),
     };
     const calculation = calculateFederalW2Accuracy(calculationInput);
     const calculationSupport = assessFederalW2AccuracySupport(calculationInput);
-    const combinedBlockers = [...scopeBlockers, ...calculation.blockers];
-    const status = combinedBlockers.length > 0 ? 'needs_review' : calculation.status;
+    const combinedBlockers = [...new Set([...scopeBlockers, ...calculation.blockers])];
+    // Preserve a W-2-only replay for diagnostic visibility, but never allow
+    // the nested object to advertise a final/supported answer after the
+    // profile has supplied tax facts that the adapter intentionally excludes.
+    const calculationForResponse = combinedBlockers.length > 0
+      ? { ...calculation, status: 'needs_review' as const, blockers: combinedBlockers }
+      : calculation;
+    const status = calculationForResponse.status;
 
     return NextResponse.json({
       engine: { id: FEDERAL_W2_ACCURACY_ENGINE_ID, version: FEDERAL_W2_ACCURACY_ENGINE_VERSION },
       taxYear: payload.taxYear,
       status,
       profileBlockers: scopeBlockers,
-      calculation,
+      calculation: calculationForResponse,
       support: {
         band: combinedBlockers.length > 0 ? 'needs_review' : calculationSupport.band,
         reasons: combinedBlockers.length > 0 ? combinedBlockers : calculationSupport.reasons,

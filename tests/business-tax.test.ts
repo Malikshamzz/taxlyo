@@ -82,7 +82,11 @@ describe("business tax systems", () => {
 
     expect(result.profile.netBusinessProfit).toBe(187000);
     expect(result.ownerCompensation?.recommendedSalary).toBe(165600);
-    expect(result.quarterly.safeHarborTotal).toBe(33000);
+    expect(result.calculationScope).toMatchObject({ status: "planning_only", filingReady: false });
+    expect(result.quarterly.safeHarborTotal).toBeNull();
+    expect(result.quarterly.quarterlyPaymentAmount).toBeNull();
+    expect(result.quarterly.underpaymentRisk).toBe("needs_review");
+    expect(result.quarterly.paymentSchedule).toEqual([]);
     expect(result.entityComparisons).toHaveLength(4);
     expect(result.deductionRecommendations.length).toBeGreaterThan(0);
   });

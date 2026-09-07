@@ -16,7 +16,7 @@ export function ReportViewer({ report }: { report: EnterpriseReportBundle }) {
     void saveReportCache(report.exportManifest.cacheKey, report);
     trackProductEvent("report_generated", {
       type: report.reportType,
-      liability: summary.totalTaxLiability,
+      ...(summary.totalTaxLiability === null ? {} : { liability: summary.totalTaxLiability }),
     });
   }, [report, summary.totalTaxLiability]);
 
@@ -69,12 +69,20 @@ export function ReportViewer({ report }: { report: EnterpriseReportBundle }) {
           {shareStatus === "failed" && (
             <p className="text-xs text-destructive print:hidden">Unable to copy the share link in this browser.</p>
           )}
+          {!summary.filingReady && (
+            <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              {summary.disclosure}
+            </p>
+          )}
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <ReportStat label="Tax year" value={String(summary.taxYear)} />
           <ReportStat label="State" value={summary.state} />
-          <ReportStat label="Liability" value={`$${Math.round(summary.totalTaxLiability).toLocaleString()}`} />
-          <ReportStat label="Risk" value={summary.riskLevel} />
+          <ReportStat
+            label={summary.filingReady ? "Liability" : summary.numericPlanningResultAvailable ? "Planning estimate" : "Tax result"}
+            value={summary.totalTaxLiability === null ? "Not determined" : `$${Math.round(summary.totalTaxLiability).toLocaleString()}`}
+          />
+          <ReportStat label={summary.filingReady ? "Risk" : "Calculation scope"} value={summary.filingReady ? summary.riskLevel : summary.calculationScope.replaceAll("_", " ")} />
         </CardContent>
       </Card>
 

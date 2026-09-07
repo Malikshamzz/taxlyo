@@ -192,17 +192,20 @@ export interface TaxRuleRegistryQuery {
 export type TaxScenarioLayer =
   | 'unit'
   | 'engine'
+  | 'integration'
   | 'cross_engine'
   | 'full_return';
 
 export type TaxScenarioClass =
   | 'normal'
   | 'boundary'
+  | 'edge'
   | 'just_below'
   | 'just_above'
   | 'maximum'
   | 'interaction'
-  | 'invalid_or_ineligible';
+  | 'invalid_or_ineligible'
+  | 'regulatory_conflict';
 
 export type TaxScenarioStatus = 'required' | 'known_failure' | 'draft' | 'retired';
 
@@ -242,6 +245,8 @@ export interface TaxScenarioBoundaryMetadata {
   referenceValue?: string;
 }
 
+export type TaxScenarioBoundaryAssertion = TaxScenarioBoundaryMetadata;
+
 /**
  * The generic fixture contract used by every Phase 0+ accuracy scenario.  The
  * input remains engine-specific; output and trace contracts remain universal.
@@ -275,7 +280,12 @@ export interface TaxTraceRuleEvaluation {
   ruleId: string;
   ruleVersion: string;
   formulaId: string;
-  outcome: 'applied' | 'not_applicable';
+  /**
+   * `blocked` means arithmetic may have been explored for research, but the
+   * rule cannot be presented as an applied taxpayer-return rule because its
+   * package, facts, worksheet, or release evidence is incomplete.
+   */
+  outcome: 'applied' | 'not_applicable' | 'blocked';
   authorityIds: readonly string[];
 }
 

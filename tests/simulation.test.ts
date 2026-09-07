@@ -14,6 +14,7 @@ describe("simulation pipeline golden cases", () => {
     const output = runTaxCalculationPipeline(demoTaxProfiles.freelancer);
 
     expect(Object.keys(output).sort()).toEqual([
+      "calculationScope",
       "comparisonData",
       "confidence",
       "estimatedSavings",
@@ -25,6 +26,8 @@ describe("simulation pipeline golden cases", () => {
       "validation",
     ]);
     expect(output.taxLiability.total).toBeGreaterThan(0);
+    expect(output.calculationScope).toMatchObject({ status: "planning_only", filingReady: false });
+    expect(output.calculationScope.reasons.length).toBeGreaterThan(0);
     expect(output.estimatedSavings.total).toBeGreaterThan(0);
     expect(output.validation?.validationStatus).toMatch(/^(valid|warning|error|blocked)$/);
     expect(output.intelligence?.scenarios.scenarios.length).toBeGreaterThan(0);
@@ -67,8 +70,11 @@ describe("simulation pipeline golden cases", () => {
     const report = generateTaxEngineReport(demoTaxProfiles.creatorEconomy, output);
 
     expect(report.summary.totalTaxLiability).toBe(output.taxLiability.total);
+    expect(report.summary.filingReady).toBe(false);
+    expect(report.summary.calculationScope).toBe("planning_only");
+    expect(report.summary.disclosure).toContain("do not use this report");
     expect(report.recommendations).toBe(output.recommendations);
-    expect(report.savingsOpportunities.total).toBe(output.estimatedSavings.total);
+    expect(report.savingsOpportunities).toEqual(output.estimatedSavings);
   });
 
   it("rejects invalid financial inputs", () => {

@@ -1182,7 +1182,7 @@ const BASE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
   },
   {
     id: 'FED-SC-076',
-    title: 'Bonus depreciation interaction ($10,000 basis @ 40% bonus in 2025 = $4,000 bonus + $1,200 MACRS = $5,200 deduction)',
+    title: 'Bonus depreciation claim requires acquisition-date and election facts before a 2025 rate can be determined',
     layer: 'unit',
     scenarioClass: 'normal',
     tags: ['bonus-depreciation', 'group-h'],

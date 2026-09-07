@@ -4,21 +4,14 @@ import * as React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FintechComparisonChart } from "@/components/charts";
-import { demoTaxProfiles, runTaxCalculationPipeline } from "@/services/tax-engine";
+import { runTaxCalculationPipeline, type TaxProfile } from "@/services/tax-engine";
 import { trackProductEvent } from "@/lib/analytics/product-events";
-import type { Profile } from "@/features/settings/types";
 
-import { getTaxProfileFromDbProfile } from "@/features/dashboard";
-
-export function StateCompareView({ initialProfile }: { initialProfile?: Profile | null }) {
-  const profile = React.useMemo(() => {
-    if (initialProfile) {
-      return getTaxProfileFromDbProfile(initialProfile);
-    }
-    return demoTaxProfiles.agencyOwner;
-  }, [initialProfile]);
+export function StateCompareView({ initialProfile }: { initialProfile: TaxProfile }) {
+  const profile = initialProfile;
 
   const output = React.useMemo(() => runTaxCalculationPipeline(profile), [profile]);
+  const numericPlanningResultAvailable = output.calculationScope.numericPlanningResultAvailable;
   const [baseState, setBaseState] = React.useState(profile.state);
   const [targetState, setTargetState] = React.useState(profile.state === "TX" ? "CA" : "TX");
   const base = output.comparisonData.stateComparisons.find((item) => item.stateCode === baseState);
@@ -27,8 +20,33 @@ export function StateCompareView({ initialProfile }: { initialProfile?: Profile 
   const costDifference = targetState === "TX" || targetState === "FL" ? -3200 : 4200;
 
   React.useEffect(() => {
-    trackProductEvent("state_compared", { baseState, targetState, savingsDelta });
-  }, [baseState, targetState, savingsDelta]);
+    if (numericPlanningResultAvailable) {
+      trackProductEvent("state_compared", { baseState, targetState, savingsDelta });
+    }
+  }, [baseState, numericPlanningResultAvailable, savingsDelta, targetState]);
+
+  if (!numericPlanningResultAvailable) {
+    return (
+      <Card className="rounded-lg">
+        <CardHeader>
+          <CardTitle>State comparison requires reconciled tax facts</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p>
+            A state tax amount or relocation savings delta is not determined from onboarding metadata, a profile
+            label, or an unreconciled income record.
+          </p>
+          <ul className="space-y-2">
+            {output.calculationScope.reasons.slice(0, 4).map((reason) => (
+              <li key={reason} className="rounded-md border bg-background px-3 py-2">
+                {reason}
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-5">

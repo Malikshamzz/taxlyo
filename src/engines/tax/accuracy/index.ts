@@ -24,3 +24,6 @@ export * from './federal-schedule-c-scenarios';
 export * from './federal-adjustments-accuracy';
 export * from './federal-adjustments-scenario-inputs';
 export * from './federal-adjustments-scenarios';
+export * from './federal-itemized-accuracy';
+export * from './federal-itemized-scenario-inputs';
+export * from './federal-itemized-scenarios';

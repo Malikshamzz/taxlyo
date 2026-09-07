@@ -44,53 +44,88 @@ function getWorstState(output: AIReadyTaxOutput) {
 }
 
 function buildSummarySection(profile: TaxProfile, output: AIReadyTaxOutput): ReportSection {
+  const filingReady = output.calculationScope.filingReady;
+  const numericPlanningResultAvailable = output.calculationScope.numericPlanningResultAvailable;
   return {
     id: "tax-summary",
     title: "Tax Summary Report",
-    summary: "Federal, state, self-employment, effective rate, and after-tax income for the active profile.",
+    summary: filingReady
+      ? "Federal, state, self-employment, effective rate, and after-tax income for the active profile."
+      : numericPlanningResultAvailable
+        ? "Planning-only federal, state, and self-employment modeling. This is not a filing, payment, or deduction-claim calculation."
+        : "No tax amount is determined. Source facts have not been reconciled into supported planning inputs.",
     metrics: compactMetrics([
       { label: "Tax year", value: String(profile.taxYear) },
-      { label: "State", value: profile.state },
-      { label: "Total liability", value: money(output.taxLiability.total) },
-      { label: "Effective rate", value: percent(output.taxLiability.effectiveRate) },
-      { label: "Net after tax", value: money(output.taxLiability.netAfterTaxIncome) },
+      { label: "State", value: numericPlanningResultAvailable ? profile.state : "Not determined" },
+      { label: filingReady ? "Total liability" : numericPlanningResultAvailable ? "Planning estimate" : "Tax result", value: numericPlanningResultAvailable ? money(output.taxLiability.total) : "Not determined" },
+      { label: "Effective rate", value: numericPlanningResultAvailable ? percent(output.taxLiability.effectiveRate) : "Not determined" },
+      { label: "Net after tax", value: numericPlanningResultAvailable ? money(output.taxLiability.netAfterTaxIncome) : "Not determined" },
       { label: "Confidence", value: output.confidence },
     ]),
     items: [
-      `Federal liability is ${money(output.taxLiability.federal)}.`,
-      `State liability is ${money(output.taxLiability.state)} before local review.`,
-      `Self-employment tax is ${money(output.taxLiability.selfEmployment)}.`,
+      ...(filingReady
+        ? [
+            `Federal liability is ${money(output.taxLiability.federal)}.`,
+            `State liability is ${money(output.taxLiability.state)} before local review.`,
+            `Self-employment tax is ${money(output.taxLiability.selfEmployment)}.`,
+          ]
+        : output.calculationScope.reasons),
     ],
   };
 }
 
 function buildQuarterlySection(output: AIReadyTaxOutput): ReportSection {
+  const quarterlyPaymentAmount = output.projections.quarterlyPaymentAmount;
+  const safeHarborTotal = output.projections.safeHarborTotal;
+  if (!output.calculationScope.filingReady || quarterlyPaymentAmount === null || safeHarborTotal === null) {
+    return {
+      id: "quarterly-report",
+      title: "Quarterly Estimated Tax Review",
+      summary: "A planning model cannot determine a safe-harbor payment amount.",
+      metrics: [
+        { label: "Quarterly payment", value: "Not determined" },
+        { label: "Safe harbor", value: "Review required" },
+      ],
+      items: [
+        "Do not use a planning tax estimate to set an IRS or state payment amount.",
+        "Reconcile prior-year tax, current-year income, withholding, credits, payments, and safe-harbor facts before preparing vouchers.",
+        ...output.projections.paymentReviewReasons,
+      ],
+    };
+  }
+
   return {
     id: "quarterly-report",
     title: "Quarterly Estimated Tax Report",
     summary: "Safe harbor planning and quarterly payment timing for the active projection.",
     metrics: compactMetrics([
-      { label: "Quarterly payment", value: money(output.projections.quarterlyPaymentAmount) },
-      { label: "Safe harbor total", value: money(output.projections.safeHarborTotal) },
+      { label: "Quarterly payment", value: money(quarterlyPaymentAmount) },
+      { label: "Safe harbor total", value: money(safeHarborTotal) },
       { label: "Schedule items", value: String(output.projections.paymentSchedule.length) },
     ]),
     items: output.projections.paymentSchedule.map(
-      (payment) => `Q${payment.quarter}: ${money(payment.recommendedPayment)} due ${payment.dueDate}`
+      (payment) => payment.recommendedPayment === null
+        ? `Q${payment.quarter}: payment amount requires worksheet review before ${payment.dueDate}`
+        : `Q${payment.quarter}: ${money(payment.recommendedPayment)} due ${payment.dueDate}`,
     ),
   };
 }
 
 function buildDeductionSection(profile: TaxProfile, output: AIReadyTaxOutput): ReportSection {
   const deductionTotal = profile.deductions.reduce((sum, deduction) => sum + deduction.amount, 0);
+  const filingReady = output.calculationScope.filingReady;
+  const numericPlanningResultAvailable = output.calculationScope.numericPlanningResultAvailable;
 
   return {
     id: "deduction-report",
     title: "Deduction Report",
-    summary: "Modeled deduction categories, estimated tax impact, and evidence readiness.",
+    summary: filingReady
+      ? "Modeled deduction categories, estimated tax impact, and evidence readiness."
+      : "Reported deduction entries awaiting source-backed classification, substantiation, and form-line reconciliation.",
     metrics: compactMetrics([
-      { label: "Deduction total", value: money(deductionTotal) },
-      { label: "Estimated tax benefit", value: money(output.estimatedSavings.deductions) },
-      { label: "Categories", value: String(new Set(profile.deductions.map((item) => item.category)).size) },
+      { label: "Deduction total", value: numericPlanningResultAvailable ? money(deductionTotal) : "Not determined" },
+      { label: "Estimated tax benefit", value: filingReady ? money(output.estimatedSavings.deductions) : "Not determined" },
+      { label: "Categories", value: numericPlanningResultAvailable ? String(new Set(profile.deductions.map((item) => item.category)).size) : "Not determined" },
     ]),
     items: profile.deductions.length
       ? profile.deductions.map(
@@ -122,6 +157,20 @@ function buildAuditRiskSection(output: AIReadyTaxOutput): ReportSection {
 }
 
 function buildStateComparisonSection(profile: TaxProfile, output: AIReadyTaxOutput): ReportSection {
+  if (!output.calculationScope.numericPlanningResultAvailable) {
+    return {
+      id: "state-comparison-report",
+      title: "State Comparison Report",
+      summary: "No state comparison is determined from unreconciled profile facts.",
+      metrics: [
+        { label: "Current state", value: "Not determined" },
+        { label: "Lowest modeled state", value: "Not determined" },
+        { label: "Current savings gap", value: "Not determined" },
+      ],
+      items: [...output.calculationScope.reasons],
+    };
+  }
+
   const current =
     output.comparisonData.stateComparisons.find((item) => item.stateCode === profile.state) ??
     output.comparisonData.stateComparisons[0];
@@ -145,6 +194,20 @@ function buildStateComparisonSection(profile: TaxProfile, output: AIReadyTaxOutp
 }
 
 function buildBusinessHealthSection(profile: TaxProfile, output: AIReadyTaxOutput): ReportSection {
+  if (!output.calculationScope.numericPlanningResultAvailable) {
+    return {
+      id: "business-health-report",
+      title: "Business Health Report",
+      summary: "No business tax or entity comparison result is determined from unreconciled profile facts.",
+      metrics: [
+        { label: "Entity type", value: "Not determined" },
+        { label: "Net after tax", value: "Not determined" },
+        { label: "Potential savings", value: "Not determined" },
+      ],
+      items: [...output.calculationScope.reasons],
+    };
+  }
+
   const bestEntity = output.comparisonData.scenarioComparisons.reduce((best, scenario) =>
     scenario.savingsVsSoleProp > best.savingsVsSoleProp ? scenario : best
   );
@@ -168,8 +231,31 @@ function buildBusinessHealthSection(profile: TaxProfile, output: AIReadyTaxOutpu
 }
 
 function buildAiInsights(profile: TaxProfile, output: AIReadyTaxOutput): ReportAiInsight[] {
+  if (!output.calculationScope.filingReady) {
+    return [{
+      id: "planning-result-not-filing-ready",
+      severity: "critical",
+      title: "Filing review required",
+      explanation: output.calculationScope.reasons.join(" "),
+      nextAction: "Do not use this planning report to file or direct a payment. Complete source-reconciled, owner-scoped tax facts in a release-approved calculation package.",
+      confidence: "low",
+    }];
+  }
+
+  const safeHarborTotal = output.projections.safeHarborTotal;
+  if (safeHarborTotal === null) {
+    return [{
+      id: "estimated-payment-review-required",
+      severity: "critical",
+      title: "Estimated payment review required",
+      explanation: output.projections.paymentReviewReasons.join(" "),
+      nextAction: "Do not prepare a payment voucher until a source-reconciled estimated-tax worksheet is complete.",
+      confidence: "low",
+    }];
+  }
+
   const paymentTotal = profile.quarterlyPayments.reduce((sum, payment) => sum + payment, 0);
-  const underpaymentExposure = Math.max(0, output.projections.safeHarborTotal - paymentTotal);
+  const underpaymentExposure = Math.max(0, safeHarborTotal - paymentTotal);
   const bestState = getBestState(output);
   const currentState =
     output.comparisonData.stateComparisons.find((state) => state.stateCode === profile.state) ?? bestState;
@@ -289,9 +375,9 @@ export function buildEnterpriseReportBundle(
     compliance: {
       taxYear: profile.taxYear,
       methodology: [
-        "Federal, state, self-employment, projection, and comparison values are generated by the Taxlyo tax engine.",
-        "Quarterly estimates use the safe harbor target produced by the projection engine.",
-        "AI insights are deterministic explanations derived from calculation output and profile data.",
+        "Numeric planning values, when available, are generated by legacy dashboard calculators and are not filing-ready tax results.",
+        "Estimated-payment and safe-harbor amounts are withheld until a source-reconciled worksheet is available.",
+        "AI insights are deterministic explanations derived from the available calculation scope and profile data.",
       ],
       assumptions: [
         "State comparison uses the same taxable-income baseline across modeled jurisdictions.",

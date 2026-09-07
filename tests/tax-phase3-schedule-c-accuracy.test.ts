@@ -556,12 +556,13 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
       expect(result.outputs.netScheduleCIncomeCents).toBe(8_000_000);
     });
 
-    it('FED-SC-076: bonus depreciation in 2025 (40% of $10,000 = $4,000 bonus + $1,200 MACRS = $5,200)', () => {
+    it('FED-SC-076: does not infer a 2025 bonus-depreciation rate without acquisition and election facts', () => {
       const { result } = calculateScenario('FED-SC-076');
-      expect(result.outputs.totalBonusDepreciationDeductionCents).toBe(400_000);
-      expect(result.outputs.totalDepreciationDeductionCents).toBe(120_000);
-      expect(result.outputs.totalAllowedBusinessExpensesCents).toBe(520_000);
-      expect(result.outputs.netScheduleCIncomeCents).toBe(7_480_000);
+      expect(result.outputs.totalBonusDepreciationDeductionCents).toBe(0);
+      expect(result.outputs.totalDepreciationDeductionCents).toBe(200_000);
+      expect(result.outputs.totalAllowedBusinessExpensesCents).toBe(200_000);
+      expect(result.outputs.netScheduleCIncomeCents).toBe(7_800_000);
+      expect(result.blockers.some((reason) => reason.includes('bonus depreciation requires acquisition-date'))).toBe(true);
     });
 
     it('FED-SC-077: asset adjusted basis used for depreciation (20% of $4,000 basis = $800)', () => {
@@ -636,7 +637,7 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
     it('SC-X-006: Schedule C loss ($25k loss) + W-2 ($95k) + CTC (1 child)', () => {
       const { result } = calculateScenario('SC-X-006');
       expect(result.outputs.adjustedGrossIncomeCents).toBe(7_000_000);
-      expect(result.outputs.childTaxCreditCents).toBe(200_000);
+      expect(result.outputs.childTaxCreditCents).toBe(220_000);
     });
 
     it('SC-X-007: Multiple Schedule C businesses ($70k profit + $20k loss = $50,000 net profit)', () => {
@@ -773,10 +774,13 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
       expect(res2026.outputs.totalVehicleDeductionCents).toBe(725_000);
       expect(res2026.blockers.some((reason) => reason.includes('multiple IRS rate periods'))).toBe(true);
 
-      // Bonus depreciation: 60% (2024) vs 40% (2025) vs 20% (2026)
+      // A 2025/2026 rate cannot be inferred from tax year alone. The result is
+      // blocked rather than applying the obsolete 40%/20% defaults.
       expect(res2024.outputs.totalBonusDepreciationDeductionCents).toBe(600_000);
-      expect(res2025.outputs.totalBonusDepreciationDeductionCents).toBe(400_000);
-      expect(res2026.outputs.totalBonusDepreciationDeductionCents).toBe(200_000);
+      expect(res2025.outputs.totalBonusDepreciationDeductionCents).toBe(0);
+      expect(res2026.outputs.totalBonusDepreciationDeductionCents).toBe(0);
+      expect(res2025.blockers.some((reason) => reason.includes('bonus depreciation requires acquisition-date'))).toBe(true);
+      expect(res2026.blockers.some((reason) => reason.includes('bonus depreciation requires acquisition-date'))).toBe(true);
     });
   });
 

@@ -1207,7 +1207,20 @@ function calculateSaltDeductionCents(
   const raw = itemized.stateAndLocalTaxPaidCents;
   if (raw <= floor) return raw;
   if (threshold === null || adjustedGrossIncomeCents <= threshold) return Math.min(raw, upperCap);
-  const phasedCap = Math.max(floor, upperCap - percentOf(adjustedGrossIncomeCents - threshold, 30, 100));
+  // The 2025 Schedule A worksheet puts $40,000 on line 1 and $10,000 on
+  // line 9, then tells an MFS filer to halve line 9 only on line 10.  Starting
+  // with the $20,000 MFS cap before the 30% phaseout would materially
+  // understate the deduction (for example, $12,500 rather than $5,000 at
+  // $300,000 MFS modified AGI).  Keep the full worksheet amounts until the
+  // final MFS step.  The direct input remains a limited W-2-engine feature;
+  // the profile-backed endpoint routes all Schedule A facts to Phase 5 review.
+  const fullWorksheetUpperCap = isMfs ? annualRules.salt.upperCapCents : upperCap;
+  const fullWorksheetFloor = isMfs ? annualRules.salt.floorCents : floor;
+  const phasedFullWorksheetCap = Math.max(
+    fullWorksheetFloor,
+    fullWorksheetUpperCap - percentOf(adjustedGrossIncomeCents - threshold, 30, 100),
+  );
+  const phasedCap = isMfs ? Math.floor(phasedFullWorksheetCap / 2) : phasedFullWorksheetCap;
   return Math.min(raw, phasedCap);
 }
 

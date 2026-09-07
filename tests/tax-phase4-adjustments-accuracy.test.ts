@@ -631,7 +631,7 @@ describe('Phase 4 Federal Deductions & Above-The-Line Adjustments Accuracy Suite
     it('FED-ADJ-098: multiple adjustments crossing downstream credit phase-out (preserves full CTC)', () => {
       const { result } = calculateScenario('FED-ADJ-098');
       expect(result.outputs.adjustedGrossIncomeCents).toBe(19_370_000); // < $200k threshold
-      expect(result.outputs.childTaxCreditCents).toBe(200_000); // full $2,000 preserved
+      expect(result.outputs.childTaxCreditCents).toBe(220_000); // full $2,200 preserved
     });
 
     it('FED-ADJ-099: multiple adjustments crossing an NIIT threshold (eliminates NIIT)', () => {
@@ -657,7 +657,7 @@ describe('Phase 4 Federal Deductions & Above-The-Line Adjustments Accuracy Suite
 
     it('ADJ-X-002: W-2 -> HSA -> IRA -> Student Loan -> AGI -> CTC & EITC Phaseouts', () => {
       const { result } = calculateScenario('ADJ-X-002');
-      expect(result.outputs.childTaxCreditCents).toBe(200_000);
+      expect(result.outputs.childTaxCreditCents).toBe(220_000);
       expect(result.outputs.adjustments.totalAdjustmentsCents).toBe(1_380_000);
     });
 

@@ -174,7 +174,7 @@ export function createFederalFactsFromProfile(input: FederalTaxIntelligenceInput
 
   const preferences = profile?.deductions?.preferences;
   if (preferences) {
-    facts.itemizedDeductions = [
+    const scheduleACandidate = [
       preferences.mortgageInterestCents,
       preferences.stateLocalTaxesCents,
       preferences.propertyTaxesCents,
@@ -182,6 +182,18 @@ export function createFederalFactsFromProfile(input: FederalTaxIntelligenceInput
       preferences.charitableNoncashCents,
       preferences.medicalExpensesCents,
     ].reduce((sum, value) => sum + fromCents(value), 0);
+
+    // These are legacy preference totals, not an allowable Schedule A amount.
+    // They lack the item-level facts Phase 5 needs (for example, the SALT
+    // election and cap worksheet, mortgage debt tracing, charity recipient and
+    // carryover data, and medical reimbursement/exclusion data).  Do not turn
+    // them into a tax deduction merely because they were entered on a profile.
+    // A future Phase 5 adapter may populate `itemizedDeductions` only after it
+    // has produced a supported, source-backed calculation.
+    if (scheduleACandidate > 0 || preferences.deductionMethodPreference === 'itemized') {
+      facts.unreconciledScheduleAItemizedCandidate = scheduleACandidate;
+      facts.hasUnreconciledScheduleARequest = true;
+    }
     facts.adjustments = {
       ...facts.adjustments,
       hsa: fromCents(preferences.hsaContributionCents),
@@ -415,6 +427,8 @@ export function calculateFederalTaxableIncome(
   const rules = getFederalTaxRules(taxYear);
   const standardDeduction = rules.standardDeductions[filingStatus];
   const itemizedDeductions = positive(facts.itemizedDeductions);
+  const unreconciledScheduleAItemizedCandidate = positive(facts.unreconciledScheduleAItemizedCandidate);
+  const scheduleAReviewRequired = facts.hasUnreconciledScheduleARequest === true;
   const deductionType = itemizedDeductions > standardDeduction ? 'itemized' : 'standard';
   const appliedDeduction = deductionType === 'itemized' ? itemizedDeductions : standardDeduction;
   const adjustments = {
@@ -451,6 +465,8 @@ export function calculateFederalTaxableIncome(
       adjustedGrossIncome: money(adjustedGrossIncome),
       standardDeduction: money(standardDeduction),
       itemizedDeductions: money(itemizedDeductions),
+      unreconciledScheduleAItemizedCandidate: money(unreconciledScheduleAItemizedCandidate),
+      scheduleAReviewRequired,
       deductionType,
       taxableIncomeBeforeQbi: money(taxableIncomeBeforeQbi),
       qbiDeduction: qbi.deduction,
@@ -706,6 +722,14 @@ export function validateFederalCrossForms(
   if (positive(facts.cryptoProceeds) > 0 && positive(facts.cryptoCostBasis) === 0) {
     issues.push({ id: 'crypto_basis_missing', severity: 'warning', form: 'Form 8949', message: 'Crypto proceeds were provided without cost basis.' });
   }
+  if (facts.hasUnreconciledScheduleARequest === true) {
+    issues.push({
+      id: 'schedule_a_profile_preferences_unreconciled',
+      severity: 'error',
+      form: 'Schedule A',
+      message: 'Raw profile Schedule A preferences were excluded from the tax calculation because a source-backed Phase 5 itemized-deduction result is not available. Complete the Schedule A facts and review before filing.',
+    });
+  }
   if (Object.values(facts).some((value) => typeof value === 'number' && value < 0)) {
     issues.push({ id: 'negative_input', severity: 'error', message: 'Federal tax inputs cannot be negative; use loss carryover fields for losses.' });
   }
@@ -869,12 +893,22 @@ export function runFederalTaxIntelligence(input: FederalTaxIntelligenceInput): F
   auditTrail.push(engineRecord(
     'federal.taxable_income',
     'taxable_income',
-    { grossIncome: income.grossIncome, adjustments: taxable.adjustments, itemizedDeductions: facts.itemizedDeductions },
+    {
+      grossIncome: income.grossIncome,
+      adjustments: taxable.adjustments,
+      itemizedDeductions: facts.itemizedDeductions,
+      unreconciledScheduleAItemizedCandidate: facts.unreconciledScheduleAItemizedCandidate,
+    },
     officialRefs,
-    ['Gross income minus adjustments equals AGI; AGI minus the larger of standard or itemized deductions equals taxable income before QBI; QBI then reduces taxable income.'],
+    [
+      'Gross income minus adjustments equals AGI; AGI minus the larger of standard or verified itemized deductions equals taxable income before QBI; QBI then reduces taxable income.',
+      ...(taxable.scheduleAReviewRequired
+        ? ['Legacy Schedule A preference totals are excluded pending a source-backed Phase 5 calculation, so this is a standard-deduction baseline and is not filing-ready.']
+        : []),
+    ],
     taxable as unknown as Record<string, unknown>,
-    'valid',
-    94,
+    taxable.scheduleAReviewRequired ? 'warning' : 'valid',
+    taxable.scheduleAReviewRequired ? 58 : 94,
   ));
   auditTrail.push(engineRecord(
     'federal.qbi',

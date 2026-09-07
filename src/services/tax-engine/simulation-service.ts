@@ -29,7 +29,7 @@ export class TaxSimulationService {
       result,
       trace: createCalculationTrace(profile, {
         formulas: [
-          "Quarterly payment schedule uses the lower of current-year or prior-year safe harbor targets.",
+          "Quarterly payment amounts are withheld until source-reconciled estimated-tax worksheet facts are available.",
           "Scenario comparisons reuse the same profile income and deduction baseline.",
         ],
       }),

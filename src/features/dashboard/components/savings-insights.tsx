@@ -12,6 +12,14 @@ export function SavingsInsights({ insights }: { insights: SavingsInsight[] }) {
         <h2 className="text-lg font-semibold tracking-tight">How can I reduce taxes?</h2>
         <p className="text-sm text-muted-foreground">The highest-impact opportunities from your current profile.</p>
       </div>
+      {insights.length === 0 && (
+        <Card className="rounded-lg">
+          <CardContent className="py-5 text-sm text-muted-foreground">
+            Opportunities are not determined until income, deductions, and related facts are reconciled into a
+            supported calculation.
+          </CardContent>
+        </Card>
+      )}
       <div className="grid gap-3 lg:grid-cols-3">
         {insights.map((insight) => (
           <Card key={insight.title} className="rounded-lg">

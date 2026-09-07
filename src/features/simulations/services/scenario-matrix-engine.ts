@@ -50,10 +50,6 @@ function grossIncome(profile: TaxProfile): number {
   return profile.incomeSources.reduce((sum, income) => sum + income.amount, 0);
 }
 
-function totalDeductions(profile: TaxProfile): number {
-  return profile.deductions.reduce((sum, deduction) => sum + deduction.amount, 0);
-}
-
 function scaleIncome(incomeSources: TaxProfileIncomeSource[], factor: number): TaxProfileIncomeSource[] {
   return incomeSources.map((income) => ({
     ...income,
@@ -83,6 +79,11 @@ function makeSnapshot(
   outputOverride?: AIReadyTaxOutput
 ): SimulationScenarioSnapshot {
   const output = outputOverride ?? runTaxCalculationPipeline(profile, { includeEnterpriseValidation: false });
+  const scopeWarnings = output.calculationScope.filingReady
+    ? []
+    : [
+        'Planning-only scenario: this comparison cannot establish a filing result, a deductible amount, or an estimated-payment obligation.',
+      ];
 
   return {
     id: `${scenarioType}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}`,
@@ -93,7 +94,7 @@ function makeSnapshot(
     output,
     deltaFromBaseline: makeDelta(output, baselineOutput),
     assumptions,
-    warnings,
+    warnings: [...warnings, ...scopeWarnings],
   };
 }
 
@@ -117,8 +118,15 @@ function applyRetirementFederalDelta(
   baselineOutput: AIReadyTaxOutput,
   retirementContribution: number
 ): AIReadyTaxOutput {
+  if (!baselineOutput.calculationScope.filingReady) {
+    // The retirement contribution is a generic planning entry here.  Without
+    // a released Phase 4/3 adapter it cannot establish IRA, SEP, 401(k), QBI,
+    // or taxable-income treatment, so preserve the baseline instead of
+    // inventing a federal savings delta.
+    return baselineOutput;
+  }
+
   const totalIncome = grossIncome(profile);
-  const itemizedDeductions = totalDeductions(profile);
   const w2Income = profile.incomeSources
     .filter((income) => income.type === "w2")
     .reduce((sum, income) => sum + income.amount, 0);
@@ -134,7 +142,6 @@ function applyRetirementFederalDelta(
     w2Income,
     form1099Income,
     otherIncome,
-    itemizedDeductions,
   });
   const scenarioFederal = calculateComprehensiveFederalTax({
     taxYear: profile.taxYear,
@@ -142,7 +149,6 @@ function applyRetirementFederalDelta(
     w2Income,
     form1099Income,
     otherIncome,
-    itemizedDeductions,
     [planType]: retirementContribution,
   });
   const federalSavings = money(Math.max(0, baselineFederal.totalFederalTax - scenarioFederal.totalFederalTax));
@@ -215,7 +221,7 @@ export function runScenarioMatrix(input: {
     normalizedBaseProfile,
     baselineOutput,
     generatedAt,
-    ["Baseline uses the centralized tax profile and the current federal/state tax pipeline."],
+    ["Baseline uses the centralized tax profile and the current federal/state planning pipeline."],
     [],
     baselineOutput
   );
@@ -277,19 +283,27 @@ export function runScenarioMatrix(input: {
       `Additional substantiated business deductions at ${Math.round(deductionRate * 100)}% of gross income`
     );
 
+    const deductionCalculationReady = baselineOutput.calculationScope.filingReady;
     snapshots.push(makeSnapshot(
       "deduction_optimization",
       `Add ${Math.round(deductionRate * 100)}% deductions`,
       profile,
       baselineOutput,
       generatedAt,
-      ["Deduction optimization adds substantiated business deductions and reruns standard-vs-itemized and QBI logic."]
+      deductionCalculationReady
+        ? ["Deduction optimization uses a released deduction adapter to rerun the applicable business and itemized deduction rules."]
+        : ["The requested deduction change is retained as a planning scenario but is not converted into a tax saving until source-backed Phase 3/5 deduction facts are released."],
+      deductionCalculationReady
+        ? []
+        : ["No deduction-driven tax delta was calculated because generic profile entries cannot establish Schedule C or Schedule A treatment."],
+      deductionCalculationReady ? undefined : baselineOutput,
     ));
   }
 
   for (const contribution of options.retirementContributions) {
     if (contribution <= 0) continue;
 
+    const retirementCalculationReady = baselineOutput.calculationScope.filingReady;
     const output = applyRetirementFederalDelta(normalizedBaseProfile, baselineOutput, contribution);
     snapshots.push(makeSnapshot(
       "retirement",
@@ -297,11 +311,15 @@ export function runScenarioMatrix(input: {
       normalizedBaseProfile,
       baselineOutput,
       generatedAt,
-      [
-        "Retirement scenario uses the comprehensive federal tax engine to apply deductible retirement contribution limits.",
-        "State treatment of retirement contribution adjustments is left unchanged unless state-specific rules provide explicit conformity inputs.",
-      ],
-      [],
+      retirementCalculationReady
+        ? [
+            "Retirement scenario uses a released federal adapter to apply deductible retirement contribution limits.",
+            "State treatment of retirement contribution adjustments is left unchanged unless state-specific rules provide explicit conformity inputs.",
+          ]
+        : ["The requested retirement contribution is recorded for planning, but no tax saving is calculated until the applicable contribution, income, and Phase 3/4 facts are released."],
+      retirementCalculationReady
+        ? []
+        : ["No retirement-driven federal tax delta was calculated from the generic planning profile."],
       output
     ));
   }
@@ -351,20 +369,25 @@ export function runScenarioMatrix(input: {
   if (options.includeQuarterlyForecast) {
     const profile = cloneProfile(normalizedBaseProfile, {
       id: `${normalizedBaseProfile.id}-quarterly`,
-      name: "Quarterly safe harbor",
+      name: "Quarterly payment review",
     });
 
     snapshots.push(makeSnapshot(
       "quarterly",
-      "Quarterly safe harbor",
+      "Quarterly payment review",
       profile,
       baselineOutput,
       generatedAt,
-      [
-        options.quarterlyPaymentPreference === "current_year"
-          ? "Quarterly view emphasizes the current-year projection while still exposing safe-harbor schedule data."
-          : "Quarterly view uses the IRS safe-harbor schedule produced by the projection service.",
-      ]
+      baselineOutput.calculationScope.filingReady
+        ? [
+            options.quarterlyPaymentPreference === "current_year"
+              ? "Quarterly view emphasizes the current-year projection while still exposing safe-harbor schedule data."
+              : "Quarterly view uses the IRS safe-harbor schedule produced by the approved payment calculation.",
+          ]
+        : ["Dates may be useful for planning, but this scenario does not compute a safe-harbor payment amount from the generic planning profile."],
+      baselineOutput.calculationScope.filingReady
+        ? []
+        : ["No quarterly payment amount is determined until a filing-ready calculation is available."],
     ));
   }
 
@@ -386,6 +409,7 @@ export function runScenarioMatrix(input: {
     assumptions: [
       "All scenarios run through Taxlyo's federal, state, self-employment, projection, comparison, risk, and recommendation pipeline unless explicitly noted.",
       "Scenario snapshots are planning models and should be refreshed whenever tax facts or rule data changes.",
+      "No scenario result may be used to file a return, claim a deduction, select an entity, or direct a payment until its underlying accuracy package is release-approved.",
     ],
   };
 }

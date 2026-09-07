@@ -75,6 +75,19 @@ export interface TaxProfile {
   goals: FinancialGoal[];
   lastYearTaxLiability?: number;
   growthRate?: number;
+  /**
+   * The legacy planning calculators can only show numeric output when the
+   * caller has supplied a complete set of planning inputs.  A value of
+   * `needs_review` deliberately permits an otherwise incomplete profile to
+   * travel through the UI boundary without inventing a zero-dollar income
+   * source or a default taxpayer.
+   */
+  calculationInputStatus?: "ready_for_planning" | "needs_review";
+  /**
+   * Facts that were deliberately not coerced into legacy calculator inputs.
+   * These are user-visible blockers, not silent omissions.
+   */
+  unreconciledTaxFacts?: readonly string[];
   // New field for household assets metadata (JSON string)
   household_metadata?: Json;
 }

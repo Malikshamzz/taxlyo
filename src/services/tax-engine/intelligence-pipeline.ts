@@ -397,17 +397,40 @@ export function validationRecommendations(validation: ValidationAuditConfidenceS
     }));
 }
 
+function planningScopeRecommendation(output: AIReadyTaxOutput): TaxRecommendation | undefined {
+  if (output.calculationScope.filingReady) return undefined;
+
+  return {
+    id: 'legacy-planning-result-not-filing-ready',
+    category: 'risk',
+    priority: 'high',
+    title: 'Planning estimate — filing review required',
+    rationale: output.calculationScope.reasons[0] ?? 'This tax result is planning-only and cannot be used to file or direct a payment.',
+    estimatedImpact: 0,
+    confidence: 'low',
+    riskLevel: 'high',
+    nextAction: 'Use owner-scoped, source-reconciled tax facts and a release-approved calculation package before filing or making an estimated payment.',
+    source: 'tax-engine.calculation-scope',
+  };
+}
+
 export function applyEnterpriseValidation(
   output: AIReadyTaxOutput,
   intelligence: EnterpriseTaxIntelligenceBundle,
 ): AIReadyTaxOutput {
   const validation = intelligence.validation;
+  const planningRecommendation = planningScopeRecommendation(output);
+  const isFilingReady = output.calculationScope.filingReady;
 
   return {
     ...output,
-    confidence: confidenceBand(validation.confidenceScore),
-    riskLevel: riskLevel(validation.auditRiskScore),
+    // A validation score cannot upgrade a legacy planning model into a filing
+    // result. Keep the user-facing confidence and risk honest until an
+    // approved accuracy adapter supplies the actual calculation.
+    confidence: isFilingReady ? confidenceBand(validation.confidenceScore) : 'low',
+    riskLevel: isFilingReady ? riskLevel(validation.auditRiskScore) : 'high',
     recommendations: [
+      ...(planningRecommendation ? [planningRecommendation] : []),
       ...validationRecommendations(validation),
       ...output.recommendations,
     ],

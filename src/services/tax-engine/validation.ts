@@ -49,7 +49,7 @@ export function validateTaxProfile(profile: TaxProfile): TaxProfile {
     });
   }
 
-  if (profile.incomeSources.length === 0) {
+  if (profile.incomeSources.length === 0 && profile.calculationInputStatus !== "needs_review") {
     throw new InvalidTaxInputError("At least one income source is required.");
   }
 

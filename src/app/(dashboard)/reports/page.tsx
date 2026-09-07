@@ -1,19 +1,25 @@
 import { DashboardShell, PageHeader } from "@/features/dashboard";
 import { buildEnterpriseReportBundle, ReportViewer } from "@/features/reports";
-import { demoTaxProfiles, runTaxCalculationPipeline } from "@/services/tax-engine";
-
-import { getProfile } from "@/features/settings";
-import { getTaxProfileFromDbProfile } from "@/features/dashboard";
+import {
+  createTaxProfileNeedingReview,
+  getTaxProfileFromIntelligenceProfile,
+} from "@/features/dashboard";
+import { runTaxCalculationPipeline } from "@/services/tax-engine";
+import { getTaxIntelligenceProfile } from "@/features/settings";
 
 export default async function ReportsPage() {
-  let profileData;
+  let profile = createTaxProfileNeedingReview({
+    unreconciledTaxFacts: [
+      "The owner-scoped profile could not be loaded. No onboarding or demo values were used as a substitute in this report.",
+    ],
+  });
+
   try {
-    profileData = await getProfile();
+    profile = getTaxProfileFromIntelligenceProfile(await getTaxIntelligenceProfile(2026));
   } catch {
-    profileData = null;
+    // Exportable reports must fail closed to an explicit unresolved scope.
   }
 
-  const profile = profileData ? getTaxProfileFromDbProfile(profileData) : demoTaxProfiles.freelancer;
   const output = runTaxCalculationPipeline(profile);
   const report = buildEnterpriseReportBundle(profile, "annual_summary", output);
 

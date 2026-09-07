@@ -1,6 +1,6 @@
 import { DashboardShell, PageHeader } from '@/features/dashboard';
-import { getProfile } from '@/features/settings';
-import { getTaxProfileFromDbProfile } from '@/features/dashboard';
+import { getTaxIntelligenceProfile } from '@/features/settings';
+import { getTaxProfileFromIntelligenceProfile } from '@/features/dashboard';
 import { runTaxCalculationPipeline } from '@/services/tax-engine';
 import { createClient } from '@/services/supabase/server';
 import { Button } from '@/components/ui/button';
@@ -20,16 +20,21 @@ export default async function PaymentsPage() {
   if (!user) throw new Error('Unauthorized');
 
   // 1. Get profile and run tax projections
-  let profileData;
+  let taxProfile = null;
   try {
-    profileData = await getProfile();
+    taxProfile = getTaxProfileFromIntelligenceProfile(await getTaxIntelligenceProfile(2026));
   } catch {
-    profileData = null;
+    // No fallback taxpayer: payments remain review-only when facts cannot load.
   }
 
-  const taxProfile = profileData ? getTaxProfileFromDbProfile(profileData) : null;
   const output = taxProfile ? runTaxCalculationPipeline(taxProfile) : null;
-  const quarterlyPaymentValue = output ? Math.round(output.taxLiability.total / 4) : 8500;
+  // A generic planning model cannot determine an IRS safe-harbor payment.
+  // Never turn its annual tax estimate (or a static fallback) into a payment
+  // instruction before an approved, filing-ready calculation exists.
+  const paymentCalculationReady = output?.calculationScope.filingReady === true;
+  const quarterlyPaymentValue = paymentCalculationReady && output
+    ? Math.round(output.taxLiability.total / 4)
+    : null;
 
   // 2. Fetch payments history
   const { data: dbPayments } = await supabase
@@ -42,10 +47,10 @@ export default async function PaymentsPage() {
 
   // 3. Define quarterly estimates calendar
   const ESTIMATED_CALENDAR = [
-    { period: 'Q1 Estimated Payment', due: 'April 15, 2026', amount: quarterlyPaymentValue, status: 'paid' },
-    { period: 'Q2 Estimated Payment', due: 'June 15, 2026', amount: quarterlyPaymentValue, status: 'pending' },
-    { period: 'Q3 Estimated Payment', due: 'September 15, 2026', amount: quarterlyPaymentValue, status: 'pending' },
-    { period: 'Q4 Estimated Payment', due: 'January 15, 2027', amount: quarterlyPaymentValue, status: 'pending' },
+    { period: 'Q1 Estimated Payment', due: 'April 15, 2026', amount: quarterlyPaymentValue, status: paymentCalculationReady ? 'paid' : 'review' },
+    { period: 'Q2 Estimated Payment', due: 'June 15, 2026', amount: quarterlyPaymentValue, status: paymentCalculationReady ? 'pending' : 'review' },
+    { period: 'Q3 Estimated Payment', due: 'September 15, 2026', amount: quarterlyPaymentValue, status: paymentCalculationReady ? 'pending' : 'review' },
+    { period: 'Q4 Estimated Payment', due: 'January 15, 2027', amount: quarterlyPaymentValue, status: paymentCalculationReady ? 'pending' : 'review' },
   ];
 
   return (
@@ -61,10 +66,14 @@ export default async function PaymentsPage() {
         <div className="rounded-xl border bg-card text-card-foreground p-6 shadow-sm col-span-1 space-y-4">
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Safe Harbor Estimator</span>
-            <h3 className="text-3xl font-bold mt-1 text-primary">{formatCurrency(quarterlyPaymentValue * 4)}</h3>
+            <h3 className="text-3xl font-bold mt-1 text-primary">
+              {quarterlyPaymentValue === null ? 'Review required' : formatCurrency(quarterlyPaymentValue * 4)}
+            </h3>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Your projected safe harbor annual obligation is split into four equal quarterly payments of {formatCurrency(quarterlyPaymentValue)} to avoid IRS penalties.
+            {quarterlyPaymentValue === null
+              ? 'A planning estimate cannot establish a safe-harbor obligation. Complete source-reconciled income, withholding, prior-year tax, and payment facts before using a quarterly payment amount.'
+              : `Your reviewed annual obligation is split into four equal quarterly payments of ${formatCurrency(quarterlyPaymentValue)}.`}
           </p>
         </div>
 
@@ -76,7 +85,9 @@ export default async function PaymentsPage() {
           <div className="flex-1">
             <h4 className="font-semibold">Estimated Payment Calendar</h4>
             <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-              We estimate your quarterly obligations based on active simulations. Ensure payments are submitted to the IRS and state authorities by the respective deadlines.
+              {paymentCalculationReady
+                ? 'Reviewed payment amounts are shown for planning. Confirm IRS and state due dates before paying.'
+                : 'Dates are shown for reference only. Payment amounts remain unavailable until a filing-ready calculation is released.'}
             </p>
             <div className="mt-4 flex items-center space-x-3">
               <Link href="/reports" className="text-xs font-bold text-primary flex items-center gap-1 hover:underline">
@@ -109,7 +120,9 @@ export default async function PaymentsPage() {
                   </div>
                 </div>
                 <div className="flex items-center space-x-4">
-                  <span className="font-bold text-foreground">{formatCurrency(item.amount)}</span>
+                  <span className="font-bold text-foreground">
+                    {item.amount === null ? 'Review required' : formatCurrency(item.amount)}
+                  </span>
                   <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize border ${
                     item.status === 'paid'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-100'

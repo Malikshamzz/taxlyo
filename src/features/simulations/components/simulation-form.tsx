@@ -334,7 +334,12 @@ export function SimulationForm({ initialProfile }: { initialProfile?: Profile | 
         <SimulationResults output={output} matrix={scenarioMatrix} />
         <Card className="rounded-lg">
           <CardHeader className="flex flex-row items-center justify-between gap-3">
-            <CardTitle>Scenario matrix</CardTitle>
+            <div>
+              <CardTitle>{output.calculationScope.filingReady ? "Scenario matrix" : "Scenario matrix — planning only"}</CardTitle>
+              {!output.calculationScope.filingReady && (
+                <p className="mt-1 text-xs text-muted-foreground">Tax deltas below are exploratory comparisons, not filing or payment amounts.</p>
+              )}
+            </div>
             <SlidersHorizontal className="size-5 text-muted-foreground" />
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -346,7 +351,9 @@ export function SimulationForm({ initialProfile }: { initialProfile?: Profile | 
                 </p>
                 <div className="mt-2 flex items-center justify-between text-sm">
                   <span>${Math.round(row.totalTax).toLocaleString()}</span>
-                  <span className={row.taxDelta <= 0 ? "text-success" : "text-destructive"}>
+                  <span className={output.calculationScope.filingReady
+                    ? row.taxDelta <= 0 ? "text-success" : "text-destructive"
+                    : "text-muted-foreground"}>
                     {row.taxDelta === 0 ? "$0" : `${row.taxDelta > 0 ? "+" : "-"}$${Math.abs(Math.round(row.taxDelta)).toLocaleString()}`}
                   </span>
                 </div>

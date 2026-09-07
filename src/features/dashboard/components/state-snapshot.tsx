@@ -18,12 +18,14 @@ export function StateSnapshot({ data }: { data: DashboardViewModel }) {
           </div>
           <div>
             <p className="text-xs uppercase tracking-wider text-muted-foreground">Lowest modeled state</p>
-            <p className="text-2xl font-semibold">{data.stateSnapshot.lowestTaxState}</p>
+            <p className="text-2xl font-semibold">{data.stateSnapshot.lowestTaxState ?? "Not determined"}</p>
           </div>
           <div>
             <p className="text-xs uppercase tracking-wider text-muted-foreground">Potential delta</p>
             <p className="text-2xl font-semibold">
-              {formatCurrency(data.stateSnapshot.potentialStateSavings)}
+              {data.stateSnapshot.potentialStateSavings === null
+                ? "Not determined"
+                : formatCurrency(data.stateSnapshot.potentialStateSavings)}
             </p>
           </div>
         </div>

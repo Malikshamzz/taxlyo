@@ -204,15 +204,28 @@ export interface EntityComparisonResult {
   notes: string[];
 }
 
+/**
+ * The business-tax feature is a planning surface only. It is intentionally
+ * separate from the canonical Schedule C, payroll, and return adapters until
+ * those packages have released rule/fact/worksheet evidence.
+ */
+export interface BusinessTaxCalculationScope {
+  status: "planning_only";
+  filingReady: false;
+  reasons: readonly string[];
+}
+
 export interface BusinessTaxSimulationResult {
+  calculationScope: BusinessTaxCalculationScope;
   profile: BusinessTaxProfile;
   payroll: PayrollTaxEstimate;
   ownerCompensation: OwnerCompensationResult | null;
   quarterly: {
-    safeHarborTotal: number;
-    quarterlyPaymentAmount: number;
-    paymentSchedule: unknown[];
-    underpaymentRisk: "low" | "medium" | "high";
+    safeHarborTotal: null;
+    quarterlyPaymentAmount: null;
+    paymentSchedule: readonly unknown[];
+    underpaymentRisk: "needs_review";
+    reviewReasons: readonly string[];
   };
   salesTaxNexus: SalesTaxNexusResult;
   entityComparisons: EntityComparisonResult[];

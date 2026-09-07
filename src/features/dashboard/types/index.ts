@@ -20,9 +20,9 @@ export interface SavingsInsight {
 
 export interface DashboardStateSnapshot {
   state: string;
-  taxLiability: number;
-  lowestTaxState: string;
-  potentialStateSavings: number;
+  taxLiability: number | null;
+  lowestTaxState: string | null;
+  potentialStateSavings: number | null;
 }
 
 export interface DashboardViewModel {

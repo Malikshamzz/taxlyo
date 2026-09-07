@@ -518,7 +518,8 @@ interface AnnualParameters {
   readonly taxYear: SupportedFederalScheduleCTaxYear;
   /** May contain a half-cent rate; final form rounding is not implemented here. */
   readonly standardMileageRateCentsPerMile: number;
-  readonly bonusDepreciationRatePercent: number;
+  /** Null where the supplied fact model cannot determine a lawful bonus rate. */
+  readonly bonusDepreciationRatePercent: number | null;
   readonly section179DollarCapCents: number;
   readonly section179PhaseoutStartCents: number;
   readonly socialSecurityWageBaseCents: number;
@@ -600,9 +601,13 @@ const ANNUAL_PARAMS_BY_YEAR: Readonly<Record<SupportedFederalScheduleCTaxYear, A
   2025: {
     taxYear: 2025,
     standardMileageRateCentsPerMile: 70, // 70 cents/mile
-    bonusDepreciationRatePercent: 40, // 40% in 2025
-    section179DollarCapCents: 125_000_000, // $1,250,000
-    section179PhaseoutStartCents: 313_000_000, // $3,130,000
+    // Post-January-19, 2025 property may be eligible for 100% bonus
+    // depreciation, with a limited 40% election for the first affected tax
+    // year. This fact model has no acquisition-date or election fields, so it
+    // must not infer a rate from the tax year alone.
+    bonusDepreciationRatePercent: null,
+    section179DollarCapCents: 250_000_000, // $2,500,000
+    section179PhaseoutStartCents: 400_000_000, // $4,000,000
     socialSecurityWageBaseCents: 17_610_000, // $176,100
     standardDeductionCents: {
       single: 1_575_000,
@@ -623,7 +628,7 @@ const ANNUAL_PARAMS_BY_YEAR: Readonly<Record<SupportedFederalScheduleCTaxYear, A
       married_separately: 19_730_000,
       head_of_household: 19_730_000,
     },
-    childTaxCreditPerChildCents: 200_000,
+    childTaxCreditPerChildCents: 220_000, // $2,200; full Schedule 8812 remains unimplemented
     rateSchedules: {
       single: [
         { ceilingCents: 1_192_500, rateNumerator: 10, rateDenominator: 100 },
@@ -669,9 +674,11 @@ const ANNUAL_PARAMS_BY_YEAR: Readonly<Record<SupportedFederalScheduleCTaxYear, A
     // separate 76-cent rate for July 1–December 31, so a tax-year-only input
     // is insufficient to produce a supported 2026 mileage result.
     standardMileageRateCentsPerMile: 72.5,
-    bonusDepreciationRatePercent: 20, // 20% in 2026
-    section179DollarCapCents: 129_000_000, // $1,290,000
-    section179PhaseoutStartCents: 323_000_000, // $3,230,000
+    // The post-January-19, 2025 100% rule and its elections cannot be
+    // resolved from a tax-year-only asset record.
+    bonusDepreciationRatePercent: null,
+    section179DollarCapCents: 256_000_000, // $2,560,000
+    section179PhaseoutStartCents: 409_000_000, // $4,090,000
     socialSecurityWageBaseCents: 18_180_000, // $181,800
     standardDeductionCents: {
       single: 1_610_000,
@@ -692,7 +699,7 @@ const ANNUAL_PARAMS_BY_YEAR: Readonly<Record<SupportedFederalScheduleCTaxYear, A
       married_separately: 20_200_000,
       head_of_household: 20_200_000,
     },
-    childTaxCreditPerChildCents: 200_000,
+    childTaxCreditPerChildCents: 220_000, // $2,200; full Schedule 8812 remains unimplemented
     rateSchedules: {
       single: [
         { ceilingCents: 1_220_000, rateNumerator: 10, rateDenominator: 100 },
@@ -988,9 +995,15 @@ function calculateSingleBusiness(
 
       // Bonus depreciation
       if (asset.claimBonusDepreciation && remainingBasis > 0) {
-        const bonusAmount = calculatePercent(remainingBasis, params.bonusDepreciationRatePercent, 100);
-        bonusDepreciationDeductionCents += bonusAmount;
-        remainingBasis -= bonusAmount;
+        if (params.bonusDepreciationRatePercent === null) {
+          blockers.push(
+            `Asset ${asset.id}: bonus depreciation requires acquisition-date, qualified-property, and election facts; the engine will not infer a 2025 or 2026 rate.`,
+          );
+        } else {
+          const bonusAmount = calculatePercent(remainingBasis, params.bonusDepreciationRatePercent, 100);
+          bonusDepreciationDeductionCents += bonusAmount;
+          remainingBasis -= bonusAmount;
+        }
       }
 
       // Regular MACRS depreciation on remaining basis

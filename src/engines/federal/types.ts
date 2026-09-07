@@ -112,6 +112,19 @@ export interface FederalTaxFacts {
   gamblingIncome?: number;
   alimonyIncome?: number;
   otherIncome?: number;
+  /**
+   * A raw aggregate from the legacy profile's Schedule A preference fields.
+   * It is deliberately excluded from `itemizedDeductions` until the Phase 5
+   * Schedule A adapter supplies the legal, source-backed facts required to
+   * determine an allowable deduction.
+   */
+  unreconciledScheduleAItemizedCandidate?: number;
+  /** True when the profile requested itemizing but has not supplied a Phase 5 result. */
+  hasUnreconciledScheduleARequest?: boolean;
+  /**
+   * May be used only by a source-backed Schedule A calculation adapter. A
+   * caller-supplied aggregate is not treated as a verified Schedule A result.
+   */
   itemizedDeductions?: number;
   adjustments?: Partial<Omit<FederalAdjustmentInputs, 'deductibleSelfEmploymentTax' | 'capitalLossOrdinaryDeduction' | 'passiveLossApplied' | 'nolCarryoverApplied'>>;
   credits?: FederalCreditInputs;
@@ -140,6 +153,10 @@ export interface FederalTaxableIncomeResult {
   adjustedGrossIncome: number;
   standardDeduction: number;
   itemizedDeductions: number;
+  /** Raw profile Schedule A candidate excluded pending a verified Phase 5 calculation. */
+  unreconciledScheduleAItemizedCandidate: number;
+  /** Indicates that the displayed taxable-income amount is a standard-deduction baseline, not a filing result. */
+  scheduleAReviewRequired: boolean;
   deductionType: 'standard' | 'itemized';
   taxableIncomeBeforeQbi: number;
   qbiDeduction: number;

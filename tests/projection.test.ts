@@ -3,27 +3,30 @@ import { calculateQuarterlyEstimates } from "../src/features/tax-engine/calculat
 import { deterministicHash, memoizeDeterministic } from "../src/services/tax-engine/cache";
 
 describe("projection and cache golden cases", () => {
-  it("calculates standard quarterly safe harbor payments", () => {
+  it("does not turn generic planning totals into quarterly payment instructions", () => {
     const result = calculateQuarterlyEstimates({
       projectedTaxLiability: 20000,
       lastYearTaxLiability: 18000,
       grossIncome: 100000,
     });
 
-    expect(result.safeHarborTotal).toBe(18000);
-    expect(result.quarterlyPaymentAmount).toBe(4500);
-    expect(result.paymentSchedule).toHaveLength(4);
+    expect(result.determinationStatus).toBe("needs_review");
+    expect(result.safeHarborTotal).toBeNull();
+    expect(result.quarterlyPaymentAmount).toBeNull();
+    expect(result.paymentSchedule).toEqual([]);
+    expect(result.reviewReasons.join(" ")).toContain("reconciled current-year return tax");
   });
 
-  it("applies high-income safe harbor comparison", () => {
+  it("does not substitute a planning gross-income amount for prior-year payment facts", () => {
     const result = calculateQuarterlyEstimates({
       projectedTaxLiability: 65000,
       lastYearTaxLiability: 60000,
       grossIncome: 250000,
     });
 
-    expect(result.safeHarborTotal).toBe(58500);
-    expect(result.quarterlyPaymentAmount).toBe(14625);
+    expect(result.determinationStatus).toBe("needs_review");
+    expect(result.safeHarborTotal).toBeNull();
+    expect(result.quarterlyPaymentAmount).toBeNull();
   });
 
   it("creates deterministic hashes independent of object key order", () => {

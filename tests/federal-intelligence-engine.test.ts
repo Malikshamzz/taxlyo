@@ -241,6 +241,50 @@ describe('phase 4 federal tax intelligence engine', () => {
     expect(result.forms.requiredForms).toContain('Form 8889');
   });
 
+  it('does not treat raw profile Schedule A preferences as a verified itemized deduction', () => {
+    const result = runFederalTaxIntelligence({
+      profile: {
+        taxYear: 2026,
+        filing: {
+          id: 'filing_1',
+          taxProfileId: 'profile_1',
+          filingStatus: 'single',
+          efileConsent: true,
+          priorYearAgiCents: null,
+          priorYearPin: null,
+          identityProtectionPin: null,
+          directDepositRouting: null,
+          directDepositAccount: null,
+          directDepositType: null,
+          metadata: {},
+          createdAt: now,
+          updatedAt: now,
+        },
+        income: { sources: [income({ amountCents: 10_000_000 })] },
+        stateResidency: { periods: [residency()] },
+        deductions: {
+          preferences: deductions({
+            deductionMethodPreference: 'itemized',
+            mortgageInterestCents: 1_500_000,
+            charitableCashCents: 500_000,
+          }),
+        },
+      },
+    });
+
+    expect(result.taxableIncomeBreakdown.itemizedDeductions).toBe(0);
+    expect(result.taxableIncomeBreakdown.unreconciledScheduleAItemizedCandidate).toBe(20000);
+    expect(result.taxableIncomeBreakdown.scheduleAReviewRequired).toBe(true);
+    expect(result.taxableIncomeBreakdown.deductionType).toBe('standard');
+    expect(result.validation.status).toBe('error');
+    expect(result.validation.issues).toContainEqual(expect.objectContaining({
+      id: 'schedule_a_profile_preferences_unreconciled',
+      severity: 'error',
+      form: 'Schedule A',
+    }));
+    expect(result.auditTrail.find((record) => record.id === 'federal.taxable_income')?.validationStatus).toBe('warning');
+  });
+
   it('coordinates qualifying surviving spouse with married filing jointly rules', () => {
     const result = runFederalTaxIntelligence({
       facts: {

@@ -75,7 +75,7 @@ function scenarioForDraft(draft: FederalScheduleCScenarioDraft): TaxScenario<Fed
     title: draft.title,
     status: 'required' as const,
     taxYear: draft.input.taxYear,
-    jurisdiction: { country: 'US' },
+    jurisdiction: { country: 'US' as const },
     taxpayer: taxpayer(draft.input),
     input: draft.input,
     expected: expectedResults,
@@ -86,7 +86,7 @@ function scenarioForDraft(draft: FederalScheduleCScenarioDraft): TaxScenario<Fed
       domain: 'federal-schedule-c-and-1099-income',
       tags: draft.tags,
     },
-    boundary: draft.boundary,
+    boundary: draft.boundary ?? { dimension: 'none', relation: 'not_applicable' },
     engineId: FEDERAL_SCHEDULE_C_ACCURACY_ENGINE_ID,
   };
 

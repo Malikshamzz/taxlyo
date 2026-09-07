@@ -10,12 +10,12 @@ import {
   SavingsInsights,
   StateSnapshot,
   TaxReadiness,
+  createTaxProfileNeedingReview,
   getDashboardViewModel,
+  getTaxProfileFromIntelligenceProfile,
 } from "@/features/dashboard";
 import { InsightFeed } from "@/features/insights";
-
-import { getProfile } from '@/features/settings';
-import { getTaxProfileFromDbProfile } from '@/features/dashboard';
+import { getTaxIntelligenceProfile } from "@/features/settings";
 
 
 // Ensure fresh data on each request
@@ -23,14 +23,19 @@ export const revalidate = 0;
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  let profileData;
+  let taxProfile = createTaxProfileNeedingReview({
+    unreconciledTaxFacts: [
+      "The owner-scoped profile could not be loaded. No onboarding or demo values were used as a substitute.",
+    ],
+  });
+
   try {
-    profileData = await getProfile();
+    taxProfile = getTaxProfileFromIntelligenceProfile(await getTaxIntelligenceProfile(2026));
   } catch {
-    profileData = null;
+    // Keep the safe unresolved profile above. A transient read failure must
+    // never turn into a fabricated taxpayer or an inaccessible dashboard.
   }
 
-  const taxProfile = profileData ? getTaxProfileFromDbProfile(profileData) : "freelancer";
   const data = getDashboardViewModel(taxProfile);
   return (
     <DashboardShell>

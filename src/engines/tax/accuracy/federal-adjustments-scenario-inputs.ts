@@ -3,18 +3,17 @@ import type {
   FederalAdjustmentsAccuracyInput,
   FederalAdjustmentsFilingStatus,
 } from './federal-adjustments-accuracy';
-import type { TaxScenarioBoundaryAssertion } from './types';
+import type {
+  TaxScenarioBoundaryAssertion,
+  TaxScenarioClass,
+  TaxScenarioLayer,
+} from './types';
 
 export interface FederalAdjustmentsScenarioDraft {
   readonly id: string;
   readonly title: string;
-  readonly layer: 'unit' | 'integration' | 'engine';
-  readonly scenarioClass:
-    | 'normal'
-    | 'boundary'
-    | 'edge'
-    | 'invalid_or_ineligible'
-    | 'regulatory_conflict';
+  readonly layer: TaxScenarioLayer;
+  readonly scenarioClass: TaxScenarioClass;
   readonly tags: readonly string[];
   readonly boundary?: TaxScenarioBoundaryAssertion;
   readonly input: FederalAdjustmentsAccuracyInput;

@@ -35,6 +35,15 @@ export function runBusinessTaxSimulation(input: BusinessTaxProfileInput): Busine
   });
 
   return {
+    calculationScope: {
+      status: "planning_only",
+      filingReady: false,
+      reasons: [
+        "This business result uses planning calculators, not the canonical, release-approved Schedule C, payroll, entity-election, state, or Form 1040 adapters.",
+        "Business receipt reconciliation, deductible-expense substantiation, vehicle/home-office/depreciation worksheets, reasonable-compensation evidence, and owner-specific return facts remain outside this path.",
+        "Entity-comparison amounts and optimization ideas are exploratory; do not use them to file, elect an entity classification, claim a deduction, or direct a tax payment.",
+      ],
+    },
     profile,
     payroll,
     ownerCompensation,
@@ -43,6 +52,7 @@ export function runBusinessTaxSimulation(input: BusinessTaxProfileInput): Busine
       quarterlyPaymentAmount: quarterly.quarterlyPaymentAmount,
       paymentSchedule: quarterly.paymentSchedule,
       underpaymentRisk: quarterly.underpaymentRisk,
+      reviewReasons: quarterly.reviewReasons,
     },
     salesTaxNexus,
     entityComparisons,

@@ -20,9 +20,16 @@ describe("phase 7 scenario matrix engine", () => {
     });
 
     expect(matrix.baseline.output.taxLiability.total).toBeGreaterThan(0);
+    expect(matrix.baseline.output.calculationScope).toMatchObject({ status: "planning_only", filingReady: false });
     expect(matrix.snapshots.length).toBeGreaterThan(5);
     expect(matrix.snapshots.some((snapshot) => snapshot.scenarioType === "relocation")).toBe(true);
     expect(matrix.snapshots.some((snapshot) => snapshot.scenarioType === "retirement")).toBe(true);
+    const deductionScenario = matrix.snapshots.find((snapshot) => snapshot.scenarioType === "deduction_optimization");
+    const retirementScenario = matrix.snapshots.find((snapshot) => snapshot.scenarioType === "retirement");
+    expect(deductionScenario?.deltaFromBaseline.totalTax).toBe(0);
+    expect(deductionScenario?.warnings.join(" ")).toContain("No deduction-driven tax delta");
+    expect(retirementScenario?.deltaFromBaseline.totalTax).toBe(0);
+    expect(retirementScenario?.warnings.join(" ")).toContain("No retirement-driven federal tax delta");
     expect(matrix.comparisonRows).toHaveLength(matrix.snapshots.length);
   });
 
@@ -70,5 +77,12 @@ describe("phase 8 centralized profile state", () => {
     expect(state.defaults.localTaxReviewRequired).toBe(true);
     expect(state.planning.annualRetirementContribution).toBe(15000);
     expect(state.hydration.completeness).toBeGreaterThan(0.8);
+    expect(state.profile).toMatchObject({
+      incomeSources: [],
+      deductions: [],
+      quarterlyPayments: [],
+      calculationInputStatus: "needs_review",
+    });
+    expect(state.profile.unreconciledTaxFacts?.join(" ")).toContain("not source-reconciled tax facts");
   });
 });

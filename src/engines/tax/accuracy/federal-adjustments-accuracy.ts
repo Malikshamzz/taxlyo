@@ -405,6 +405,7 @@ interface AdjustmentsAnnualParams {
   readonly standardDeductionCents: Readonly<Record<FederalAdjustmentsFilingStatus, number>>;
   readonly additionalStandardDeductionCents: { readonly unmarried: number; readonly married: number };
   readonly additionalMedicareThresholdCents: Readonly<Record<FederalAdjustmentsFilingStatus, number>>;
+  readonly childTaxCreditPerChildCents: number;
   readonly rateSchedules: Readonly<Record<FederalAdjustmentsFilingStatus, readonly { readonly ceilingCents: number | null; readonly rateNumerator: number; readonly rateDenominator: number }[]>>;
 }
 
@@ -440,6 +441,7 @@ const ADJUSTMENTS_PARAMS_BY_YEAR: Readonly<Record<SupportedFederalAdjustmentsTax
       married_separately: 12_500_000,
       head_of_household: 20_000_000,
     },
+    childTaxCreditPerChildCents: 200_000,
     rateSchedules: {
       single: [
         { ceilingCents: 1_160_000, rateNumerator: 10, rateDenominator: 100 },
@@ -510,6 +512,7 @@ const ADJUSTMENTS_PARAMS_BY_YEAR: Readonly<Record<SupportedFederalAdjustmentsTax
       married_separately: 12_500_000,
       head_of_household: 20_000_000,
     },
+    childTaxCreditPerChildCents: 220_000, // $2,200; full Schedule 8812 remains unimplemented
     rateSchedules: {
       single: [
         { ceilingCents: 1_192_500, rateNumerator: 10, rateDenominator: 100 },
@@ -580,6 +583,7 @@ const ADJUSTMENTS_PARAMS_BY_YEAR: Readonly<Record<SupportedFederalAdjustmentsTax
       married_separately: 12_500_000,
       head_of_household: 20_000_000,
     },
+    childTaxCreditPerChildCents: 220_000, // $2,200; full Schedule 8812 remains unimplemented
     rateSchedules: {
       single: [
         { ceilingCents: 1_220_000, rateNumerator: 10, rateDenominator: 100 },
@@ -1051,7 +1055,10 @@ export function calculateFederalAdjustmentsAccuracy(
     const ctcPhaseoutThreshold = input.filingStatus === 'married_jointly' ? 40_000_000 : 20_000_000;
     const excessAgi = Math.max(0, adjustedGrossIncomeCents - ctcPhaseoutThreshold);
     const phaseoutSteps = Math.ceil(excessAgi / 100_000);
-    const rawCtc = Math.max(0, (input.creditFacts.qualifyingChildrenForCtc * 200_000) - (phaseoutSteps * 5_000));
+    const rawCtc = Math.max(
+      0,
+      (input.creditFacts.qualifyingChildrenForCtc * params.childTaxCreditPerChildCents) - (phaseoutSteps * 5_000),
+    );
     childTaxCreditCents = Math.min(rawCtc, regularIncomeTaxBeforeCreditsCents);
   }
 

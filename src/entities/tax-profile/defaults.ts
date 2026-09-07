@@ -1,8 +1,6 @@
 import type {
   BusinessEntity,
   TaxProfile,
-  TaxProfileDeduction,
-  TaxProfileIncomeSource,
 } from "@/services/tax-engine";
 import type { FilingStatus } from "@/data/tax";
 
@@ -206,47 +204,6 @@ export function getStateAwareDefaults(input: OnboardingProfileInput): StateAware
   };
 }
 
-function buildIncomeSources(input: OnboardingProfileInput, defaults: StateAwareDefaults): TaxProfileIncomeSource[] {
-  const businessType = normalizeBusinessType(input.businessType);
-
-  return [
-    {
-      id: "global-primary-income",
-      type: businessType === "other" ? "w2" : "1099_nec",
-      amount: defaults.estimatedAnnualIncome,
-      description: businessType === "other" ? "Estimated W-2 income" : "Estimated business income",
-      metadata: {
-        source: "onboarding",
-        stateCode: defaults.stateCode,
-      },
-    },
-  ];
-}
-
-function buildDeductions(defaults: StateAwareDefaults): TaxProfileDeduction[] {
-  const deductions: TaxProfileDeduction[] = [];
-
-  if (defaults.estimatedBusinessDeductions > 0) {
-    deductions.push({
-      id: "global-business-deductions",
-      category: "business",
-      amount: defaults.estimatedBusinessDeductions,
-      description: "State-aware estimated business deductions from onboarding",
-    });
-  }
-
-  if (defaults.estimatedHealthcareDeductions > 0) {
-    deductions.push({
-      id: "global-healthcare-deductions",
-      category: "medical",
-      amount: defaults.estimatedHealthcareDeductions,
-      description: "Estimated deductible healthcare expenses",
-    });
-  }
-
-  return deductions;
-}
-
 function buildGoals(input: OnboardingProfileInput): TaxProfile["goals"] {
   const goals = input.taxOptimizationGoals ?? [];
   const mapped = goals.map((goal) => ({
@@ -271,12 +228,17 @@ export function buildTaxProfileFromOnboarding(input: OnboardingProfileInput): Ta
     state: defaults.stateCode,
     entityType: businessType,
     filingStatus,
-    incomeSources: buildIncomeSources(input, defaults),
-    deductions: buildDeductions(defaults),
+    // An onboarding range is a UX preference, not a W-2, 1099, ledger, or
+    // return fact. Keep it out of the calculation profile until a released
+    // owner-scoped adapter has reconciled actual source records.
+    incomeSources: [],
+    deductions: [],
     quarterlyPayments: [],
     goals: buildGoals(input),
-    lastYearTaxLiability: defaults.priorYearTaxLiabilityEstimate,
-    growthRate: defaults.defaultGrowthRate,
+    calculationInputStatus: "needs_review",
+    unreconciledTaxFacts: [
+      "Onboarding income ranges and planning defaults are not source-reconciled tax facts and were not converted into income, deductions, prior-year tax, or estimated payments.",
+    ],
   };
 }
 

@@ -30,14 +30,18 @@ export interface TaxEngineReport {
     state: string;
     entityType: string;
     filingStatus: string;
-    totalTaxLiability: number;
-    effectiveRate: number;
+    numericPlanningResultAvailable: boolean;
+    totalTaxLiability: number | null;
+    effectiveRate: number | null;
     confidence: string;
     riskLevel: string;
+    calculationScope: AIReadyTaxOutput["calculationScope"]["status"];
+    filingReady: boolean;
+    disclosure: string;
   };
   recommendations: AIReadyTaxOutput["recommendations"];
-  savingsOpportunities: AIReadyTaxOutput["estimatedSavings"];
-  comparisonAnalysis: AIReadyTaxOutput["comparisonData"];
+  savingsOpportunities: AIReadyTaxOutput["estimatedSavings"] | null;
+  comparisonAnalysis: AIReadyTaxOutput["comparisonData"] | null;
 }
 
 export function generateTaxEngineReport(
@@ -46,6 +50,7 @@ export function generateTaxEngineReport(
   options: { generatedAt?: string } = {},
 ): TaxEngineReport {
   const datasetSnapshot = getTaxDatasetVersionSnapshot(profile.taxYear, profile.state);
+  const numericPlanningResultAvailable = output.calculationScope.numericPlanningResultAvailable;
   const trace = createCalculationTrace(profile, {
     sources: datasetSnapshot.dataSources.map((source) => source.url),
   });
@@ -62,7 +67,7 @@ export function generateTaxEngineReport(
       stateVersion: datasetSnapshot.stateVersion.version,
     },
     inputs: {
-      state: profile.state,
+      state: numericPlanningResultAvailable ? profile.state : "not_determined",
       entityType: profile.entityType,
       filingStatus: profile.filingStatus,
       incomeSources: profile.incomeSources,
@@ -75,16 +80,24 @@ export function generateTaxEngineReport(
     dataSources: datasetSnapshot.dataSources,
     summary: {
       taxYear: profile.taxYear,
-      state: profile.state,
+      state: numericPlanningResultAvailable ? profile.state : "not_determined",
       entityType: profile.entityType,
       filingStatus: profile.filingStatus,
-      totalTaxLiability: output.taxLiability.total,
-      effectiveRate: output.taxLiability.effectiveRate,
+      numericPlanningResultAvailable,
+      totalTaxLiability: numericPlanningResultAvailable ? output.taxLiability.total : null,
+      effectiveRate: numericPlanningResultAvailable ? output.taxLiability.effectiveRate : null,
       confidence: output.confidence,
       riskLevel: output.riskLevel,
+      calculationScope: output.calculationScope.status,
+      filingReady: output.calculationScope.filingReady,
+      disclosure: output.calculationScope.filingReady
+        ? "This calculation has passed the configured filing-readiness boundary."
+        : numericPlanningResultAvailable
+          ? "Planning-only result: do not use this report to file a return, claim a deduction, or direct an estimated tax payment."
+          : "Not determined: source facts have not been reconciled into supported planning inputs. This report does not contain a tax, savings, state-comparison, or payment result.",
     },
     recommendations: output.recommendations,
-    savingsOpportunities: output.estimatedSavings,
-    comparisonAnalysis: output.comparisonData,
+    savingsOpportunities: numericPlanningResultAvailable ? output.estimatedSavings : null,
+    comparisonAnalysis: numericPlanningResultAvailable ? output.comparisonData : null,
   };
 }

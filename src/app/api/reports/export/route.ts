@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getTaxProfileFromDbProfile } from "@/features/dashboard";
+import { getTaxProfileFromIntelligenceProfile } from "@/features/dashboard";
 import { buildEnterpriseReportBundle } from "@/features/reports";
 import { createReportPdf } from "@/features/reports/server/pdf";
 import { withApiSecurity } from "@/lib/api-security";
 import { ValidationError } from "@/lib/errors";
 import { recordMetric } from "@/monitoring/metrics/collector";
+import { loadFullProfile } from "@/services/profile/profile.service";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,17 +35,8 @@ export const GET = withApiSecurity(
       throw new ValidationError("Authenticated user context was not available.");
     }
 
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
-
-    if (error || !profile) {
-      throw new ValidationError("Complete onboarding before exporting reports.");
-    }
-
-    const taxProfile = getTaxProfileFromDbProfile(profile);
+    const profile = await loadFullProfile(supabase, user.id, 2026);
+    const taxProfile = getTaxProfileFromIntelligenceProfile(profile);
     const bundle = buildEnterpriseReportBundle(taxProfile, payload.report_type);
     const fileBase = `taxlayer-${bundle.reportType}-${bundle.compliance.taxYear}`;
 

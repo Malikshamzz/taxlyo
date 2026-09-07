@@ -1,10 +1,30 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RiskBadge } from "@/components/status";
-import { demoTaxProfiles, runTaxCalculationPipeline } from "@/services/tax-engine";
+import { runTaxCalculationPipeline, type TaxProfile } from "@/services/tax-engine";
 import { DeductionGrid } from "./deduction-grid";
 
-export function DeductionsOverview() {
-  const output = runTaxCalculationPipeline(demoTaxProfiles.freelancer);
+export function DeductionsOverview({ profile }: { profile: TaxProfile }) {
+  const output = runTaxCalculationPipeline(profile);
+  const numericPlanningResultAvailable = output.calculationScope.numericPlanningResultAvailable;
+
+  if (!numericPlanningResultAvailable) {
+    return (
+      <Card className="rounded-lg">
+        <CardHeader><CardTitle>Deduction result requires reconciliation</CardTitle></CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p>
+            No deduction amount, eligibility count, or tax benefit is inferred from profile preferences or a sample
+            freelancer scenario.
+          </p>
+          <ul className="space-y-2">
+            {output.calculationScope.reasons.slice(0, 4).map((reason) => (
+              <li key={reason} className="rounded-md border bg-background px-3 py-2">{reason}</li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-5">
