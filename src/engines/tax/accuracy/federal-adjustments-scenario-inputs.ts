@@ -2,6 +2,7 @@ import { deepFreeze } from './integrity';
 import type {
   FederalAdjustmentsAccuracyInput,
   FederalAdjustmentsFilingStatus,
+  SelfEmployedRetirementInput,
 } from './federal-adjustments-accuracy';
 import type {
   TaxScenarioBoundaryAssertion,
@@ -29,6 +30,50 @@ function baseInput(
     primaryHasValidEmploymentSsn: true,
     spouseHasValidEmploymentSsn: filingStatus === 'married_jointly' || filingStatus === 'married_separately',
     ...overrides,
+  };
+}
+
+/**
+ * Phase 4's retirement branch now fails closed without these plan and
+ * cross-plan facts. The scenario fixtures make their intended facts explicit
+ * rather than relying on the former implicit 25% rate / zero-other-plan
+ * assumptions. These are still research fixtures, not approved worksheets.
+ */
+function verifiedSepRetirement(
+  record: Omit<
+    SelfEmployedRetirementInput,
+    | 'planEligibilityVerified'
+    | 'employerContributionRateBasisPoints'
+    | 'otherDefinedContributionAnnualAdditionsCents'
+  >,
+): SelfEmployedRetirementInput {
+  return {
+    ...record,
+    planEligibilityVerified: true,
+    employerContributionRateBasisPoints: 2_500,
+    otherDefinedContributionAnnualAdditionsCents: 0,
+  };
+}
+
+function verifiedSolo401kRetirement(
+  record: Omit<
+    SelfEmployedRetirementInput,
+    | 'planEligibilityVerified'
+    | 'employerContributionRateBasisPoints'
+    | 'otherNonCatchUpElectiveDeferralsCents'
+    | 'otherCatchUpElectiveDeferralsCents'
+    | 'otherDefinedContributionAnnualAdditionsCents'
+    | 'planPermitsCatchUpContributions'
+  >,
+): SelfEmployedRetirementInput {
+  return {
+    ...record,
+    planEligibilityVerified: true,
+    employerContributionRateBasisPoints: 2_500,
+    otherNonCatchUpElectiveDeferralsCents: 0,
+    otherCatchUpElectiveDeferralsCents: 0,
+    otherDefinedContributionAnnualAdditionsCents: 0,
+    planPermitsCatchUpContributions: true,
   };
 }
 
@@ -810,7 +855,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'sep contribution', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 12_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 10_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_500_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_500_000, ageAtYearEnd: 40 })],
     }),
   },
   {
@@ -822,7 +867,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'sep 20% cap', relation: 'exact' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 12_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 10_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_858_704, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_858_704, ageAtYearEnd: 40 })],
     }),
   },
   {
@@ -834,7 +879,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'sep 20% cap', relation: 'above' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 12_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 10_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 2_500_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 2_500_000, ageAtYearEnd: 40 })],
     }),
   },
   {
@@ -846,7 +891,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'solo 401k elective', relation: 'exact' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 10_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 8_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 2_350_000, ageAtYearEnd: 35 }],
+      selfEmployedRetirement: [verifiedSolo401kRetirement({ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 2_350_000, ageAtYearEnd: 35 })],
     }),
   },
   {
@@ -858,7 +903,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'solo 401k catchup', relation: 'exact' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 12_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 10_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 3_100_000, ageAtYearEnd: 55 }],
+      selfEmployedRetirement: [verifiedSolo401kRetirement({ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 3_100_000, ageAtYearEnd: 55 })],
     }),
   },
   {
@@ -870,7 +915,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'profit sharing', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 12_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 10_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', solo401kEmployerProfitSharingCents: 1_500_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSolo401kRetirement({ id: 'ret-1', businessId: 'biz-1', solo401kEmployerProfitSharingCents: 1_500_000, ageAtYearEnd: 40 })],
     }),
   },
   {
@@ -882,22 +927,22 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'solo 401k combined', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 14_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 12_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 2_350_000, solo401kEmployerProfitSharingCents: 1_000_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSolo401kRetirement({ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 2_350_000, solo401kEmployerProfitSharingCents: 1_000_000, ageAtYearEnd: 40 })],
     }),
   },
   {
     id: 'FED-ADJ-068',
-    title: 'Multiple self-employed businesses SEP allocation ($60k profit Biz 1 + $40k profit Biz 2)',
+    title: 'Multiple self-employed businesses SEP contribution requires plan-by-business allocation evidence (prototype deduction blocked)',
     layer: 'unit',
-    scenarioClass: 'normal',
+    scenarioClass: 'invalid_or_ineligible',
     tags: ['sep-multiple-businesses', 'group-e'],
-    boundary: { dimension: 'multi-biz retirement', relation: 'normal' },
+    boundary: { dimension: 'multi-biz retirement allocation', relation: 'invalid' },
     input: baseInput('single', {
       scheduleCBusinesses: [
         { businessId: 'biz-1', grossReceiptsCents: 7_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 6_000_000 },
         { businessId: 'biz-2', grossReceiptsCents: 5_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 4_000_000 },
       ],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_000_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_000_000, ageAtYearEnd: 40 })],
     }),
   },
   {
@@ -910,7 +955,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     input: baseInput('single', {
       w2Records: [{ id: 'w2-1', employerId: 'emp-1', recipient: 'primary', box1FederalTaxableWagesCents: 5_000_000, box2FederalIncomeTaxWithheldCents: 500_000, box3SocialSecurityWagesCents: 5_000_000, box4SocialSecurityTaxWithheldCents: 310_000, box5MedicareWagesCents: 5_000_000, box6MedicareTaxWithheldCents: 72_500 }],
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 6_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 5_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 800_000, ageAtYearEnd: 35 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 800_000, ageAtYearEnd: 35 })],
     }),
   },
   {
@@ -922,7 +967,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'business loss', relation: 'invalid' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 1_000_000, ordinaryExpensesCents: 3_000_000, netProfitCents: -2_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_000_000, ageAtYearEnd: 35 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_000_000, ageAtYearEnd: 35 })],
     }),
   },
 
@@ -1065,7 +1110,12 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'divorce decree date', relation: 'normal' },
     input: baseInput('single', {
       w2Records: [{ id: 'w2-1', employerId: 'emp-1', recipient: 'primary', box1FederalTaxableWagesCents: 8_000_000, box2FederalIncomeTaxWithheldCents: 800_000, box3SocialSecurityWagesCents: 8_000_000, box4SocialSecurityTaxWithheldCents: 496_000, box5MedicareWagesCents: 8_000_000, box6MedicareTaxWithheldCents: 116_000 }],
-      otherAdjustments: { alimonyPaidCents: 1_200_000, alimonyAgreementDate: '2017-06-15' },
+      otherAdjustments: {
+        alimonyPaidCents: 1_200_000,
+        alimonyAgreementDate: '2017-06-15',
+        legacyAlimonyEligibilityVerified: true,
+        post2018ModificationAppliesTcjaTreatment: false,
+      },
     }),
   },
   {
@@ -1114,7 +1164,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'sep deduction', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 8_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 7_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_000_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_000_000, ageAtYearEnd: 40 })],
     }),
   },
   {
@@ -1228,7 +1278,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'se adjustments', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 12_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 10_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_500_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 1_500_000, ageAtYearEnd: 40 })],
     }),
   },
   {
@@ -1318,7 +1368,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'high earner flow', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 30_000_000, ordinaryExpensesCents: 5_000_000, netProfitCents: 25_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 4_500_000, ageAtYearEnd: 45 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 4_500_000, ageAtYearEnd: 45 })],
       selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 1_200_000, eligibleMonthsCount: 12 }],
     }),
   },
@@ -1334,7 +1384,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_CROSS_ENGINE_SCENARIOS: readonly Federal
     boundary: { dimension: 'pipeline', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 15_000_000, ordinaryExpensesCents: 3_000_000, netProfitCents: 12_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 2_000_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 2_000_000, ageAtYearEnd: 40 })],
       selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 800_000, eligibleMonthsCount: 12 }],
     }),
   },
@@ -1362,7 +1412,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_CROSS_ENGINE_SCENARIOS: readonly Federal
     boundary: { dimension: 'solo 401k integration', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 18_000_000, ordinaryExpensesCents: 3_000_000, netProfitCents: 15_000_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 2_350_000, solo401kEmployerProfitSharingCents: 2_500_000, ageAtYearEnd: 40 }],
+      selfEmployedRetirement: [verifiedSolo401kRetirement({ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 2_350_000, solo401kEmployerProfitSharingCents: 2_500_000, ageAtYearEnd: 40 })],
       selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 1_000_000, eligibleMonthsCount: 12 }],
     }),
   },
@@ -1460,7 +1510,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_NEGATIVE_SCENARIOS: readonly FederalAdju
     boundary: { dimension: 'business net profit', relation: 'invalid' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 1_000_000, ordinaryExpensesCents: 2_500_000, netProfitCents: -1_500_000 }],
-      selfEmployedRetirement: [{ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 500_000, ageAtYearEnd: 35 }],
+      selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 500_000, ageAtYearEnd: 35 })],
     }),
   },
 ];

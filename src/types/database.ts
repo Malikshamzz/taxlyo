@@ -780,6 +780,200 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['tax_w2_records']['Insert']>
         Relationships: []
       }
+      tax_medical_expenses: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          recipient: 'primary' | 'spouse' | 'dependent'
+          tax_year: number
+          qualified_expenses_cents: number
+          reimbursements_cents: number
+          amount_already_deducted_or_excluded_cents: number
+          is_qualified_expense: boolean
+          recipient_eligibility_verified: boolean
+          payment_and_reimbursement_timing_verified: boolean
+          description: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_medical_expenses']['Row'],
+          'id' | 'description' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_medical_expenses']['Insert']>
+        Relationships: []
+      }
+      tax_salt_facts: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          state_income_tax_cents: number
+          local_income_tax_cents: number
+          real_property_tax_cents: number
+          personal_property_tax_cents: number
+          itemized_eligibility_verified: boolean
+          using_sales_tax_election: boolean
+          state_and_local_sales_tax_cents: number
+          modified_adjusted_gross_income_cents: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_salt_facts']['Row'],
+          'id' | 'modified_adjusted_gross_income_cents' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_salt_facts']['Insert']>
+        Relationships: []
+      }
+      tax_mortgage_interest: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          debt_outstanding_average_cents: number
+          annual_interest_paid_cents: number
+          debt_classification:
+            | 'acquisition_post_tcja'
+            | 'acquisition_pre_tcja'
+            | 'grandfathered_requires_worksheet'
+            | 'refinance_requires_worksheet'
+            | 'home_equity_non_qualifying'
+          is_qualified_home: boolean
+          lender_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_mortgage_interest']['Row'],
+          'id' | 'lender_name' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_mortgage_interest']['Insert']>
+        Relationships: []
+      }
+      tax_charitable_contributions: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          amount_cents: number
+          contribution_type: 'cash' | 'ordinary_income_property' | 'capital_gain_property' | 'non_cash_other'
+          recipient_type: 'qualified_50pct_org' | 'qualified_30pct_org' | 'non_qualifying'
+          recipient_name: string | null
+          has_written_acknowledgment: boolean
+          has_required_substantiation: boolean
+          non_cash_valuation_and_condition_verified: boolean
+          recipient_eligibility_verified: boolean
+          contribution_timing_verified: boolean
+          reported_prior_year_carryover_cents: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_charitable_contributions']['Row'],
+          'id' | 'recipient_name' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_charitable_contributions']['Insert']>
+        Relationships: []
+      }
+      tax_casualty_losses: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          gross_loss_cents: number
+          insurance_reimbursement_cents: number
+          loss_computation_verified: boolean
+          reimbursement_recovery_facts_verified: boolean
+          is_federally_declared_disaster_area: boolean
+          is_state_declared_disaster_area: boolean
+          is_qualified_disaster: boolean
+          disaster_declaration_number: string | null
+          event_description: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_casualty_losses']['Row'],
+          'id' | 'disaster_declaration_number' | 'event_description' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_casualty_losses']['Insert']>
+        Relationships: []
+      }
+      tax_investment_interest: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          interest_paid_cents: number
+          net_investment_income_cents: number
+          form_4952_computation_verified: boolean
+          prior_year_carryforward_cents: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_investment_interest']['Row'],
+          'id' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_investment_interest']['Insert']>
+        Relationships: []
+      }
+      tax_other_itemized_deductions: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          amount_cents: number
+          category:
+            | 'unreimbursed_employee_expense'
+            | 'tax_preparation_fee'
+            | 'miscellaneous_2_percent'
+            | 'gambling_loss_requires_winnings_worksheet'
+            | 'net_qualified_disaster_loss_requires_form_4684'
+            | 'income_producing_property_casualty_or_theft_loss_requires_form_4684_or_4797'
+            | 'federal_estate_tax_on_income_in_respect_of_decedent'
+            | 'amortizable_bond_premium'
+            | 'ordinary_loss_contingent_or_inflation_indexed_debt'
+            | 'claim_of_right_repayment_over_3000'
+            | 'unrecovered_investment_in_pension'
+            | 'impairment_related_work_expense_disabled_person'
+            | 'other_unclassified'
+          documentation_verified: boolean
+          description: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_other_itemized_deductions']['Row'],
+          'id' | 'description' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_other_itemized_deductions']['Insert']>
+        Relationships: []
+      }
+      tax_itemized_return_facts: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          noncash_form_8283_verification_status: 'not_required' | 'required_not_verified' | 'verified'
+          noncash_form_8283_verification_reference: string | null
+          standard_deduction_eligibility_status: 'needs_review' | 'verified'
+          standard_deduction_eligibility_reference: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_itemized_return_facts']['Row'],
+          | 'id'
+          | 'noncash_form_8283_verification_reference'
+          | 'standard_deduction_eligibility_reference'
+          | 'created_at'
+          | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_itemized_return_facts']['Insert']>
+        Relationships: []
+      }
       income_sources: {
         Row: {
           id: string
@@ -1704,6 +1898,16 @@ export interface Database {
       can_access_tax_profile: {
         Args: { profile_id: string }
         Returns: boolean
+      }
+      save_planning_scenario_draft: {
+        Args: {
+          p_tax_profile_id: string
+          p_input: Json
+        }
+        Returns: {
+          id: string
+          updated_at: string
+        }[]
       }
       save_tax_w2_record: {
         Args: {

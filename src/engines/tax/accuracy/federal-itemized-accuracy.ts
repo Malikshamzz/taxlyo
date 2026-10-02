@@ -21,7 +21,7 @@ import type {
 // ─── Engine identity ──────────────────────────────────────────────────────────
 
 export const FEDERAL_ITEMIZED_ACCURACY_ENGINE_ID = 'federal-itemized-accuracy-v1';
-export const FEDERAL_ITEMIZED_ACCURACY_ENGINE_VERSION = '1.2.0';
+export const FEDERAL_ITEMIZED_ACCURACY_ENGINE_VERSION = '1.2.6';
 export const FEDERAL_ITEMIZED_ACCURACY_TAX_YEAR = 2025 as const;
 export const SUPPORTED_FEDERAL_ITEMIZED_TAX_YEARS = [2024, 2025, 2026] as const;
 export type SupportedFederalItemizedTaxYear = SupportedFederalAdjustmentsTaxYear;
@@ -128,17 +128,18 @@ export interface MortgageInterestInput {
   /** Total interest paid during the year on this mortgage. */
   readonly annualInterestPaidCents: number;
   /**
-   * - `acquisition_post_tcja`: originated on or after 12/15/2017 →
+   * - `acquisition_post_tcja`: originated after 12/15/2017 (on or after
+   *   12/16/2017) →
    *   $750,000 limit applies.
-    * - `acquisition_pre_tcja`: confirmed home-acquisition debt incurred after
-    *   10/13/1987 and before 12/16/2017 that is subject to the $1,000,000
-    *   ($500,000 MFS) limit. Do not use this category for the distinct
-    *   pre-1987 "grandfathered debt" category from Pub. 936.
-    * - `grandfathered_requires_worksheet`: debt that may be grandfathered
-    *   because it was incurred on or before 10/13/1987. The amount cannot be
-    *   mixed into the ordinary $1M/$750k allocation without the complete Pub.
-    *   936 Table 1 facts, so Phase 5 records it but excludes it from the
-    *   research calculation and blocks release.
+   * - `acquisition_pre_tcja`: confirmed home-acquisition debt incurred after
+   *   10/13/1987 and before 12/16/2017 that is subject to the $1,000,000
+   *   ($500,000 MFS) limit. Do not use this category for the distinct
+   *   pre-1987 "grandfathered debt" category from Pub. 936.
+   * - `grandfathered_requires_worksheet`: debt that may be grandfathered
+   *   because it was incurred on or before 10/13/1987. The amount cannot be
+   *   mixed into the ordinary $1M/$750k allocation without the complete Pub.
+   *   936 Table 1 facts, so Phase 5 records it but excludes it from the
+   *   research calculation and blocks release.
    * - `refinance_requires_worksheet`: a refinance for which the original
    *   principal, qualified use of additional proceeds, and applicable Pub. 936
    *   worksheet facts have not been supplied. It is excluded, not assumed to
@@ -196,9 +197,13 @@ export interface CharitableContributionInput {
    */
   readonly hasWrittenAcknowledgment: boolean;
   /**
-   * For non-cash contributions over $5,000 a qualified appraisal is required
-   * (IRC §170(f)(11)).  For $500–$5,000, Form 8283 Section A suffices.
-   * Set `true` when the required substantiation exists.
+   * Per-item or group-of-similar-items substantiation. For an item or group
+   * with a deduction over $5,000, a qualified appraisal can be required;
+   * Form 8283 Section A generally applies at lower reportable values. Set
+   * `true` only when all of the applicable item/group documentation exists.
+   *
+   * This does not replace the separate return-level Form 8283 fact for total
+   * non-cash contributions over $500.
    */
   readonly hasRequiredSubstantiation?: boolean;
   /**
@@ -324,6 +329,16 @@ export interface FederalItemizedAccuracyInput extends FederalAdjustmentsAccuracy
   readonly saltFacts?: SaltInput;
   readonly mortgageInterest?: readonly MortgageInterestInput[];
   readonly charitableContributions?: readonly CharitableContributionInput[];
+  /**
+   * Return-level Form 8283 evidence for qualifying current-year non-cash
+   * contributions. When their total deduction before AGI limits exceeds $500,
+   * this must be `true` only after the required Form 8283 has been completed
+   * and attached. It is deliberately separate from item/group appraisal and
+   * substantiation facts above. A profile-backed adapter maps only a persisted
+   * `verified` status to `true`; a missing record or any other status never
+   * resolves this requirement favorably.
+   */
+  readonly hasRequiredNoncashForm8283?: boolean;
   readonly casualtyLosses?: readonly CasualtyLossInput[];
   readonly investmentInterest?: InvestmentInterestInput;
   readonly otherItemizedDeductions?: readonly OtherItemizedDeductionInput[];
@@ -333,7 +348,8 @@ export interface FederalItemizedAccuracyInput extends FederalAdjustmentsAccuracy
    * Must be true only after the Form 1040 standard-deduction eligibility
    * facts have been reviewed (including resident/alien status and any
    * applicable exception). Omission blocks a release result; the arithmetic
-   * replay uses the ordinary-deduction branch only as a labelled fallback.
+   * replay uses the ordinary-deduction branch only as a labelled fallback. A
+   * profile-backed adapter maps only a persisted `verified` status to `true`.
    */
   readonly standardDeductionEligibilityVerified?: boolean;
   /**
@@ -727,7 +743,37 @@ const ITEMIZED_PARAMS_BY_YEAR: Readonly<Record<SupportedFederalItemizedTaxYear, 
 
 const FEDERAL_JURISDICTION = { country: 'US' } as const;
 
-export const FEDERAL_ITEMIZED_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
+/**
+ * The two live HTML references below are mutable and their checked-in digest
+ * could not be reproduced during the 2026-10-01 provenance audit. The other
+ * records have retrievable, hash-matching source bytes, but no source artifact
+ * is retained in this repository, so none can satisfy the release gate yet.
+ */
+const UNVERIFIED_ITEMIZED_AUTHORITY_IDS = new Set([
+  'irs.rev-proc.2025-32.2026-inflation-adjustments',
+  'irs.casualty-disaster-faq.2026',
+]);
+
+function itemizedResearchAuthorities(
+  authorities: readonly TaxAuthorityCitation[],
+): readonly TaxAuthorityCitation[] {
+  return deepFreeze(authorities.map((authority) => {
+    if (UNVERIFIED_ITEMIZED_AUTHORITY_IDS.has(authority.id)) {
+      const { contentSha256: _unverifiedDigest, ...unverifiedAuthority } = authority;
+      return {
+        ...unverifiedAuthority,
+        sourceEvidenceStatus: 'unverified' as const,
+      };
+    }
+
+    return {
+      ...authority,
+      sourceEvidenceStatus: 'retrieved_unarchived' as const,
+    };
+  }));
+}
+
+export const FEDERAL_ITEMIZED_AUTHORITIES: readonly TaxAuthorityCitation[] = itemizedResearchAuthorities([
   {
     id: 'usc.26.63.taxable-income-defined',
     authorityType: 'us_code',
@@ -897,7 +943,6 @@ export const FEDERAL_ITEMIZED_AUTHORITIES: readonly TaxAuthorityCitation[] = dee
     locator: 'Section 4.01 tax rate tables and section 4.14 standard deduction. This record supports 2026 research parameters only; a separate reviewed 2026 rule package is still required.',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-09-02',
-    contentSha256: 'ea6ed071666bd30301060898979dd1e9ef1a58d0183e9acd086760f9ec9e577b',
     referenceOnly: true,
   },
   {
@@ -930,7 +975,6 @@ export const FEDERAL_ITEMIZED_AUTHORITIES: readonly TaxAuthorityCitation[] = dee
     locator: '2026 state-declared-disaster expansion and qualified-disaster special rules. Research reference only; not a sufficient authority for a released calculation rule.',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-09-01',
-    contentSha256: '056a0d2143a81944c5d926c0c7b0f73ad9a5788d995790b7a0f4092d93fbb654',
     referenceOnly: true,
   },
 ]);
@@ -953,7 +997,7 @@ function itemizedRule(
     jurisdiction: FEDERAL_JURISDICTION,
     effectiveStart: '2025-01-01',
     expirationDate: '2025-12-31',
-    version: '2025.2.1-research',
+    version: '2025.2.7-research',
     status: 'under_review',
     authorityIds,
     dependencies,
@@ -969,13 +1013,13 @@ export const FEDERAL_ITEMIZED_2025_RULES: readonly TaxRuleDefinition[] = deepFre
   itemizedRule('medical-7pct5-agi-floor',    ['usc.26.213.medical-dental-expenses',      'irs.schedule-a-instructions.2025', 'irs.pub.502.medical-expenses.2025'], [], 'medical-agi-floor-v1'),
   itemizedRule('salt-annual-cap',            ['usc.26.164.salt-deduction',               'irs.schedule-a-instructions.2025'], [], 'salt-cap-v1'),
   itemizedRule('mortgage-interest-tcja-limit', ['usc.26.163h.mortgage-interest',          'irs.pub.936.mortgage-interest.2025'], [], 'mortgage-debt-limit-v2-pub936-three-decimal-ratio'),
-  itemizedRule('charitable-agi-limits',      ['usc.26.170.charitable-contributions',     'irs.schedule-a-instructions.2025', 'irs.pub.526.charitable-contributions.2025'], [], 'charitable-limitation-v1'),
+  itemizedRule('charitable-agi-limits',      ['usc.26.170.charitable-contributions',     'irs.schedule-a-instructions.2025', 'irs.pub.526.charitable-contributions.2025'], [], 'charitable-limitation-v2-form8283-aggregate'),
   itemizedRule('charitable-carryover',       ['usc.26.170.charitable-contributions',     'irs.schedule-a-instructions.2025', 'irs.pub.526.charitable-contributions.2025'], ['federal.2025.itemized.charitable-agi-limits'], 'charitable-carryover-v1'),
   itemizedRule('casualty-tcja-disaster-gate',['usc.26.165.casualty-losses',              'irs.schedule-a-instructions.2025', 'irs.pub.547.casualty-losses.2025'], [], 'casualty-disaster-gate-v1'),
   itemizedRule('casualty-10pct-agi-floor',   ['usc.26.165.casualty-losses',              'irs.schedule-a-instructions.2025', 'irs.pub.547.casualty-losses.2025'], ['federal.2025.itemized.casualty-tcja-disaster-gate'], 'casualty-agi-floor-v1'),
   itemizedRule('investment-interest-nii-limit',['usc.26.163d.investment-interest',       'irs.schedule-a-instructions.2025', 'irs.form.4952.investment-interest.2025', 'irs.pub.550.investment-income.2025'], [], 'investment-interest-nii-v1'),
   itemizedRule('other-itemized-deduction-gate',['irs.schedule-a-instructions.2025'], [], 'other-itemized-gate-v1'),
-  itemizedRule('standard-vs-itemized-selector',['usc.26.63.taxable-income-defined',      'irs.schedule-a-instructions.2025', 'irs.pub.501.standard-deduction.2025'], ['federal.2025.itemized.medical-7pct5-agi-floor', 'federal.2025.itemized.salt-annual-cap', 'federal.2025.itemized.mortgage-interest-tcja-limit', 'federal.2025.itemized.charitable-agi-limits', 'federal.2025.itemized.casualty-10pct-agi-floor', 'federal.2025.itemized.investment-interest-nii-limit', 'federal.2025.itemized.other-itemized-deduction-gate'], 'standard-vs-itemized-v1'),
+  itemizedRule('standard-vs-itemized-selector',['usc.26.63.taxable-income-defined',      'irs.schedule-a-instructions.2025', 'irs.pub.501.standard-deduction.2025'], ['federal.2025.itemized.medical-7pct5-agi-floor', 'federal.2025.itemized.salt-annual-cap', 'federal.2025.itemized.mortgage-interest-tcja-limit', 'federal.2025.itemized.charitable-agi-limits', 'federal.2025.itemized.casualty-10pct-agi-floor', 'federal.2025.itemized.investment-interest-nii-limit', 'federal.2025.itemized.other-itemized-deduction-gate'], 'standard-vs-itemized-v3-fail-closed-eligibility-facts'),
   itemizedRule('taxable-income-propagation', ['usc.26.63.taxable-income-defined'],       ['federal.2025.itemized.standard-vs-itemized-selector'], 'taxable-income-propagation-v1'),
 ]);
 
@@ -999,7 +1043,7 @@ const PHASE5_PRERELEASE_REASONS = [
 
 export const FEDERAL_ITEMIZED_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFreeze({
   id: 'federal-itemized-accuracy-2025',
-  version: '2025.2.1-pre-release',
+  version: '2025.2.7-pre-release',
   status: 'draft',
   jurisdiction: FEDERAL_JURISDICTION,
   taxYear: 2025,
@@ -1024,7 +1068,7 @@ export const FEDERAL_ITEMIZED_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFr
   implementation: {
     module: '@/engines/tax/accuracy/federal-itemized-accuracy',
     exportName: 'calculateFederalItemizedAccuracy',
-    calculationRevision: '2025.2.1-pre-release',
+    calculationRevision: '2025.2.7-pre-release',
     precisionPolicy: 'integer cents for preliminary replay only; not an approved form-rounding policy',
   },
   testEvidence: {
@@ -1043,6 +1087,13 @@ export const FEDERAL_ITEMIZED_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFr
 
 function isSafeNonNegativeCents(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isFederalItemizedFilingStatus(value: unknown): value is FederalAdjustmentsFilingStatus {
+  return value === 'single'
+    || value === 'married_jointly'
+    || value === 'married_separately'
+    || value === 'head_of_household';
 }
 
 /**
@@ -1581,8 +1632,11 @@ interface CharitableResult {
   charitableCarryoverCents: number;
 }
 
+const NONCASH_FORM_8283_TOTAL_THRESHOLD_CENTS = 50_000;
+
 function calculateCharitableDeduction(
   contributions: readonly CharitableContributionInput[] | undefined,
+  hasRequiredNoncashForm8283: boolean | undefined,
   agiCents: number,
   params: ItemizedAnnualParams,
   blockers: string[],
@@ -1600,6 +1654,7 @@ function calculateCharitableDeduction(
   let contrib30PctOrgCents = 0;
   let unclassifiedNonCashOtherCents = 0;
   let reportedPriorCarryoverCents = 0;
+  let qualifyingNoncashContributionsCents = 0;
 
   for (const c of contributions) {
     if (
@@ -1663,11 +1718,22 @@ function calculateCharitableDeduction(
       continue;
     }
 
-    if (c.contributionType !== 'cash' && c.amountCents > 500_00 && !c.hasRequiredSubstantiation) {
-      // Non-cash over $500: Form 8283 required; over $5,000: qualified appraisal required
-      warnings.push(`Charitable contribution ${c.id}: non-cash contribution over $500 lacks required substantiation; disallowed.`);
+    if (
+      c.contributionType !== 'cash'
+      && c.amountCents > NONCASH_FORM_8283_TOTAL_THRESHOLD_CENTS
+      && !c.hasRequiredSubstantiation
+    ) {
+      // A contribution over $500 has item- or group-specific Form 8283
+      // reporting requirements; an amount over $5,000 can also require a
+      // qualified appraisal. Keep it out of the provisional pool rather than
+      // assume an exception (for example, reasonable cause) applies.
+      warnings.push(`Charitable contribution ${c.id}: non-cash contribution over $500 lacks required item/group substantiation; excluded from the provisional deductible pool.`);
       grossCharitableCents -= c.amountCents;
       continue;
+    }
+
+    if (c.contributionType !== 'cash') {
+      qualifyingNoncashContributionsCents += c.amountCents;
     }
 
     // Classify into buckets
@@ -1707,6 +1773,15 @@ function calculateCharitableDeduction(
       'Charitable contributions include a reported prior-year carryover, but this input contract does not capture the carryover character, originating year, expiration, or Pub. 526 ordering worksheet; it is excluded from both the research deduction and the determinable carryforward output.',
     );
   }
+  const requiresAggregateNoncashForm8283 = qualifyingNoncashContributionsCents
+    > NONCASH_FORM_8283_TOTAL_THRESHOLD_CENTS;
+  const hasUnverifiedAggregateNoncashForm8283 = requiresAggregateNoncashForm8283
+    && hasRequiredNoncashForm8283 !== true;
+  if (hasUnverifiedAggregateNoncashForm8283) {
+    blockers.push(
+      `Qualifying non-cash charitable contributions total $${(qualifyingNoncashContributionsCents / 100).toFixed(2)} before AGI limits, exceeding the $500 return-level Form 8283 threshold. The required attached Form 8283 has not been verified, so no provisional charitable deduction or carryforward is exposed.`,
+    );
+  }
   if (contributionCategoryCount > 1) {
     blockers.push(
       'Charitable contributions span multiple limitation categories; the required Pub. 526 ordering worksheet is not implemented, so no provisional charitable deduction is exposed for those current-year gifts.',
@@ -1734,7 +1809,8 @@ function calculateCharitableDeduction(
   let charitableAgiLimitAppliedCents = 0;
   const hasUnmodeledCurrentCategory = contributionCategoryCount > 1
     || capitalGainPropertyCents > 0
-    || unclassifiedNonCashOtherCents > 0;
+    || unclassifiedNonCashOtherCents > 0
+    || hasUnverifiedAggregateNoncashForm8283;
   if (!hasUnmodeledCurrentCategory && contributionCategoryCount === 1) {
     if (cash50PctOrgCents > 0) {
       limitedContributionTotalCents = Math.min(cash50PctOrgCents, cashLimit);
@@ -2113,6 +2189,14 @@ export function calculateFederalItemizedAccuracy(
       warnings: [],
     };
   }
+  if (!isFederalItemizedFilingStatus(input.filingStatus)) {
+    return {
+      status: 'unsupported',
+      outputs: createEmptyOutputs(),
+      blockers: ['Filing status must be single, married_jointly, married_separately, or head_of_household; no itemized-deduction return arithmetic was performed.'],
+      warnings: [],
+    };
+  }
   if (taxYear !== 2025) {
     blockers.push(
       `Phase 5 has no reviewed, tax-year-specific rule package for ${taxYear}; the calculation trace must not represent the 2025 rules as applied.`,
@@ -2131,14 +2215,26 @@ export function calculateFederalItemizedAccuracy(
 
   // 2. Phase 4: derive AGI, SE tax, credits, withholding
   const phase4 = calculateFederalAdjustmentsAccuracy(input);
+  if (!phase4.trace) {
+    return {
+      status: 'unsupported',
+      outputs: createEmptyOutputs(),
+      blockers: [
+        ...PHASE5_PRERELEASE_REASONS,
+        ...phase4.blockers,
+        'Phase 4 did not produce a deterministic calculation trace, so Phase 5 refused to apply itemized-deduction arithmetic.',
+      ],
+      warnings: [...phase4.warnings],
+    };
+  }
   const agiCents = phase4.outputs.adjustedGrossIncomeCents;
   const totalGrossIncomeCents = phase4.outputs.totalGrossIncomeCents;
   const qualifiedBusinessIncomeCents = phase4.outputs.qualifiedBusinessIncomeCents;
   const selfEmploymentTaxCents = phase4.outputs.selfEmploymentTaxCents;
   const additionalMedicareTaxCents = phase4.outputs.additionalMedicareTaxCents;
   const netInvestmentIncomeTaxCents = phase4.outputs.netInvestmentIncomeTaxCents;
-  const phase4ChildTaxCreditCents = phase4.outputs.childTaxCreditCents;
-  const phase4EarnedIncomeCreditCents = phase4.outputs.earnedIncomeCreditCents;
+  const phase4ChildTaxCreditCents = phase4.outputs.excludedUnreconciledChildTaxCreditCents;
+  const phase4EarnedIncomeCreditCents = phase4.outputs.excludedUnreconciledEarnedIncomeCreditCents;
   const totalWithholdingCents = phase4.outputs.totalWithholdingCents;
   const totalEstimatedPaymentsCents = phase4.outputs.totalEstimatedPaymentsCents;
 
@@ -2149,8 +2245,8 @@ export function calculateFederalItemizedAccuracy(
     ['self-employment tax', selfEmploymentTaxCents],
     ['additional Medicare tax', additionalMedicareTaxCents],
     ['net investment income tax', netInvestmentIncomeTaxCents],
-    ['child tax credit', phase4ChildTaxCreditCents],
-    ['earned income credit', phase4EarnedIncomeCreditCents],
+    ['excluded child tax credit research amount', phase4ChildTaxCreditCents],
+    ['excluded earned income credit research amount', phase4EarnedIncomeCreditCents],
     ['withholding', totalWithholdingCents],
     ['estimated payments', totalEstimatedPaymentsCents],
   ];
@@ -2228,7 +2324,14 @@ export function calculateFederalItemizedAccuracy(
   const mortgageResult = calculateMortgageInterestDeduction(input.mortgageInterest, input.filingStatus, params, blockers, warnings);
 
   // 6. Charitable contributions (IRC §170)
-  const charitableResult = calculateCharitableDeduction(input.charitableContributions, agiCents, params, blockers, warnings);
+  const charitableResult = calculateCharitableDeduction(
+    input.charitableContributions,
+    input.hasRequiredNoncashForm8283,
+    agiCents,
+    params,
+    blockers,
+    warnings,
+  );
 
   // 7. Casualty and disaster losses (IRC §165)
   const casualtyResult = calculateCasualtyDeduction(input.casualtyLosses, agiCents, params, blockers, warnings);
@@ -2260,18 +2363,48 @@ export function calculateFederalItemizedAccuracy(
     investmentInterestResult.deductibleInvestmentInterestCents;
 
   // 11. Effective standard deduction (base + additional for age/blindness).
-  // This needs an explicit eligibility finding; a full regular standard
-  // deduction is not available to every Form 1040 filer.
-  if (input.standardDeductionEligibilityVerified !== true) {
+  // The standard deduction is favorable return treatment. Do not estimate it
+  // from an omitted, malformed, or unresolved eligibility fact: calculate
+  // only itemized deductions until the taxpayer facts establish that it is
+  // available. This preserves a bounded research output and prevents an
+  // unknown dependency or MFS spouse status from increasing a tax benefit.
+  const standardDeductionEligibilityVerified = input.standardDeductionEligibilityVerified === true;
+  let standardDeductionUnavailable = !standardDeductionEligibilityVerified;
+  if (!standardDeductionEligibilityVerified) {
     blockers.push(
-      'Standard-deduction eligibility has not been verified for dependent and resident/alien-status restrictions; the ordinary standard deduction below is a research fallback, not a releasable result.',
+      'Standard-deduction eligibility has not been verified for dependent and resident/alien-status restrictions; the standard deduction is excluded from research arithmetic until that fact is verified.',
     );
-  }
-  let baseStandardDeductionCents = params.standardDeductionCents[input.filingStatus];
-  if (input.canBeClaimedAsDependent === true) {
-    if (input.dependentStandardDeductionEarnedIncomeCents === undefined) {
+    if (input.canBeClaimedAsDependent === undefined) {
       blockers.push(
-        'A taxpayer who can be claimed as a dependent requires the tax-year dependent standard-deduction worksheet and an explicit earned-income fact; the ordinary standard deduction is retained only as a research fallback.',
+        'Whether the taxpayer (or spouse on a joint return) can be claimed as a dependent is missing; the standard deduction is excluded from research arithmetic until that fact is supplied.',
+      );
+    } else if (input.canBeClaimedAsDependent !== true && input.canBeClaimedAsDependent !== false) {
+      blockers.push(
+        'Whether the taxpayer (or spouse on a joint return) can be claimed as a dependent must be a boolean fact; the standard deduction is excluded from research arithmetic.',
+      );
+    }
+  }
+
+  let baseStandardDeductionCents = standardDeductionEligibilityVerified
+    ? params.standardDeductionCents[input.filingStatus]
+    : 0;
+  if (standardDeductionEligibilityVerified && input.canBeClaimedAsDependent === true) {
+    if (input.dependentStandardDeductionEarnedIncomeCents === undefined) {
+      // The taxpayer is known to be a dependent, so the statutory floor is a
+      // safe lower bound. The larger earned-income amount cannot be inferred.
+      baseStandardDeductionCents = params.dependentStandardDeductionMinimumCents;
+      blockers.push(
+        'A taxpayer who can be claimed as a dependent requires the tax-year dependent standard-deduction worksheet and an explicit earned-income fact; only the statutory dependent minimum was retained.',
+      );
+    } else if (!isSafeNonNegativeCents(input.dependentStandardDeductionEarnedIncomeCents)) {
+      // Pub. 501 / Form 1040's worksheet guarantees this floor for a valid
+      // dependent but the additional earned-income amount cannot be inferred
+      // from a malformed fact. Keep only the statutory minimum so NaN,
+      // negative, fractional, or unsafe input cannot contaminate the return
+      // arithmetic or create an overstated standard deduction.
+      baseStandardDeductionCents = params.dependentStandardDeductionMinimumCents;
+      blockers.push(
+        'Dependent standard-deduction earned income must be a safe non-negative integer-cent value; only the statutory dependent minimum was retained and the worksheet result is not releasable.',
       );
     } else {
       const worksheetBaseCents = Math.max(
@@ -2284,21 +2417,57 @@ export function calculateFederalItemizedAccuracy(
         worksheetBaseCents,
       );
     }
-  } else if (input.canBeClaimedAsDependent === undefined) {
-    blockers.push(
-      'Whether the taxpayer (or spouse on a joint return) can be claimed as a dependent is missing; the ordinary standard deduction is retained only as a research fallback.',
-    );
+  } else if (standardDeductionEligibilityVerified && input.canBeClaimedAsDependent === false) {
+    // Explicitly eligible for the regular filing-status standard deduction.
+  } else if (standardDeductionEligibilityVerified) {
+    standardDeductionUnavailable = true;
+    baseStandardDeductionCents = 0;
+    if (input.canBeClaimedAsDependent === undefined) {
+      blockers.push(
+        'Whether the taxpayer (or spouse on a joint return) can be claimed as a dependent is missing; the standard deduction is excluded from research arithmetic until that fact is supplied.',
+      );
+    } else {
+      blockers.push(
+        'Whether the taxpayer (or spouse on a joint return) can be claimed as a dependent must be a boolean fact; the standard deduction is excluded from research arithmetic.',
+      );
+    }
   }
+
   const mfsSpouseItemizes = input.filingStatus === 'married_separately' && input.spouseItemizes === true;
-  if (input.filingStatus === 'married_separately' && input.spouseItemizes === undefined) {
-    blockers.push(
-      'Married-filing-separately standard-deduction eligibility requires an explicit spouseItemizes fact; a taxpayer cannot take the standard deduction if the spouse itemizes.',
-    );
+  const mfsSpouseItemizationUnresolved = input.filingStatus === 'married_separately'
+    && input.spouseItemizes !== true
+    && input.spouseItemizes !== false;
+  if (mfsSpouseItemizes || mfsSpouseItemizationUnresolved) {
+    standardDeductionUnavailable = true;
+    baseStandardDeductionCents = 0;
+  }
+  if (mfsSpouseItemizationUnresolved) {
+    if (input.spouseItemizes === undefined) {
+      blockers.push(
+        'Married-filing-separately standard-deduction eligibility requires an explicit spouseItemizes fact; the standard deduction is excluded until it is supplied.',
+      );
+    } else {
+      blockers.push(
+        'Married-filing-separately spouseItemizes must be a boolean fact; the standard deduction is excluded from research arithmetic.',
+      );
+    }
+  }
+
+  const booleanFactInputs: readonly [string, unknown][] = [
+    ['primaryAge65OrOlder', input.primaryAge65OrOlder],
+    ['primaryIsBlind', input.primaryIsBlind],
+    ['spouseAge65OrOlder', input.spouseAge65OrOlder],
+    ['spouseIsBlind', input.spouseIsBlind],
+  ];
+  for (const [field, value] of booleanFactInputs) {
+    if (value !== undefined && typeof value !== 'boolean') {
+      blockers.push(`Standard-deduction fact ${field} must be a boolean; it was not used to increase the deduction.`);
+    }
   }
   if (
     input.filingStatus === 'married_separately'
     && !mfsSpouseItemizes
-    && (input.spouseAge65OrOlder || input.spouseIsBlind)
+    && (input.spouseAge65OrOlder === true || input.spouseIsBlind === true)
   ) {
     blockers.push(
       'A married-filing-separately spouse age/blindness additional-standard-deduction claim requires spouse income and dependency facts that this input contract does not represent; no spouse additional amount is included in the research fallback.',
@@ -2309,12 +2478,14 @@ export function calculateFederalItemizedAccuracy(
     ? params.additionalStandardDeductionCents.unmarried
     : params.additionalStandardDeductionCents.married;
   const seniorOrBlindCount =
-    (input.primaryAge65OrOlder ? 1 : 0) +
-    (input.primaryIsBlind ? 1 : 0) +
-    (input.filingStatus === 'married_jointly' && input.spouseAge65OrOlder ? 1 : 0) +
-    (input.filingStatus === 'married_jointly' && input.spouseIsBlind ? 1 : 0);
-  const additionalStandardDeductionCents = mfsSpouseItemizes ? 0 : seniorOrBlindCount * additionalUnit;
-  const effectiveStandardDeductionCents = mfsSpouseItemizes
+    (input.primaryAge65OrOlder === true ? 1 : 0) +
+    (input.primaryIsBlind === true ? 1 : 0) +
+    (input.filingStatus === 'married_jointly' && input.spouseAge65OrOlder === true ? 1 : 0) +
+    (input.filingStatus === 'married_jointly' && input.spouseIsBlind === true ? 1 : 0);
+  const additionalStandardDeductionCents = standardDeductionUnavailable
+    ? 0
+    : seniorOrBlindCount * additionalUnit;
+  const effectiveStandardDeductionCents = standardDeductionUnavailable
     ? 0
     : baseStandardDeductionCents + additionalStandardDeductionCents;
 
@@ -2327,6 +2498,10 @@ export function calculateFederalItemizedAccuracy(
     selectedDeductionCents = totalAllowedItemizedCents;
     selectedDeductionType = 'itemized';
     selectionReason = 'Married filing separately: spouse itemizes, so the standard deduction is unavailable under IRC §63(c)(6).';
+  } else if (standardDeductionUnavailable) {
+    selectedDeductionCents = totalAllowedItemizedCents;
+    selectedDeductionType = 'itemized';
+    selectionReason = 'Standard deduction eligibility is unresolved or invalid, so only entered itemized deductions remain in this unsupported research result.';
   } else if (totalAllowedItemizedCents > effectiveStandardDeductionCents) {
     selectedDeductionCents = totalAllowedItemizedCents;
     selectedDeductionType = 'itemized';
@@ -2373,7 +2548,7 @@ export function calculateFederalItemizedAccuracy(
   // liability and payments below.
   let excludedUnreconciledQbiDeductionCents = 0;
   let taxableIncomeExcludesUnreconciledQbiDeduction = false;
-  let qbiDeductionCents = 0;
+  const qbiDeductionCents = 0;
   if (qualifiedBusinessIncomeCents > 0) {
     blockers.push(
       'Qualified business income is present, but the Phase 5 input does not represent the full Form 8995/8995-A taxable-income threshold, SSTB, W-2 wage, UBIA, aggregation, loss-carryforward, and canonical business-fact requirements. The QBI research replay is excluded from taxable income; zero here means undetermined, not denied.',

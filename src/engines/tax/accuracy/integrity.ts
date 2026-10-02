@@ -1,7 +1,12 @@
 /**
  * A deterministic serialization/fingerprint pair for fixture and trace
- * integrity.  This intentionally does not claim to be a legal-source content
+ * integrity. This intentionally does not claim to be a legal-source content
  * hash; source snapshots are tracked separately in the authority registry.
+ *
+ * Non-finite numbers are never valid tax-money facts, but callers can still
+ * provide them at a public calculation boundary. They receive explicit,
+ * deterministic tags here so an engine can record and block the malformed
+ * input instead of throwing while attempting to create its audit trace.
  */
 export function stableSerialize(value: unknown): string {
   if (value === null) {
@@ -12,9 +17,9 @@ export function stableSerialize(value: unknown): string {
     case 'boolean':
       return value ? 'true' : 'false';
     case 'number':
-      if (!Number.isFinite(value)) {
-        throw new Error('Cannot fingerprint a non-finite number.');
-      }
+      if (Number.isNaN(value)) return 'number:NaN';
+      if (value === Number.POSITIVE_INFINITY) return 'number:+Infinity';
+      if (value === Number.NEGATIVE_INFINITY) return 'number:-Infinity';
       return Object.is(value, -0) ? '-0' : String(value);
     case 'string':
       return JSON.stringify(value);

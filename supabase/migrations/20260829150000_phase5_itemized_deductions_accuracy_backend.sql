@@ -226,25 +226,25 @@ GRANT SELECT ON TABLE public.tax_other_itemized_deductions TO authenticated;
 -- with pre-existing Phase 5 policy objects is schema drift and must fail the
 -- migration instead of silently accepting an unknown authorization state.
 CREATE POLICY tax_medical_expenses_select ON public.tax_medical_expenses
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 CREATE POLICY tax_salt_facts_select ON public.tax_salt_facts
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 CREATE POLICY tax_mortgage_interest_select ON public.tax_mortgage_interest
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 CREATE POLICY tax_charitable_contributions_select ON public.tax_charitable_contributions
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 CREATE POLICY tax_casualty_losses_select ON public.tax_casualty_losses
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 CREATE POLICY tax_investment_interest_select ON public.tax_investment_interest
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 CREATE POLICY tax_other_itemized_deductions_select ON public.tax_other_itemized_deductions
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 -- Triggers for updated_at. A pre-existing trigger is likewise a migration
 -- drift condition, not something this migration silently replaces.

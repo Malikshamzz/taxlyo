@@ -5,6 +5,43 @@
 -- receipts reconciliation, categorized expenses, vehicles, home office, and depreciable assets.
 -- All operations are protected by RLS and owner authorization.
 
+-- Keep the owner resolver out of the public RPC schema.  Earlier project
+-- baselines provide only public.can_access_tax_profile(uuid); create the
+-- private, policy-only wrapper when it is absent, but never replace a newer
+-- project's existing private implementation.
+CREATE SCHEMA IF NOT EXISTS app_private;
+REVOKE ALL ON SCHEMA app_private FROM PUBLIC;
+REVOKE ALL ON SCHEMA app_private FROM anon;
+REVOKE ALL ON SCHEMA app_private FROM authenticated;
+GRANT USAGE ON SCHEMA app_private TO authenticated;
+
+DO $create_private_profile_access_helper$
+BEGIN
+  IF to_regprocedure('app_private.can_access_tax_profile(uuid)') IS NULL THEN
+    IF to_regprocedure('public.can_access_tax_profile(uuid)') IS NULL THEN
+      RAISE EXCEPTION
+        'Phase 3 requires app_private.can_access_tax_profile(uuid) or public.can_access_tax_profile(uuid).';
+    END IF;
+
+    EXECUTE $create_function$
+      CREATE FUNCTION app_private.can_access_tax_profile(profile_id uuid)
+      RETURNS boolean
+      LANGUAGE sql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = public, auth, pg_temp
+      AS $function_body$
+        SELECT public.can_access_tax_profile(profile_id);
+      $function_body$
+    $create_function$;
+  END IF;
+END;
+$create_private_profile_access_helper$;
+
+REVOKE ALL ON FUNCTION app_private.can_access_tax_profile(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app_private.can_access_tax_profile(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION app_private.can_access_tax_profile(uuid) TO authenticated;
+
 -- 1. Business Entities Table
 CREATE TABLE IF NOT EXISTS public.tax_businesses (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -14,7 +51,7 @@ CREATE TABLE IF NOT EXISTS public.tax_businesses (
   activity_type text NOT NULL DEFAULT 'freelance' CHECK (activity_type IN ('freelance', 'creator', 'gig_economy', 'contractor', 'consulting', 'retail', 'service', 'other')),
   principal_activity_code text CHECK (principal_activity_code IS NULL OR char_length(principal_activity_code) <= 10),
   accounting_method text NOT NULL DEFAULT 'cash' CHECK (accounting_method IN ('cash', 'accrual', 'other')),
-  tax_year smallint NOT NULL DEFAULT 2025 CHECK (tax_year BETWEEN 2020 AND 2030),
+  tax_year smallint NOT NULL DEFAULT 2025 CHECK (tax_year BETWEEN 2024 AND 2026),
   is_specified_service_trade_or_business boolean NOT NULL DEFAULT false,
   uses_agricultural_or_horticultural_cooperative boolean NOT NULL DEFAULT false,
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
@@ -178,7 +215,17 @@ ALTER TABLE public.tax_business_vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tax_business_home_offices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tax_business_assets ENABLE ROW LEVEL SECURITY;
 
--- Grant SELECT only to authenticated users subject to owner check
+-- Default privileges vary across existing projects.  Close every browser
+-- role explicitly before allowing owner-scoped reads so a deployment cannot
+-- inherit a direct DML grant from an older baseline.
+REVOKE ALL ON TABLE public.tax_businesses FROM PUBLIC;
+REVOKE ALL ON TABLE public.tax_1099_forms FROM PUBLIC;
+REVOKE ALL ON TABLE public.tax_business_receipts FROM PUBLIC;
+REVOKE ALL ON TABLE public.tax_business_expenses FROM PUBLIC;
+REVOKE ALL ON TABLE public.tax_business_vehicles FROM PUBLIC;
+REVOKE ALL ON TABLE public.tax_business_home_offices FROM PUBLIC;
+REVOKE ALL ON TABLE public.tax_business_assets FROM PUBLIC;
+
 REVOKE ALL ON TABLE public.tax_businesses FROM anon;
 REVOKE ALL ON TABLE public.tax_1099_forms FROM anon;
 REVOKE ALL ON TABLE public.tax_business_receipts FROM anon;
@@ -186,6 +233,14 @@ REVOKE ALL ON TABLE public.tax_business_expenses FROM anon;
 REVOKE ALL ON TABLE public.tax_business_vehicles FROM anon;
 REVOKE ALL ON TABLE public.tax_business_home_offices FROM anon;
 REVOKE ALL ON TABLE public.tax_business_assets FROM anon;
+
+REVOKE ALL ON TABLE public.tax_businesses FROM authenticated;
+REVOKE ALL ON TABLE public.tax_1099_forms FROM authenticated;
+REVOKE ALL ON TABLE public.tax_business_receipts FROM authenticated;
+REVOKE ALL ON TABLE public.tax_business_expenses FROM authenticated;
+REVOKE ALL ON TABLE public.tax_business_vehicles FROM authenticated;
+REVOKE ALL ON TABLE public.tax_business_home_offices FROM authenticated;
+REVOKE ALL ON TABLE public.tax_business_assets FROM authenticated;
 
 GRANT SELECT ON TABLE public.tax_businesses TO authenticated;
 GRANT SELECT ON TABLE public.tax_1099_forms TO authenticated;
@@ -195,34 +250,36 @@ GRANT SELECT ON TABLE public.tax_business_vehicles TO authenticated;
 GRANT SELECT ON TABLE public.tax_business_home_offices TO authenticated;
 GRANT SELECT ON TABLE public.tax_business_assets TO authenticated;
 
--- RLS SELECT Policies using existing can_access_tax_profile
+-- RLS SELECT Policies use the private, authenticated owner resolver.  The
+-- SELECT wrapper makes the stable helper an initPlan rather than a per-row
+-- function call.
 DROP POLICY IF EXISTS tax_businesses_select ON public.tax_businesses;
 CREATE POLICY tax_businesses_select ON public.tax_businesses
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 DROP POLICY IF EXISTS tax_1099_forms_select ON public.tax_1099_forms;
 CREATE POLICY tax_1099_forms_select ON public.tax_1099_forms
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 DROP POLICY IF EXISTS tax_business_receipts_select ON public.tax_business_receipts;
 CREATE POLICY tax_business_receipts_select ON public.tax_business_receipts
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 DROP POLICY IF EXISTS tax_business_expenses_select ON public.tax_business_expenses;
 CREATE POLICY tax_business_expenses_select ON public.tax_business_expenses
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 DROP POLICY IF EXISTS tax_business_vehicles_select ON public.tax_business_vehicles;
 CREATE POLICY tax_business_vehicles_select ON public.tax_business_vehicles
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 DROP POLICY IF EXISTS tax_business_home_offices_select ON public.tax_business_home_offices;
 CREATE POLICY tax_business_home_offices_select ON public.tax_business_home_offices
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 DROP POLICY IF EXISTS tax_business_assets_select ON public.tax_business_assets;
 CREATE POLICY tax_business_assets_select ON public.tax_business_assets
-  FOR SELECT TO authenticated USING ((SELECT public.can_access_tax_profile(tax_profile_id)));
+  FOR SELECT TO authenticated USING ((SELECT app_private.can_access_tax_profile(tax_profile_id)));
 
 -- Triggers for automatic updated_at timestamp management
 DROP TRIGGER IF EXISTS tr_tax_businesses_updated_at ON public.tax_businesses;

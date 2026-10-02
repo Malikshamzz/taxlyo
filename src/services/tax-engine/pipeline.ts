@@ -58,6 +58,12 @@ function buildLegacyPlanningScope(profile: TaxProfile): TaxCalculationScope {
     );
   }
 
+  if (profile.incomeSources.some((source) => source.type === "other")) {
+    reasons.push(
+      "One or more income totals have no reconciled tax character (for example, W-2, Form 1099, investment, or rental). The legacy model treats them only as a user-entered planning total and cannot establish the applicable federal form treatment.",
+    );
+  }
+
   return {
     status: "planning_only",
     filingReady: false,

@@ -50,10 +50,10 @@ describe('Phase 5 itemized deductions database backend migration', () => {
     expect(migration).not.toMatch(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION/i);
   });
 
-  it('configures owner-scoped SELECT RLS policies with can_access_tax_profile check', () => {
+  it('configures owner-scoped SELECT RLS policies with the private access helper', () => {
     for (const table of PHASE5_TABLES) {
       expect(migration).toContain(`CREATE POLICY ${table}_select ON public.${table}`);
-      expect(migration).toContain(`(SELECT public.can_access_tax_profile(tax_profile_id))`);
+      expect(migration).toContain(`(SELECT app_private.can_access_tax_profile(tax_profile_id))`);
     }
   });
 

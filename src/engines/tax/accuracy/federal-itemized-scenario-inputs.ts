@@ -798,6 +798,7 @@ export const FEDERAL_ITEMIZED_PHASE5_BASE_SCENARIOS: readonly FederalItemizedSce
     boundary: { dimension: 'charitable contribution', relation: 'normal' },
     input: baseInput('single', {
       w2Records: [baseW2('primary', 10_000_000, 1_000_000)],
+      hasRequiredNoncashForm8283: true,
       charitableContributions: [{ id: 'char-stock', amountCents: 1_000_000, contributionType: 'capital_gain_property', recipientType: 'qualified_50pct_org', hasWrittenAcknowledgment: true, hasRequiredSubstantiation: true }],
     }),
   },

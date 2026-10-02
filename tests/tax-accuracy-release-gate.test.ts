@@ -29,6 +29,8 @@ function approvedManifest(): TaxRulePackageManifest {
         jurisdiction: { country: 'US' },
         retrievedAt: '2026-08-07',
         contentSha256: 'a'.repeat(64),
+        sourceEvidenceStatus: 'verified_snapshot',
+        immutableSnapshotRef: 'tax-authority-snapshots/2026/irc.example.html',
       },
     ],
     implementation: {
@@ -94,6 +96,19 @@ describe('TAOS rule-package release gate', () => {
     expect(assessment.blockers).toContain('Authority irc.example requires a canonical URL and precise locator.');
     expect(assessment.blockers).toContain('Rule package requires at least one golden-scenario reference.');
     expect(assessment.blockers).toContain('Tax, engineering, and release approvals must be performed by distinct actors.');
+  });
+
+  it('does not let a retrievable URL and digest substitute for a retained source snapshot', () => {
+    const manifest = approvedManifest();
+    manifest.authorities[0].sourceEvidenceStatus = 'retrieved_unarchived';
+    delete manifest.authorities[0].immutableSnapshotRef;
+
+    const assessment = assessTaxRulePackageRelease(manifest);
+
+    expect(assessment.decision).toBe('blocked');
+    expect(assessment.blockers).toContain(
+      'Authority irc.example requires a verified immutable source snapshot; current evidence is retrieved_unarchived.',
+    );
   });
 
   it('requires state and worksheet evidence for a state worksheet package', () => {

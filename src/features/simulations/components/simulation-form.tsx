@@ -13,9 +13,8 @@ import type { Profile } from "@/features/settings/types";
 import type { TaxProfile } from "@/services/tax-engine";
 import { STATE_NAME_TO_CODE, normalizeStateCode } from "@/entities/tax-profile/defaults";
 import { useOptionalTaxProfileState } from "@/entities/tax-profile/provider";
-import { saveSimulationCache } from "@/lib/cache/simulation-cache";
 import { trackProductEvent } from "@/lib/analytics/product-events";
-import { saveScenarioMatrixAction } from "../server/actions";
+import { savePlanningScenarioDraftAction } from "../server/actions";
 import {
   simulationFormSchema,
   type SimulationFormInput,
@@ -50,8 +49,16 @@ function getInitialValues(
   retirementContribution = 0
 ): SimulationFormInput {
   if (profile) {
-    const income = profile.incomeSources.reduce((sum, item) => sum + item.amount, 0);
-    const deductions = profile.deductions.reduce((sum, item) => sum + item.amount, 0);
+    // A central profile marked needs_review may contain onboarding metadata or
+    // an unreconciled planning draft. It is not allowed to prefill a taxpayer
+    // amount as though the value came from a W-2, 1099, ledger, or return.
+    const hasPlanningInputs = profile.calculationInputStatus !== "needs_review";
+    const income = hasPlanningInputs
+      ? profile.incomeSources.reduce((sum, item) => sum + item.amount, 0)
+      : 0;
+    const deductions = hasPlanningInputs
+      ? profile.deductions.reduce((sum, item) => sum + item.amount, 0)
+      : 0;
 
     return {
       income,
@@ -69,11 +76,11 @@ function getInitialValues(
 
   if (!initialProfile) {
     return {
-      income: 85000,
+      income: 0,
       state: "CA",
       targetState: "TX",
       businessType: "sole_proprietorship",
-      deductions: 5000,
+      deductions: 0,
       filingStatus: "single",
       growthRate: 5,
       deductionBoostPercent: 5,
@@ -84,20 +91,16 @@ function getInitialValues(
 
   const stateCode = normalizeStateCode(initialProfile.state);
   const businessType = initialProfile.business_type || 'sole_proprietorship';
-  
-  let income = 85000;
-  if (initialProfile.income_range === 'under_50k') income = 35000;
-  else if (initialProfile.income_range === '50k_100k') income = 75000;
-  else if (initialProfile.income_range === '100k_250k') income = 175000;
-  else if (initialProfile.income_range === '250k_500k') income = 375000;
-  else if (initialProfile.income_range === 'over_500k') income = 750000;
 
   return {
-    income,
+    // `profiles.income_range` is onboarding metadata, not an income fact. A
+    // midpoint (and an assumed deduction percentage) would produce a false
+    // taxpayer estimate before the user has entered any planning inputs.
+    income: 0,
     state: stateCode,
     targetState: getTargetState(stateCode),
     businessType: businessType as SimulationFormInput["businessType"],
-    deductions: Math.round(income * 0.15),
+    deductions: 0,
     filingStatus: "single",
     growthRate: 5,
     deductionBoostPercent: 5,
@@ -125,7 +128,10 @@ export function SimulationForm({ initialProfile }: { initialProfile?: Profile | 
   });
   const values = useWatch({ control: form.control });
   const normalizedValues = simulationFormSchema.parse({ ...resolvedDefaultValues, ...values });
-  const profile = React.useMemo(() => simulationFormToProfile(normalizedValues), [normalizedValues]);
+  const profile = React.useMemo(
+    () => simulationFormToProfile(normalizedValues, taxProfileContext?.profile.taxYear ?? 2026),
+    [normalizedValues, taxProfileContext?.profile.taxYear],
+  );
   const scenarioMatrix = React.useMemo(() => {
     const mode = normalizedValues.comparisonMode;
     const relocationStates = mode === "entity" || mode === "retirement" || mode === "quarterly"
@@ -168,41 +174,42 @@ export function SimulationForm({ initialProfile }: { initialProfile?: Profile | 
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
-      void saveSimulationCache({
-        id: profile.id ?? "live-simulation",
-        updatedAt: new Date().toISOString(),
-        profile,
-        output,
-        scenarioMatrix,
-      });
-      taxProfileContext?.updateProfile({
-        state: profile.state,
-        entityType: profile.entityType,
-        filingStatus: profile.filingStatus,
-        incomeSources: profile.incomeSources,
-        deductions: profile.deductions,
-        growthRate: profile.growthRate,
-      });
+      // Form values are an isolated planning experiment. They must not
+      // overwrite source-reconciled profile facts or leave a cross-session
+      // browser cache that can be mistaken for a taxpayer calculation.
       taxProfileContext?.updatePlanning({
         annualRetirementContribution: normalizedValues.retirementContribution,
       });
       trackProductEvent("simulation_completed", {
         state: profile.state,
-        liability: output.taxLiability.total,
+        calculationScope: "planning_only",
+        hasEnteredIncome: normalizedValues.income > 0,
       });
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [normalizedValues.retirementContribution, output, profile, scenarioMatrix, taxProfileContext]);
+  }, [normalizedValues.income, normalizedValues.retirementContribution, profile.state, taxProfileContext]);
 
   const saveSnapshot = async () => {
     setSnapshotStatus("saving");
     try {
-      await saveScenarioMatrixAction(scenarioMatrix);
+      await savePlanningScenarioDraftAction({
+        taxYear: profile.taxYear,
+        state: normalizedValues.state,
+        targetState: normalizedValues.targetState,
+        businessType: normalizedValues.businessType,
+        filingStatus: normalizedValues.filingStatus,
+        annualIncomeDollars: normalizedValues.income,
+        knownDeductionsDollars: normalizedValues.deductions,
+        growthRatePercent: normalizedValues.growthRate,
+        deductionBoostPercent: normalizedValues.deductionBoostPercent,
+        retirementContributionDollars: normalizedValues.retirementContribution,
+        comparisonMode: normalizedValues.comparisonMode,
+      });
       setSnapshotStatus("saved");
       trackProductEvent("simulation_snapshot_saved", {
         scenarios: scenarioMatrix.snapshots.length,
-        bestOutcome: scenarioMatrix.bestTaxOutcome.name,
+        storage: "unverified_planning_draft",
       });
     } catch (error) {
       console.error("Failed to save scenario snapshot:", error);
@@ -321,10 +328,10 @@ export function SimulationForm({ initialProfile }: { initialProfile?: Profile | 
             </Button>
             <Button type="button" variant="outline" className="col-span-2 gap-2" onClick={saveSnapshot} disabled={snapshotStatus === "saving"}>
               <Save className="size-4" />
-              {snapshotStatus === "saving" ? "Saving snapshot" : snapshotStatus === "saved" ? "Snapshot saved" : "Save scenario snapshot"}
+              {snapshotStatus === "saving" ? "Saving planning draft" : snapshotStatus === "saved" ? "Planning draft saved" : "Save unverified planning draft"}
             </Button>
             {snapshotStatus === "error" && (
-              <p className="col-span-2 text-xs text-destructive">Snapshot save failed. Live calculations are still cached offline.</p>
+              <p className="col-span-2 text-xs text-destructive">Planning draft save failed. No tax result was saved to your profile.</p>
             )}
           </div>
         </CardContent>

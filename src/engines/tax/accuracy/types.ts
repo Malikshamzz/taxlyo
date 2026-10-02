@@ -20,6 +20,16 @@ export type TaxAuthorityType =
   | 'court_decision'
   | 'irs_faq_reference';
 
+/**
+ * Describes the provenance of a source digest, separately from whether the
+ * source is legally sufficient for an executable rule.  A URL and a
+ * hash-shaped string alone are not an immutable source snapshot.
+ */
+export type TaxAuthoritySourceEvidenceStatus =
+  | 'unverified'
+  | 'retrieved_unarchived'
+  | 'verified_snapshot';
+
 export type TaxRulePackageStatus =
   | 'draft'
   | 'in_review'
@@ -49,8 +59,20 @@ export interface TaxAuthorityCitation {
   jurisdiction: TaxJurisdiction;
   publishedAt?: string;
   retrievedAt: string;
-  /** Hash of the retrieved source artifact or immutable source snapshot. */
-  contentSha256: string;
+  /**
+   * SHA-256 of the exact retrieved source bytes, when that retrieval has been
+   * recorded. This is intentionally optional: an absent value must block
+   * release rather than invite a fabricated placeholder.
+   */
+  contentSha256?: string;
+  /**
+   * `verified_snapshot` means a retained immutable artifact is available for
+   * replay. `retrieved_unarchived` remains insufficient for release, and
+   * `unverified` must never be presented as source-backed evidence.
+   */
+  sourceEvidenceStatus?: TaxAuthoritySourceEvidenceStatus;
+  /** Stable identifier or URI of the retained immutable source artifact. */
+  immutableSnapshotRef?: string;
   effectiveStart?: string;
   effectiveEnd?: string;
   supersedes?: string[];

@@ -13,7 +13,7 @@ import type {
 } from './types';
 
 export const FEDERAL_SCHEDULE_C_ACCURACY_ENGINE_ID = 'federal-schedule-c-accuracy-v1';
-export const FEDERAL_SCHEDULE_C_ACCURACY_ENGINE_VERSION = '1.0.0';
+export const FEDERAL_SCHEDULE_C_ACCURACY_ENGINE_VERSION = '1.0.6';
 export const FEDERAL_SCHEDULE_C_ACCURACY_TAX_YEAR = 2025 as const;
 export const SUPPORTED_FEDERAL_SCHEDULE_C_TAX_YEARS = [2024, 2025, 2026] as const;
 export type SupportedFederalScheduleCTaxYear = (typeof SUPPORTED_FEDERAL_SCHEDULE_C_TAX_YEARS)[number];
@@ -31,6 +31,13 @@ export type FederalScheduleCFilingStatus =
   | 'married_jointly'
   | 'married_separately'
   | 'head_of_household';
+
+function isFederalScheduleCFilingStatus(value: unknown): value is FederalScheduleCFilingStatus {
+  return value === 'single'
+    || value === 'married_jointly'
+    || value === 'married_separately'
+    || value === 'head_of_household';
+}
 
 export type ScheduleCRecipient = 'primary' | 'spouse';
 
@@ -192,6 +199,18 @@ export interface FederalScheduleCW2Record {
   readonly box6MedicareTaxWithheldCents: number;
 }
 
+/**
+ * The completed Form 8959 Part V, line 24 amount. This is a return-payment
+ * fact, not the Form 8959 liability on line 18. It includes the Form W-2 box
+ * 6 reconciliation (and any applicable RRTA amount on line 23). A raw W-2
+ * Medicare-tax amount alone cannot be safely promoted to a Form 1040 payment
+ * when the complete Form 8959 reconciliation has not been verified.
+ */
+export interface FederalScheduleCForm8959WithholdingInput {
+  readonly additionalMedicareTaxWithholdingCents: number;
+  readonly reconciliationVerified: boolean;
+}
+
 export interface FederalScheduleCCreditFacts {
   readonly ctcEligibilityVerified?: boolean;
   readonly qualifyingChildrenForCtc?: 0 | 1 | 2 | 3 | 4;
@@ -210,6 +229,7 @@ export interface FederalScheduleCAccuracyInput {
   readonly spouseIsBlind?: boolean;
   readonly businesses: readonly FederalScheduleCBusinessInput[];
   readonly w2Records?: readonly FederalScheduleCW2Record[];
+  readonly form8959Withholding?: FederalScheduleCForm8959WithholdingInput;
   readonly otherOrdinaryIncomeCents?: number;
   readonly shortTermCapitalGainCents?: number;
   readonly longTermCapitalGainCents?: number;
@@ -227,6 +247,8 @@ export interface BusinessReconciliationOutputs {
   readonly gross1099NecIncomeCents: number;
   readonly gross1099KIncomeCents: number;
   readonly gross1099MiscIncomeCents: number;
+  /** Reconciled Form 1099 federal withholding available as a return payment. */
+  readonly federalIncomeTaxWithheldCents: number;
   readonly unreportedCashCents: number;
   readonly grossSalesReceiptsCents: number;
   readonly returnsAndAllowancesCents: number;
@@ -277,10 +299,31 @@ export interface FederalScheduleCAccuracyOutputs {
   readonly taxableIncomeBeforeQbiCents: number;
   readonly taxableIncomeCents: number;
   readonly regularIncomeTaxBeforeCreditsCents: number;
+  /**
+   * Simplified CTC replay retained as audit data only. It is not applied to
+   * tax until Schedule 8812 is independently reconciled.
+   */
+  readonly excludedUnreconciledChildTaxCreditCents: number;
+  /**
+   * Simplified EITC replay retained as audit data only. It is not applied to
+   * payments until the EIC worksheet is independently reconciled.
+   */
+  readonly excludedUnreconciledEarnedIncomeCreditCents: number;
+  /**
+   * True means tax, payments, balance due, and refund deliberately exclude
+   * the research-credit values and are not final-return figures.
+   */
+  readonly finalLiabilityExcludesUnreconciledCredits: boolean;
   readonly childTaxCreditCents: number;
   readonly earnedIncomeCreditCents: number;
   readonly federalIncomeTaxAfterCreditsCents: number;
   readonly additionalMedicareTaxCents: number;
+  /** Verified Form 8959 Part V, line 24 amount included in Form 1040 withholding. */
+  readonly reconciledAdditionalMedicareTaxWithholdingCents: number;
+  /** Detected or entered Form 8959 withholding retained outside total payments until reconciled. */
+  readonly excludedUnreconciledAdditionalMedicareTaxWithholdingCents: number;
+  /** True means `totalPaymentsCents` deliberately omits unreconciled Form 8959 withholding. */
+  readonly finalPaymentsExcludeUnreconciledAdditionalMedicareTaxWithholding: boolean;
   readonly netInvestmentIncomeTaxCents: number;
   readonly returnTaxCents: number;
   readonly totalWithholdingCents: number;
@@ -308,7 +351,22 @@ const PHASE3_PRERELEASE_REASONS = [
   'The 2025–2026 statutory changes and date-sensitive vehicle/depreciation facts require rule-package review before any taxpayer result can be supported.',
 ] as const;
 
-export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
+/**
+ * Phase 3 references are research pointers only. The prior implementation
+ * used SHA-looking placeholders for several sources, including sources that
+ * cannot currently be replayed from their canonical URLs. Do not retain or
+ * display invented digests as if they were source evidence.
+ */
+function unverifiedResearchAuthorities(
+  authorities: readonly Omit<TaxAuthorityCitation, 'contentSha256' | 'sourceEvidenceStatus' | 'immutableSnapshotRef'>[],
+): readonly TaxAuthorityCitation[] {
+  return deepFreeze(authorities.map((authority) => ({
+    ...authority,
+    sourceEvidenceStatus: 'unverified' as const,
+  })));
+}
+
+export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[] = unverifiedResearchAuthorities([
   {
     id: 'usc.26.162.trade-business-expenses',
     authorityType: 'us_code',
@@ -317,7 +375,6 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     locator: 'Section 162(a) ordinary and necessary expenses',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-08-19',
-    contentSha256: '9f829a28b9c8b746a81e35f9920bfd7a5b3d7c5885233c7f9bb8e268a735e076',
   },
   {
     id: 'usc.26.274.disallowance-expenses',
@@ -327,7 +384,6 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     locator: 'Section 274(a), (d) substantiation, (k) 50% business meal limitation',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-08-19',
-    contentSha256: '4a9b6c439f0d4b97ce8a1e27a6f7b32d0c2e91b58537a8b6e0c7a4d5b2c9a1e3',
   },
   {
     id: 'usc.26.280a.home-office-disallowance',
@@ -337,7 +393,6 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     locator: 'Section 280A(c)(1) exclusive/regular use, Section 280A(c)(5) gross income limitation',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-08-19',
-    contentSha256: '2c7b5a8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b',
   },
   {
     id: 'usc.26.179.election-to-expense',
@@ -347,17 +402,15 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     locator: 'Section 179(b) dollar limitation and phaseout, (b)(3) taxable income limitation',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-08-19',
-    contentSha256: '7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c',
   },
   {
     id: 'usc.26.168k.bonus-depreciation',
     authorityType: 'us_code',
     title: '26 U.S.C. § 168(k) — Special allowance for certain property',
     canonicalUrl: 'https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title26-section168&f=treesort&num=0&edition=prelim',
-    locator: 'Section 168(k)(6) applicable percentage: 60% (2024), 40% (2025), 20% (2026)',
+    locator: 'Section 168(k) special depreciation allowance. Post-January-19, 2025 property and elections require year- and fact-specific Form 4562 reconciliation.',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-08-19',
-    contentSha256: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b',
   },
   {
     id: 'usc.26.1401-1402.self-employment-tax',
@@ -367,7 +420,6 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     locator: 'Section 1401(a) OASDI 12.4%, Section 1401(b) Medicare 2.9%, Section 1402(a) 92.35% net earnings factor',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-08-19',
-    contentSha256: '3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e',
   },
   {
     id: 'usc.26.199a.qualified-business-income',
@@ -377,7 +429,6 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     locator: 'Section 199A(a) 20% deduction, Section 199A(b) limitation, Section 199A(c) QBI definition',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-08-19',
-    contentSha256: '5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f',
   },
   {
     id: 'treas-reg.1.263a-1f.de-minimis-safe-harbor',
@@ -387,7 +438,6 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     locator: 'Paragraph (f) de minimis safe harbor up to $2,500 per invoice/item without AFS',
     jurisdiction: FEDERAL_JURISDICTION,
     retrievedAt: '2026-08-19',
-    contentSha256: '9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b',
   },
   {
     id: 'irs.schedule-c-instructions.2025',
@@ -398,7 +448,6 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     jurisdiction: FEDERAL_JURISDICTION,
     publishedAt: '2025-12-01',
     retrievedAt: '2026-08-19',
-    contentSha256: '6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c',
   },
   {
     id: 'irs.schedule-se-instructions.2025',
@@ -409,18 +458,26 @@ export const FEDERAL_SCHEDULE_C_2025_AUTHORITIES: readonly TaxAuthorityCitation[
     jurisdiction: FEDERAL_JURISDICTION,
     publishedAt: '2025-12-01',
     retrievedAt: '2026-08-19',
-    contentSha256: '8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e',
+  },
+  {
+    id: 'irs.form-8959-instructions.2025',
+    authorityType: 'irs_form_instruction',
+    title: '2025 Instructions for Form 8959 — Additional Medicare Tax',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8959--2025.pdf',
+    locator: 'Part IV line 18 Additional Medicare Tax; Part V lines 19–24 withholding reconciliation and Form 1040 line 25c payment treatment.',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2025-08-07',
+    retrievedAt: '2026-10-02',
   },
   {
     id: 'irs.rev-proc.2024-40.2025-inflation',
     authorityType: 'irs_revenue_procedure',
-    title: 'Rev. Proc. 2024-40, 2025 inflation-adjusted items and standard mileage',
+    title: 'Rev. Proc. 2024-40, 2025 inflation-adjusted items',
     canonicalUrl: 'https://www.irs.gov/pub/irs-irbs/irb24-45.pdf',
-    locator: 'Section 2.01 standard deduction, Section 3.01 Section 179 limit $1,250,000, 2025 mileage 70 cents/mile',
+    locator: 'Inflation-adjusted 2025 tax parameters. It is not the authority for the 2025 business standard mileage rate or post-OBBBA Section 179 limits.',
     jurisdiction: FEDERAL_JURISDICTION,
     publishedAt: '2024-11-04',
     retrievedAt: '2026-08-19',
-    contentSha256: 'fdf2fd0c5cdc2ac067bb3cf2de99c7f637e10e6db7c84f157479b02ceac4f304',
   },
 ]);
 
@@ -440,7 +497,7 @@ function scheduleCRule(
     jurisdiction: FEDERAL_JURISDICTION,
     effectiveStart: '2025-01-01',
     expirationDate: '2025-12-31',
-    version: '2025.1.0',
+    version: '2025.1.6',
     status: 'under_review',
     authorityIds,
     dependencies,
@@ -453,26 +510,26 @@ function scheduleCRule(
 }
 
 export const FEDERAL_SCHEDULE_C_2025_RULES: readonly TaxRuleDefinition[] = deepFreeze([
-  scheduleCRule('1099-reconciliation', ['irs.schedule-c-instructions.2025'], [], '1099-nec-k-misc-reconciliation-v1'),
-  scheduleCRule('gross-receipts-reconciliation', ['irs.schedule-c-instructions.2025'], ['federal.2025.schedule-c.1099-reconciliation'], 'gross-receipts-returns-processor-fees-v1'),
-  scheduleCRule('ordinary-expense-classification', ['usc.26.162.trade-business-expenses', 'usc.26.274.disallowance-expenses'], [], 'ordinary-expense-deductibility-v1'),
-  scheduleCRule('mixed-use-expense-allocation', ['usc.26.162.trade-business-expenses'], ['federal.2025.schedule-c.ordinary-expense-classification'], 'mixed-use-business-percentage-v1'),
-  scheduleCRule('vehicle-expense-mileage-actual', ['irs.schedule-c-instructions.2025', 'irs.rev-proc.2024-40.2025-inflation'], [], 'vehicle-mileage-vs-actual-v1'),
-  scheduleCRule('home-office-simplified-actual', ['usc.26.280a.home-office-disallowance'], ['federal.2025.schedule-c.ordinary-expense-classification'], 'home-office-limit-and-carryforward-v1'),
+  scheduleCRule('1099-reconciliation', ['irs.schedule-c-instructions.2025'], [], '1099-nec-k-misc-reconciliation-v2-reconciled-withholding'),
+  scheduleCRule('gross-receipts-reconciliation', ['irs.schedule-c-instructions.2025'], ['federal.2025.schedule-c.1099-reconciliation'], 'gross-receipts-returns-processor-fees-v2-validated-ledger'),
+  scheduleCRule('ordinary-expense-classification', ['usc.26.162.trade-business-expenses', 'usc.26.274.disallowance-expenses'], [], 'ordinary-expense-deductibility-v2-documentation-gate'),
+  scheduleCRule('mixed-use-expense-allocation', ['usc.26.162.trade-business-expenses'], ['federal.2025.schedule-c.ordinary-expense-classification'], 'mixed-use-business-percentage-v2-validated-range'),
+  scheduleCRule('vehicle-expense-mileage-actual', ['irs.schedule-c-instructions.2025', 'irs.rev-proc.2024-40.2025-inflation'], [], 'vehicle-mileage-vs-actual-v2-documentation-gate'),
+  scheduleCRule('home-office-simplified-actual', ['usc.26.280a.home-office-disallowance'], ['federal.2025.schedule-c.ordinary-expense-classification'], 'home-office-limit-and-carryforward-v2-no-home-size-default'),
   scheduleCRule('capital-assets-and-depreciation', ['usc.26.179.election-to-expense', 'usc.26.168k.bonus-depreciation', 'treas-reg.1.263a-1f.de-minimis-safe-harbor'], [], 'sec179-bonus-macrs-safe-harbor-v1'),
   scheduleCRule('multiple-business-profit-loss', ['irs.schedule-c-instructions.2025'], ['federal.2025.schedule-c.gross-receipts-reconciliation', 'federal.2025.schedule-c.ordinary-expense-classification'], 'multi-business-aggregation-v1'),
   scheduleCRule('schedule-se-tax-calculation', ['usc.26.1401-1402.self-employment-tax', 'irs.schedule-se-instructions.2025'], ['federal.2025.schedule-c.multiple-business-profit-loss'], 'schedule-se-oasdi-medicare-v1'),
   scheduleCRule('deductible-se-tax', ['usc.26.1401-1402.self-employment-tax'], ['federal.2025.schedule-c.schedule-se-tax-calculation'], 'schedule-1-line-15-deductible-se-v1'),
   scheduleCRule('form-8995-qbi-deduction', ['usc.26.199a.qualified-business-income'], ['federal.2025.schedule-c.deductible-se-tax'], 'qbi-schedule-c-deduction-v1'),
   scheduleCRule('agi-and-taxable-income', ['irs.schedule-c-instructions.2025'], ['federal.2025.schedule-c.form-8995-qbi-deduction'], 'schedule-c-agi-and-taxable-income-v1'),
-  scheduleCRule('credits-and-total-tax', ['irs.schedule-c-instructions.2025'], ['federal.2025.schedule-c.agi-and-taxable-income'], 'schedule-c-federal-tax-and-payments-v1'),
+  scheduleCRule('credits-and-total-tax', ['irs.schedule-c-instructions.2025', 'irs.form-8959-instructions.2025'], ['federal.2025.schedule-c.agi-and-taxable-income'], 'schedule-c-federal-tax-and-payments-v3-reconcile-form-8959-withholding'),
 ]);
 
 export const FEDERAL_SCHEDULE_C_2025_RULE_IDS = FEDERAL_SCHEDULE_C_2025_RULES.map((entry) => entry.id);
 
 export const FEDERAL_SCHEDULE_C_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFreeze({
   id: 'federal-schedule-c-accuracy-2025',
-  version: '2025.1.0-pre-release',
+  version: '2025.1.6-pre-release',
   status: 'draft',
   jurisdiction: FEDERAL_JURISDICTION,
   taxYear: 2025,
@@ -491,7 +548,7 @@ export const FEDERAL_SCHEDULE_C_2025_RULE_PACKAGE: TaxRulePackageManifest = deep
     'Federal 2025 filing-status facts, 1099 records, ledger receipts, business expenses, assets, vehicle and home office facts.',
   ],
   affectedWorksheets: ['Schedule C', 'Schedule SE', 'Form 4562', 'Form 8829', 'Form 8995', 'Form 8959', 'Form 1040'],
-  affectedForms: ['Form 1040', 'Schedule C', 'Schedule SE', 'Schedule 1', 'Form 4562', 'Form 8829', 'Form 8995'],
+  affectedForms: ['Form 1040', 'Schedule C', 'Schedule SE', 'Schedule 1', 'Form 4562', 'Form 8829', 'Form 8959', 'Form 8995'],
   // These are research pointers until their source artifacts and worksheet
   // applications are independently reviewed. This prevents a URL list from
   // being mistaken for executable-rule authority.
@@ -499,7 +556,7 @@ export const FEDERAL_SCHEDULE_C_2025_RULE_PACKAGE: TaxRulePackageManifest = deep
   implementation: {
     module: '@/engines/tax/accuracy/federal-schedule-c-accuracy',
     exportName: 'calculateFederalScheduleCAccuracy',
-    calculationRevision: '2025.1.0-pre-release',
+    calculationRevision: '2025.1.6-pre-release',
     precisionPolicy: 'integer cents for preliminary replay only; not an approved form-rounding policy',
   },
   testEvidence: {
@@ -745,6 +802,90 @@ function isSafeCents(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+function isSafeSignedCents(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value);
+}
+
+/**
+ * The calculation engine is also invoked through JSON/API boundaries, where
+ * TypeScript's compile-time `number` type cannot prevent NaN, infinities,
+ * fractional cents, or out-of-range values. Do not let an invalid top-level
+ * return fact contaminate AGI, QBI, NIIT, or payments.
+ */
+function findInvalidReturnLevelMonetaryInput(
+  input: FederalScheduleCAccuracyInput,
+): string | null {
+  const signedInputs: readonly [string, unknown][] = [
+    ['otherOrdinaryIncomeCents', input.otherOrdinaryIncomeCents],
+    ['shortTermCapitalGainCents', input.shortTermCapitalGainCents],
+    ['longTermCapitalGainCents', input.longTermCapitalGainCents],
+    ['rentalIncomeCents', input.rentalIncomeCents],
+  ];
+  const invalidSignedInput = signedInputs.find(
+    ([, value]) => value !== undefined && !isSafeSignedCents(value),
+  );
+  if (invalidSignedInput) {
+    return `Return-level monetary input ${invalidSignedInput[0]} must be a safe signed integer-cent value when supplied.`;
+  }
+
+  const nonNegativeInputs: readonly [string, unknown][] = [
+    ['qualifiedDividendCents', input.qualifiedDividendCents],
+    ['netInvestmentIncomeCents', input.netInvestmentIncomeCents],
+    ['sepIraContributionCents', input.sepIraContributionCents],
+    ['solo401kEmployerContributionCents', input.solo401kEmployerContributionCents],
+    ['estimatedTaxPaymentsCents', input.estimatedTaxPaymentsCents],
+  ];
+  const invalidNonNegativeInput = nonNegativeInputs.find(
+    ([, value]) => value !== undefined && !isSafeCents(value),
+  );
+  if (invalidNonNegativeInput) {
+    return `Return-level monetary input ${invalidNonNegativeInput[0]} must be a safe non-negative integer-cent value when supplied.`;
+  }
+
+  return null;
+}
+
+function appendInvalidStandardDeductionBooleanFactBlockers(
+  input: FederalScheduleCAccuracyInput,
+  blockers: string[],
+): void {
+  const booleanFacts: readonly [string, unknown][] = [
+    ['primaryAge65OrOlder', input.primaryAge65OrOlder],
+    ['primaryIsBlind', input.primaryIsBlind],
+    ['spouseAge65OrOlder', input.spouseAge65OrOlder],
+    ['spouseIsBlind', input.spouseIsBlind],
+  ];
+  for (const [field, value] of booleanFacts) {
+    if (value !== undefined && typeof value !== 'boolean') {
+      blockers.push(`Standard-deduction fact ${field} must be a boolean; it was not used to increase the deduction.`);
+    }
+  }
+}
+
+function hasValidW2Amounts(w2: FederalScheduleCW2Record): boolean {
+  return isSafeCents(w2.box1FederalTaxableWagesCents)
+    && isSafeCents(w2.box2FederalIncomeTaxWithheldCents)
+    && isSafeCents(w2.box3SocialSecurityWagesCents)
+    && isSafeCents(w2.box4SocialSecurityTaxWithheldCents)
+    && isSafeCents(w2.box5MedicareWagesCents)
+    && isSafeCents(w2.box6MedicareTaxWithheldCents);
+}
+
+function isFiniteNonNegativeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function isValidBusinessUsePercent(value: unknown): value is number {
+  return isFiniteNonNegativeNumber(value) && value <= 100;
+}
+
+/** Validates the explicit, timezone-independent YYYY-MM-DD fact contract. */
+function isIsoCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function calculatePercent(amountCents: number, numerator: number, denominator: number): number {
   if (amountCents === 0 || numerator === 0) return 0;
   return Math.round((amountCents * numerator) / denominator);
@@ -761,11 +902,16 @@ function calculateSingleBusiness(
 ): BusinessReconciliationOutputs {
   // 1. Reconcile 1099-NEC
   let gross1099NecIncomeCents = 0;
+  let federalIncomeTaxWithheldCents = 0;
   if (business.forms1099Nec) {
     const validForms = new Map<string, Form1099NecInput>();
     const replacedTargets = new Set<string>();
 
     for (const form of business.forms1099Nec) {
+      if (validForms.has(form.id)) {
+        blockers.push(`Form 1099-NEC ${form.id} appears more than once in the supplied business facts.`);
+        continue;
+      }
       if (form.reportingStatus === 'duplicate_disputed') {
         warnings.push(`Form 1099-NEC ${form.id} is marked as duplicate/disputed and excluded from gross receipts.`);
         continue;
@@ -782,11 +928,18 @@ function calculateSingleBusiness(
 
     for (const [id, form] of validForms.entries()) {
       if (replacedTargets.has(id)) continue;
-      if (!isSafeCents(form.box1NonemployeeCompensationCents)) {
-        blockers.push(`Form 1099-NEC ${form.id}: Box 1 compensation must be a safe non-negative integer.`);
-      } else {
-        gross1099NecIncomeCents += form.box1NonemployeeCompensationCents;
+      if (
+        !isSafeCents(form.box1NonemployeeCompensationCents)
+        || (form.box4FederalIncomeTaxWithheldCents !== undefined
+          && !isSafeCents(form.box4FederalIncomeTaxWithheldCents))
+      ) {
+        blockers.push(
+          `Form 1099-NEC ${form.id}: Box 1 compensation and Box 4 federal withholding must be safe non-negative integer-cent values when supplied.`,
+        );
+        continue;
       }
+      gross1099NecIncomeCents += form.box1NonemployeeCompensationCents;
+      federalIncomeTaxWithheldCents += form.box4FederalIncomeTaxWithheldCents ?? 0;
     }
   }
 
@@ -798,6 +951,10 @@ function calculateSingleBusiness(
     const replacedKTargets = new Set<string>();
 
     for (const form of business.forms1099K) {
+      if (validKForms.has(form.id)) {
+        blockers.push(`Form 1099-K ${form.id} appears more than once in the supplied business facts.`);
+        continue;
+      }
       if (form.reportingStatus === 'duplicate_disputed') {
         warnings.push(`Form 1099-K ${form.id} is marked duplicate and excluded from gross receipts.`);
         continue;
@@ -814,14 +971,21 @@ function calculateSingleBusiness(
 
     for (const [id, form] of validKForms.entries()) {
       if (replacedKTargets.has(id)) continue;
-      if (!isSafeCents(form.box1aGrossPaymentAmountCents)) {
-        blockers.push(`Form 1099-K ${form.id}: Box 1a gross amount must be a safe non-negative integer.`);
-      } else {
-        gross1099KIncomeCents += form.box1aGrossPaymentAmountCents;
-        if (form.paymentProcessorFeesIncludedCents && isSafeCents(form.paymentProcessorFeesIncludedCents)) {
-          paymentProcessorFeesFrom1099KCents += form.paymentProcessorFeesIncludedCents;
-        }
+      if (
+        !isSafeCents(form.box1aGrossPaymentAmountCents)
+        || (form.paymentProcessorFeesIncludedCents !== undefined
+          && !isSafeCents(form.paymentProcessorFeesIncludedCents))
+        || (form.box4FederalIncomeTaxWithheldCents !== undefined
+          && !isSafeCents(form.box4FederalIncomeTaxWithheldCents))
+      ) {
+        blockers.push(
+          `Form 1099-K ${form.id}: Box 1a, processor-fee, and Box 4 federal-withholding amounts must be safe non-negative integer-cent values when supplied.`,
+        );
+        continue;
       }
+      gross1099KIncomeCents += form.box1aGrossPaymentAmountCents;
+      paymentProcessorFeesFrom1099KCents += form.paymentProcessorFeesIncludedCents ?? 0;
+      federalIncomeTaxWithheldCents += form.box4FederalIncomeTaxWithheldCents ?? 0;
     }
   }
 
@@ -854,31 +1018,59 @@ function calculateSingleBusiness(
     for (const [id, form] of validForms.entries()) {
       if (replacedTargets.has(id)) continue;
       const amounts = [form.box1RentsCents, form.box2RoyaltiesCents, form.box3OtherIncomeCents];
-      if (amounts.some((amount) => amount !== undefined && !isSafeCents(amount))) {
-        blockers.push(`Form 1099-MISC ${form.id}: business-income boxes must be safe non-negative integer-cent values.`);
+      if (
+        amounts.some((amount) => amount !== undefined && !isSafeCents(amount))
+        || (form.box4FederalIncomeTaxWithheldCents !== undefined
+          && !isSafeCents(form.box4FederalIncomeTaxWithheldCents))
+      ) {
+        blockers.push(
+          `Form 1099-MISC ${form.id}: business-income boxes and Box 4 federal withholding must be safe non-negative integer-cent values when supplied.`,
+        );
         continue;
       }
       const tradeAmount = (form.box1RentsCents ?? 0) + (form.box2RoyaltiesCents ?? 0) + (form.box3OtherIncomeCents ?? 0);
       if (form.isBusinessTradeIncome !== false) {
         gross1099MiscIncomeCents += tradeAmount;
       }
+      federalIncomeTaxWithheldCents += form.box4FederalIncomeTaxWithheldCents ?? 0;
     }
   }
 
   // 4. Receipts reconciliation & ledger adjustments
   const receipts = business.receiptsReconciliation;
-  const unreportedCashCents = receipts?.unreportedCashReceiptsCents ?? 0;
-  const directPlatformSalesCents = receipts?.paymentPlatformDirectSalesCents ?? 0;
-  const directPlatformFeesCents = receipts?.paymentPlatformFeesDeductedAtSourceCents ?? 0;
-  const returnsAndAllowancesCents = receipts?.customerRefundsCents ?? 0;
-  const chargebacksCents = receipts?.chargebacksCents ?? 0;
-  const nomineeDistributionsCents = receipts?.nomineeDistributionsToPartnersCents ?? 0;
+  const receiptAmount = (label: string, value: number | undefined): number => {
+    if (value === undefined) return 0;
+    if (isSafeCents(value)) return value;
+    blockers.push(`Receipts reconciliation for ${business.businessId}: ${label} must be a safe non-negative integer-cent value; zero is used only as a research fallback.`);
+    return 0;
+  };
+  const unreportedCashCents = receiptAmount('unreported cash receipts', receipts?.unreportedCashReceiptsCents);
+  const directPlatformSalesCents = receiptAmount('direct platform sales', receipts?.paymentPlatformDirectSalesCents);
+  const directPlatformFeesCents = receiptAmount('processor fees deducted at source', receipts?.paymentPlatformFeesDeductedAtSourceCents);
+  const returnsAndAllowancesCents = receiptAmount('customer refunds', receipts?.customerRefundsCents);
+  const chargebacksCents = receiptAmount('chargebacks', receipts?.chargebacksCents);
+  const nomineeDistributionsCents = receiptAmount('nominee distributions', receipts?.nomineeDistributionsToPartnersCents);
 
   // Determine gross sales / receipts:
   // If taxpayer ledger is explicitly provided, we reconcile; otherwise gross receipts = sum(1099s + cash + platform direct sales)
-  let grossSalesReceiptsCents = gross1099NecIncomeCents + gross1099KIncomeCents + gross1099MiscIncomeCents + unreportedCashCents + directPlatformSalesCents;
-  if (receipts?.grossReceiptsPerTaxpayerLedgerCents !== undefined && receipts.grossReceiptsPerTaxpayerLedgerCents > 0) {
-    grossSalesReceiptsCents = receipts.grossReceiptsPerTaxpayerLedgerCents;
+  const reportedOrDirectReceiptsCents = gross1099NecIncomeCents
+    + gross1099KIncomeCents
+    + gross1099MiscIncomeCents
+    + unreportedCashCents
+    + directPlatformSalesCents;
+  let grossSalesReceiptsCents = reportedOrDirectReceiptsCents;
+  if (receipts?.grossReceiptsPerTaxpayerLedgerCents !== undefined) {
+    const ledgerGrossReceiptsCents = receipts.grossReceiptsPerTaxpayerLedgerCents;
+    if (!isSafeCents(ledgerGrossReceiptsCents)) {
+      blockers.push(`Receipts reconciliation for ${business.businessId}: taxpayer ledger gross receipts must be a safe non-negative integer-cent value.`);
+    } else if (ledgerGrossReceiptsCents === 0 && reportedOrDirectReceiptsCents > 0) {
+      // Do not silently erase an information return merely because an asserted
+      // ledger is zero. A real return needs the discrepancy resolved; retain
+      // the reported branch only as an explicitly blocked research fallback.
+      blockers.push(`Receipts reconciliation for ${business.businessId}: a zero taxpayer ledger conflicts with $${(reportedOrDirectReceiptsCents / 100).toFixed(2)} of reconciled Forms 1099/direct receipts; the reported amount is retained only as a research fallback until resolved.`);
+    } else {
+      grossSalesReceiptsCents = ledgerGrossReceiptsCents;
+    }
   }
 
   const netTaxableGrossReceiptsCents = Math.max(
@@ -892,15 +1084,26 @@ function calculateSingleBusiness(
 
   if (business.expenses) {
     for (const exp of business.expenses) {
-      if (exp.isPersonalExpense || exp.businessUsePercent <= 0) {
-        // STRICT DISALLOWANCE for personal expenses: $0 deductible
-        continue;
-      }
       if (!isSafeCents(exp.grossAmountCents)) {
         blockers.push(`Expense ${exp.id}: Gross amount must be a non-negative integer cent value.`);
         continue;
       }
-      const pct = Math.min(100, Math.max(0, exp.businessUsePercent));
+      if (!isValidBusinessUsePercent(exp.businessUsePercent)) {
+        blockers.push(`Expense ${exp.id}: business-use percentage must be a finite number from 0 through 100; the expense is excluded.`);
+        continue;
+      }
+      if (exp.isPersonalExpense || exp.businessUsePercent === 0) {
+        // STRICT DISALLOWANCE for personal expenses: $0 deductible
+        continue;
+      }
+      if (exp.documentationVerified === false) {
+        warnings.push(`Expense ${exp.id}: supporting documentation is not verified; deduction is excluded.`);
+        continue;
+      }
+      if (exp.documentationVerified === undefined) {
+        blockers.push(`Expense ${exp.id}: supporting documentation is not verified; the allocation below is a research fallback.`);
+      }
+      const pct = exp.businessUsePercent;
       let allowedCents = calculatePercent(exp.grossAmountCents, pct, 100);
 
       // Meal expense 50% limit under IRC §274(k)
@@ -921,8 +1124,27 @@ function calculateSingleBusiness(
   let vehicleExpenseDeductionCents = 0;
   if (business.vehicles) {
     for (const veh of business.vehicles) {
-      if (veh.documentationVerified === false) {
-        warnings.push(`Vehicle ${veh.id}: Mileage log is not adequately documented under IRC §274(d); deduction is disallowed.`);
+      if (veh.documentationVerified !== true) {
+        if (veh.documentationVerified === false) {
+          warnings.push(`Vehicle ${veh.id}: Mileage log is not adequately documented under IRC §274(d); deduction is disallowed.`);
+        } else {
+          blockers.push(`Vehicle ${veh.id}: mileage and business-use documentation is not verified under IRC §274(d); deduction is not exposed.`);
+        }
+        continue;
+      }
+      if (
+        !isFiniteNonNegativeNumber(veh.businessMiles)
+        || (veh.personalMiles !== undefined && !isFiniteNonNegativeNumber(veh.personalMiles))
+        || (veh.commutingMiles !== undefined && !isFiniteNonNegativeNumber(veh.commutingMiles))
+      ) {
+        blockers.push(`Vehicle ${veh.id}: business, personal, and commuting mileage must be finite non-negative values; deduction is not exposed.`);
+        continue;
+      }
+      if (
+        (veh.actualFuelRepairsInsuranceCents !== undefined && !isSafeCents(veh.actualFuelRepairsInsuranceCents))
+        || (veh.actualDepreciationCents !== undefined && !isSafeCents(veh.actualDepreciationCents))
+      ) {
+        blockers.push(`Vehicle ${veh.id}: actual expense amounts must be safe non-negative integer-cent values; deduction is not exposed.`);
         continue;
       }
       // Commuting is strictly nondeductible
@@ -960,14 +1182,52 @@ function calculateSingleBusiness(
         blockers.push(`Asset ${asset.id}: Cost basis must be a safe non-negative integer.`);
         continue;
       }
-      const bizPct = Math.min(100, Math.max(0, asset.businessUsePercent));
+      if (!isValidBusinessUsePercent(asset.businessUsePercent)) {
+        blockers.push(`Asset ${asset.id}: business-use percentage must be a finite number from 0 through 100; the asset is excluded.`);
+        continue;
+      }
+      if (!isIsoCalendarDate(asset.placedInServiceDate) || asset.placedInServiceDate > `${params.taxYear}-12-31`) {
+        blockers.push(`Asset ${asset.id}: placed-in-service date must be a valid date in or before the tax year; the asset is excluded.`);
+        continue;
+      }
+      if (
+        (asset.section179AmountCents !== undefined && !isSafeCents(asset.section179AmountCents))
+        || (asset.priorDepreciationCents !== undefined && !isSafeCents(asset.priorDepreciationCents))
+        || (asset.saleProceedsCents !== undefined && !isSafeCents(asset.saleProceedsCents))
+      ) {
+        blockers.push(`Asset ${asset.id}: Section 179, prior-depreciation, and sale-proceeds amounts must be safe non-negative integer-cent values when supplied; the asset is excluded.`);
+        continue;
+      }
+      if (asset.recoveryPeriodYears !== undefined && asset.recoveryPeriodYears !== 5 && asset.recoveryPeriodYears !== 7) {
+        blockers.push(`Asset ${asset.id}: only supported 5-year and 7-year recovery periods may be replayed; the asset is excluded.`);
+        continue;
+      }
+      const bizPct = asset.businessUsePercent;
       if (bizPct <= 0) continue;
 
       const businessBasisCents = calculatePercent(asset.costBasisCents, bizPct, 100);
 
       // Disposition and recapture check
-      if (asset.dispositionDate && asset.saleProceedsCents !== undefined) {
+      const hasDispositionDate = asset.dispositionDate !== undefined;
+      const hasSaleProceeds = asset.saleProceedsCents !== undefined;
+      if (hasDispositionDate !== hasSaleProceeds) {
+        blockers.push(`Asset ${asset.id}: disposition date and sale proceeds must be supplied together; the asset is excluded.`);
+        continue;
+      }
+      if (hasDispositionDate && hasSaleProceeds) {
+        if (
+          !isIsoCalendarDate(asset.dispositionDate)
+          || asset.dispositionDate < asset.placedInServiceDate
+          || asset.dispositionDate > `${params.taxYear}-12-31`
+        ) {
+          blockers.push(`Asset ${asset.id}: disposition date must be valid, no earlier than placed in service, and within the tax year; the asset is excluded.`);
+          continue;
+        }
         const totalPriorDeprec = asset.priorDepreciationCents ?? 0;
+        if (totalPriorDeprec > businessBasisCents) {
+          blockers.push(`Asset ${asset.id}: prior depreciation cannot exceed the business-use basis in this limited recapture replay; the asset is excluded.`);
+          continue;
+        }
         const adjustedBasis = Math.max(0, businessBasisCents - totalPriorDeprec);
         const gain = Math.max(0, asset.saleProceedsCents - adjustedBasis);
         // §1245 depreciation recapture is ordinary income up to prior depreciation
@@ -1035,18 +1295,37 @@ function calculateSingleBusiness(
     } else {
       let potentialHomeOfficeDeduction = 0;
       if (ho.method === 'simplified') {
+        if (!isFiniteNonNegativeNumber(ho.officeSquareFeet)) {
+          blockers.push(`Home office ${ho.id}: simplified-method square footage must be a finite non-negative value; deduction is not exposed.`);
+        } else {
         // Simplified method: $5.00/sq ft up to 300 sq ft = $1,500 (150,000 cents) max
-        const cappedSqFt = Math.min(300, Math.max(0, ho.officeSquareFeet));
-        potentialHomeOfficeDeduction = cappedSqFt * 500; // $5.00 in cents
+          const cappedSqFt = Math.min(300, ho.officeSquareFeet);
+          potentialHomeOfficeDeduction = cappedSqFt * 500; // $5.00 in cents
+        }
       } else {
         // Actual expenses method
-        const homeSqFt = ho.totalHomeSquareFeet && ho.totalHomeSquareFeet > 0 ? ho.totalHomeSquareFeet : 1000;
-        const businessRatioPercent = (ho.officeSquareFeet / homeSqFt) * 100;
-        const direct = ho.directExpensesCents ?? 0;
-        const indirect = (ho.indirectUtilitiesInsuranceRepairsCents ?? 0) + (ho.indirectRentOrMortgageCents ?? 0);
-        const indirectAllocated = calculatePercent(indirect, Math.round(businessRatioPercent * 100), 10000);
-        const priorCarryover = ho.priorYearCarryforwardCents ?? 0;
-        potentialHomeOfficeDeduction = direct + indirectAllocated + priorCarryover;
+        if (
+          !isFiniteNonNegativeNumber(ho.officeSquareFeet)
+          || !isFiniteNonNegativeNumber(ho.totalHomeSquareFeet)
+          || ho.totalHomeSquareFeet <= 0
+          || ho.officeSquareFeet > ho.totalHomeSquareFeet
+        ) {
+          blockers.push(`Home office ${ho.id}: actual-method office and total-home square footage must be finite, positive, and internally consistent; deduction is not exposed.`);
+        } else if (
+          (ho.directExpensesCents !== undefined && !isSafeCents(ho.directExpensesCents))
+          || (ho.indirectUtilitiesInsuranceRepairsCents !== undefined && !isSafeCents(ho.indirectUtilitiesInsuranceRepairsCents))
+          || (ho.indirectRentOrMortgageCents !== undefined && !isSafeCents(ho.indirectRentOrMortgageCents))
+          || (ho.priorYearCarryforwardCents !== undefined && !isSafeCents(ho.priorYearCarryforwardCents))
+        ) {
+          blockers.push(`Home office ${ho.id}: actual-method expense and carryforward amounts must be safe non-negative integer-cent values; deduction is not exposed.`);
+        } else {
+          const businessRatioPercent = (ho.officeSquareFeet / ho.totalHomeSquareFeet) * 100;
+          const direct = ho.directExpensesCents ?? 0;
+          const indirect = (ho.indirectUtilitiesInsuranceRepairsCents ?? 0) + (ho.indirectRentOrMortgageCents ?? 0);
+          const indirectAllocated = calculatePercent(indirect, Math.round(businessRatioPercent * 100), 10000);
+          const priorCarryover = ho.priorYearCarryforwardCents ?? 0;
+          potentialHomeOfficeDeduction = direct + indirectAllocated + priorCarryover;
+        }
       }
 
       // §280A limitation: home office deduction cannot create or increase a net loss
@@ -1073,6 +1352,7 @@ function calculateSingleBusiness(
     gross1099NecIncomeCents,
     gross1099KIncomeCents,
     gross1099MiscIncomeCents,
+    federalIncomeTaxWithheldCents,
     unreportedCashCents,
     grossSalesReceiptsCents,
     returnsAndAllowancesCents,
@@ -1140,6 +1420,24 @@ export function calculateFederalScheduleCAccuracy(
       warnings: [],
     };
   }
+  if (!isFederalScheduleCFilingStatus(input.filingStatus)) {
+    return {
+      status: 'unsupported',
+      outputs: createEmptyOutputs(),
+      blockers: ['Filing status must be single, married_jointly, married_separately, or head_of_household; no Schedule C return arithmetic was performed.'],
+      warnings: [],
+    };
+  }
+  const invalidReturnLevelMonetaryInput = findInvalidReturnLevelMonetaryInput(input);
+  if (invalidReturnLevelMonetaryInput) {
+    return {
+      status: 'unsupported',
+      outputs: createEmptyOutputs(),
+      blockers: [`${invalidReturnLevelMonetaryInput} No Schedule C return arithmetic was performed.`],
+      warnings: [],
+    };
+  }
+  appendInvalidStandardDeductionBooleanFactBlockers(input, blockers);
 
   if (input.businesses.length === 0) {
     blockers.push('At least one business activity must be provided for Schedule C calculation.');
@@ -1158,6 +1456,7 @@ export function calculateFederalScheduleCAccuracy(
   let totalSection179DeductionCents = 0;
   let totalBonusDepreciationDeductionCents = 0;
   let totalDepreciationRecaptureGainCents = 0;
+  let total1099WithholdingCents = 0;
   let totalAllowedBusinessExpensesCents = 0;
   let totalScheduleCProfitCents = 0;
   let totalScheduleCLossCents = 0;
@@ -1177,6 +1476,7 @@ export function calculateFederalScheduleCAccuracy(
     totalSection179DeductionCents += res.section179DeductionCents;
     totalBonusDepreciationDeductionCents += res.bonusDepreciationDeductionCents;
     totalDepreciationRecaptureGainCents += res.depreciationRecaptureGainCents;
+    total1099WithholdingCents += res.federalIncomeTaxWithheldCents;
     totalAllowedBusinessExpensesCents += res.totalAllowedDeductionsCents;
 
     if (res.scheduleCNetProfitCents > 0) {
@@ -1202,13 +1502,50 @@ export function calculateFederalScheduleCAccuracy(
   let totalW2FederalTaxableWagesCents = 0;
   let totalW2WithholdingCents = 0;
   let totalW2MedicareWagesCents = 0;
+  let totalW2MedicareTaxWithheldCents = 0;
 
   if (input.w2Records) {
+    const seenW2Ids = new Set<string>();
     for (const w2 of input.w2Records) {
-      totalW2FederalTaxableWagesCents += w2.box1FederalTaxableWagesCents;
-      totalW2SocialSecurityWagesCents += w2.box3SocialSecurityWagesCents;
-      totalW2WithholdingCents += w2.box2FederalIncomeTaxWithheldCents;
-      totalW2MedicareWagesCents += w2.box5MedicareWagesCents;
+      if (typeof w2.id !== 'string' || w2.id.trim().length === 0) {
+        blockers.push('W-2 record has no stable identifier; it was excluded rather than risk duplicate wage or withholding treatment.');
+        continue;
+      }
+      if (seenW2Ids.has(w2.id)) {
+        blockers.push(`W-2 record ${w2.id} is duplicated; the duplicate was excluded rather than double-counting wages or withholding.`);
+        continue;
+      }
+      seenW2Ids.add(w2.id);
+      if (w2.recipient !== 'primary' && w2.recipient !== 'spouse') {
+        blockers.push(`W-2 record ${w2.id}: recipient must be primary or spouse; the record was excluded.`);
+        continue;
+      }
+      if (!hasValidW2Amounts(w2)) {
+        blockers.push(`W-2 record ${w2.id}: Boxes 1–6 must be safe non-negative integer-cent values; the record was excluded.`);
+        continue;
+      }
+
+      const nextW2FederalTaxableWages = totalW2FederalTaxableWagesCents + w2.box1FederalTaxableWagesCents;
+      const nextW2SocialSecurityWages = totalW2SocialSecurityWagesCents + w2.box3SocialSecurityWagesCents;
+      const nextW2Withholding = totalW2WithholdingCents + w2.box2FederalIncomeTaxWithheldCents;
+      const nextW2MedicareWages = totalW2MedicareWagesCents + w2.box5MedicareWagesCents;
+      const nextW2MedicareTaxWithheld = totalW2MedicareTaxWithheldCents + w2.box6MedicareTaxWithheldCents;
+      if (
+        !Number.isSafeInteger(nextW2FederalTaxableWages)
+        || !Number.isSafeInteger(nextW2SocialSecurityWages)
+        || !Number.isSafeInteger(nextW2Withholding)
+        || !Number.isSafeInteger(nextW2MedicareWages)
+        || !Number.isSafeInteger(nextW2MedicareTaxWithheld)
+      ) {
+        blockers.push(`W-2 record ${w2.id}: aggregating the record would exceed the safe integer-cent range; the record was excluded.`);
+        continue;
+      }
+
+      totalW2FederalTaxableWagesCents = nextW2FederalTaxableWages;
+      totalW2SocialSecurityWagesCents = nextW2SocialSecurityWages;
+      totalW2WithholdingCents = nextW2Withholding;
+      totalW2MedicareWagesCents = nextW2MedicareWages;
+      totalW2MedicareTaxWithheldCents = nextW2MedicareTaxWithheld;
     }
   }
 
@@ -1249,9 +1586,9 @@ export function calculateFederalScheduleCAccuracy(
   let standardOrItemizedDeductionCents = params.standardDeductionCents[input.filingStatus];
   const isUnmarriedOrHead = input.filingStatus === 'single' || input.filingStatus === 'head_of_household';
   const additionalUnit = isUnmarriedOrHead ? params.additionalStandardDeductionCents.unmarried : params.additionalStandardDeductionCents.married;
-  const seniorOrBlindCount = (input.primaryAge65OrOlder ? 1 : 0) + (input.primaryIsBlind ? 1 : 0) +
-    (input.filingStatus === 'married_jointly' && input.spouseAge65OrOlder ? 1 : 0) +
-    (input.filingStatus === 'married_jointly' && input.spouseIsBlind ? 1 : 0);
+  const seniorOrBlindCount = (input.primaryAge65OrOlder === true ? 1 : 0) + (input.primaryIsBlind === true ? 1 : 0) +
+    (input.filingStatus === 'married_jointly' && input.spouseAge65OrOlder === true ? 1 : 0) +
+    (input.filingStatus === 'married_jointly' && input.spouseIsBlind === true ? 1 : 0);
   standardOrItemizedDeductionCents += seniorOrBlindCount * additionalUnit;
 
   const taxableIncomeBeforeQbiCents = Math.max(0, adjustedGrossIncomeCents - standardOrItemizedDeductionCents);
@@ -1274,20 +1611,47 @@ export function calculateFederalScheduleCAccuracy(
   // Regular Federal Income Tax
   const regularIncomeTaxBeforeCreditsCents = calculateProgressiveIncomeTax(taxableIncomeCents, input.filingStatus, params);
 
-  // Child Tax Credit & EITC Integration
-  let childTaxCreditCents = 0;
-  let earnedIncomeCreditCents = 0;
+  // Credit replays are diagnostic only. Form 8812 and the EIC worksheet need
+  // facts this package does not model, so they must never lower return tax or
+  // inflate payments/refund merely because a caller asserted eligibility.
+  let prototypeChildTaxCreditCents = 0;
+  let prototypeEarnedIncomeCreditCents = 0;
 
   if (input.creditFacts?.ctcEligibilityVerified && input.creditFacts.qualifyingChildrenForCtc) {
     const rawCtc = input.creditFacts.qualifyingChildrenForCtc * params.childTaxCreditPerChildCents;
-    childTaxCreditCents = Math.min(rawCtc, regularIncomeTaxBeforeCreditsCents);
+    prototypeChildTaxCreditCents = Math.min(rawCtc, regularIncomeTaxBeforeCreditsCents);
   }
 
   if (input.creditFacts?.eitcEligibilityVerified && input.creditFacts.qualifyingChildrenForEitc !== undefined) {
-    // EITC maximum integration
+    // Diagnostic maximum only: income, investment-income, filing-status, and
+    // qualifying-child worksheets are deliberately not inferred here.
     const maxEitcTable = { 0: 649_00, 1: 4328_00, 2: 7152_00, 3: 8046_00 };
     const eitcCap = maxEitcTable[input.creditFacts.qualifyingChildrenForEitc] ?? 0;
-    earnedIncomeCreditCents = Math.min(eitcCap, 8046_00);
+    prototypeEarnedIncomeCreditCents = Math.min(eitcCap, 8046_00);
+  }
+
+  const creditFactsMayAffectReturn = input.creditFacts !== undefined
+    && (
+      input.creditFacts.ctcEligibilityVerified === true
+      || input.creditFacts.eitcEligibilityVerified === true
+      || (input.creditFacts.qualifyingChildrenForCtc ?? 0) > 0
+      || (input.creditFacts.qualifyingChildrenForEitc ?? 0) > 0
+    );
+  const finalLiabilityExcludesUnreconciledCredits = creditFactsMayAffectReturn
+    || prototypeChildTaxCreditCents > 0
+    || prototypeEarnedIncomeCreditCents > 0;
+  const excludedUnreconciledChildTaxCreditCents = finalLiabilityExcludesUnreconciledCredits
+    ? prototypeChildTaxCreditCents
+    : 0;
+  const excludedUnreconciledEarnedIncomeCreditCents = finalLiabilityExcludesUnreconciledCredits
+    ? prototypeEarnedIncomeCreditCents
+    : 0;
+  const childTaxCreditCents = 0;
+  const earnedIncomeCreditCents = 0;
+  if (finalLiabilityExcludesUnreconciledCredits) {
+    blockers.push(
+      'Child Tax Credit and/or Earned Income Credit facts are present, but Phase 3 has no independently reconciled Schedule 8812 or EIC worksheet. Research-credit values are excluded from tax, payments, balance due, and refund; zero here means undetermined, not denied.',
+    );
   }
 
   const federalIncomeTaxAfterCreditsCents = Math.max(0, regularIncomeTaxBeforeCreditsCents - childTaxCreditCents);
@@ -1298,6 +1662,37 @@ export function calculateFederalScheduleCAccuracy(
   const combinedMedicareEarnings = totalW2MedicareWagesCents + selfEmploymentNetEarningsCents;
   if (combinedMedicareEarnings > threshold) {
     additionalMedicareTaxCents = calculatePercent(combinedMedicareEarnings - threshold, 9, 1000);
+  }
+
+  // Form 8959 Part V (lines 19–24) separates regular 1.45% Medicare
+  // withholding in W-2 box 6 from the employer's 0.9% Additional Medicare
+  // withholding. Line 24 is a Form 1040 payment, not a reduction of the
+  // Form 8959 line 18 tax. A W-2-only approximation cannot capture RRTA,
+  // Form W-2 box 12 B/N, corrections, or filing-form rounding facts, so only
+  // an explicitly reconciled line-24 amount is included in payments.
+  const apparentAdditionalMedicareWithholdingCents = Math.max(
+    0,
+    totalW2MedicareTaxWithheldCents - calculatePercent(totalW2MedicareWagesCents, 145, 10_000),
+  );
+  let reconciledAdditionalMedicareTaxWithholdingCents = 0;
+  let excludedUnreconciledAdditionalMedicareTaxWithholdingCents = 0;
+  let finalPaymentsExcludeUnreconciledAdditionalMedicareTaxWithholding = false;
+  if (input.form8959Withholding) {
+    const form8959Withholding = input.form8959Withholding;
+    if (!isSafeCents(form8959Withholding.additionalMedicareTaxWithholdingCents)) {
+      finalPaymentsExcludeUnreconciledAdditionalMedicareTaxWithholding = true;
+      blockers.push('Form 8959 line 24 additional-Medicare-tax withholding must be a safe non-negative integer-cent value; it was excluded from payments.');
+    } else if (form8959Withholding.reconciliationVerified !== true) {
+      excludedUnreconciledAdditionalMedicareTaxWithholdingCents = form8959Withholding.additionalMedicareTaxWithholdingCents;
+      finalPaymentsExcludeUnreconciledAdditionalMedicareTaxWithholding = true;
+      blockers.push('Form 8959 additional-Medicare-tax withholding is present but its Part V reconciliation is not verified; it is excluded from Form 1040 payments and refund/balance-due arithmetic.');
+    } else {
+      reconciledAdditionalMedicareTaxWithholdingCents = form8959Withholding.additionalMedicareTaxWithholdingCents;
+    }
+  } else if (apparentAdditionalMedicareWithholdingCents > 0) {
+    excludedUnreconciledAdditionalMedicareTaxWithholdingCents = apparentAdditionalMedicareWithholdingCents;
+    finalPaymentsExcludeUnreconciledAdditionalMedicareTaxWithholding = true;
+    blockers.push('W-2 box 6 suggests Additional Medicare Tax withholding, but no verified Form 8959 Part V line 24 reconciliation was supplied; the apparent amount is excluded from Form 1040 payments and refund/balance-due arithmetic.');
   }
 
   // Form 8960 Net Investment Income Tax (3.8% on lesser of NII or MAGI excess)
@@ -1313,22 +1708,14 @@ export function calculateFederalScheduleCAccuracy(
   const returnTaxCents = federalIncomeTaxAfterCreditsCents + totalSelfEmploymentTaxCents + additionalMedicareTaxCents + netInvestmentIncomeTaxCents;
 
   // Payments & Withholding
-  // Form 1099 backup withholding or 1099-NEC box 4
-  let total1099WithholdingCents = 0;
-  for (const biz of input.businesses) {
-    if (biz.forms1099Nec) {
-      for (const f of biz.forms1099Nec) {
-        total1099WithholdingCents += f.box4FederalIncomeTaxWithheldCents ?? 0;
-      }
-    }
-    if (biz.forms1099K) {
-      for (const f of biz.forms1099K) {
-        total1099WithholdingCents += f.box4FederalIncomeTaxWithheldCents ?? 0;
-      }
-    }
-  }
+  // Form 1099 backup withholding is counted only from the same reconciled
+  // records used above for gross receipts. This prevents a corrected form and
+  // its replaced original from generating two payment credits and includes
+  // Form 1099-MISC Box 4 alongside NEC and K withholding.
 
-  const totalWithholdingCents = totalW2WithholdingCents + total1099WithholdingCents;
+  const totalWithholdingCents = totalW2WithholdingCents
+    + total1099WithholdingCents
+    + reconciledAdditionalMedicareTaxWithholdingCents;
   const totalEstimatedPaymentsCents = input.estimatedTaxPaymentsCents ?? 0;
   const totalPaymentsCents = totalWithholdingCents + totalEstimatedPaymentsCents + earnedIncomeCreditCents;
 
@@ -1364,10 +1751,16 @@ export function calculateFederalScheduleCAccuracy(
     taxableIncomeBeforeQbiCents,
     taxableIncomeCents,
     regularIncomeTaxBeforeCreditsCents,
+    excludedUnreconciledChildTaxCreditCents,
+    excludedUnreconciledEarnedIncomeCreditCents,
+    finalLiabilityExcludesUnreconciledCredits,
     childTaxCreditCents,
     earnedIncomeCreditCents,
     federalIncomeTaxAfterCreditsCents,
     additionalMedicareTaxCents,
+    reconciledAdditionalMedicareTaxWithholdingCents,
+    excludedUnreconciledAdditionalMedicareTaxWithholdingCents,
+    finalPaymentsExcludeUnreconciledAdditionalMedicareTaxWithholding,
     netInvestmentIncomeTaxCents,
     returnTaxCents,
     totalWithholdingCents,
@@ -1414,7 +1807,7 @@ function createTrace(
     ruleId: def.id,
     ruleVersion: def.version,
     formulaId: def.implementation.formulaId,
-    outcome: 'applied',
+    outcome: FEDERAL_SCHEDULE_C_ACCURACY_RELEASE_STATUS === 'blocked' ? 'blocked' as const : 'applied' as const,
     authorityIds: def.authorityIds,
   }));
 
@@ -1430,6 +1823,12 @@ function createTrace(
     { key: 'qbiDeduction', label: 'Form 8995 QBI Deduction', amountCents: outputs.qbiDeductionCents },
     { key: 'adjustedGrossIncome', label: 'Form 1040 Line 11 AGI', amountCents: outputs.adjustedGrossIncomeCents },
     { key: 'taxableIncome', label: 'Form 1040 Line 15 Taxable Income', amountCents: outputs.taxableIncomeCents },
+    { key: 'excludedUnreconciledCtc', label: 'Excluded Unreconciled CTC Research Amount', amountCents: outputs.excludedUnreconciledChildTaxCreditCents },
+    { key: 'excludedUnreconciledEitc', label: 'Excluded Unreconciled EITC Research Amount', amountCents: outputs.excludedUnreconciledEarnedIncomeCreditCents },
+    { key: 'finalLiabilityIncomplete', label: 'Final Liability Excludes Unreconciled Credits', displayValue: outputs.finalLiabilityExcludesUnreconciledCredits },
+    { key: 'reconciledAdditionalMedicareWithholding', label: 'Form 8959 Line 24 Reconciled Additional Medicare Withholding', amountCents: outputs.reconciledAdditionalMedicareTaxWithholdingCents },
+    { key: 'excludedAdditionalMedicareWithholding', label: 'Excluded Unreconciled Form 8959 Withholding', amountCents: outputs.excludedUnreconciledAdditionalMedicareTaxWithholdingCents },
+    { key: 'finalPaymentsIncomplete', label: 'Final Payments Exclude Unreconciled Form 8959 Withholding', displayValue: outputs.finalPaymentsExcludeUnreconciledAdditionalMedicareTaxWithholding },
     { key: 'returnTax', label: 'Form 1040 Total Tax Liability', amountCents: outputs.returnTaxCents },
     { key: 'totalPayments', label: 'Form 1040 Line 33 Total Payments', amountCents: outputs.totalPaymentsCents },
     { key: 'balanceDue', label: 'Form 1040 Line 37 Amount You Owe', amountCents: outputs.balanceDueCents },
@@ -1482,10 +1881,16 @@ function createEmptyOutputs(): FederalScheduleCAccuracyOutputs {
     taxableIncomeBeforeQbiCents: 0,
     taxableIncomeCents: 0,
     regularIncomeTaxBeforeCreditsCents: 0,
+    excludedUnreconciledChildTaxCreditCents: 0,
+    excludedUnreconciledEarnedIncomeCreditCents: 0,
+    finalLiabilityExcludesUnreconciledCredits: false,
     childTaxCreditCents: 0,
     earnedIncomeCreditCents: 0,
     federalIncomeTaxAfterCreditsCents: 0,
     additionalMedicareTaxCents: 0,
+    reconciledAdditionalMedicareTaxWithholdingCents: 0,
+    excludedUnreconciledAdditionalMedicareTaxWithholdingCents: 0,
+    finalPaymentsExcludeUnreconciledAdditionalMedicareTaxWithholding: false,
     netInvestmentIncomeTaxCents: 0,
     returnTaxCents: 0,
     totalWithholdingCents: 0,

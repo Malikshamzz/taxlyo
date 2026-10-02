@@ -111,8 +111,15 @@ export function assessTaxRulePackageRelease(
       blockers.push(`Authority ${authority.id || '<unknown>'} requires a canonical URL and precise locator.`);
     }
 
-    if (!SHA_256_PATTERN.test(authority.contentSha256)) {
+    if (!SHA_256_PATTERN.test(authority.contentSha256 ?? '')) {
       blockers.push(`Authority ${authority.id || '<unknown>'} requires a SHA-256 content hash or immutable source snapshot.`);
+    }
+
+    if (authority.sourceEvidenceStatus !== 'verified_snapshot' || !hasText(authority.immutableSnapshotRef)) {
+      const evidenceStatus = authority.sourceEvidenceStatus ?? 'unclassified';
+      blockers.push(
+        `Authority ${authority.id || '<unknown>'} requires a verified immutable source snapshot; current evidence is ${evidenceStatus}.`,
+      );
     }
 
     if (!isValidIsoDate(authority.retrievedAt)) {
