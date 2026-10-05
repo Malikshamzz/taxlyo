@@ -7,7 +7,8 @@ import { z } from 'zod';
 const envSchema = z.object({
   // Supabase
   NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1).optional(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
 
   // App
@@ -20,6 +21,14 @@ const envSchema = z.object({
   // PostHog
   NEXT_PUBLIC_POSTHOG_KEY: z.string().optional(),
   NEXT_PUBLIC_POSTHOG_HOST: z.string().url().optional(),
+}).superRefine((environment, context) => {
+  if (!environment.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY && !environment.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    context.addIssue({
+      code: 'custom',
+      path: ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'],
+      message: 'Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY.',
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

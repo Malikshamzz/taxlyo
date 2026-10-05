@@ -6,6 +6,8 @@ import {
 } from "@/services/tax-engine";
 import { STATE_NAME_TO_CODE, normalizeStateCode } from "@/entities/tax-profile/defaults";
 import { normalizeFilingStatus } from "@/features/tax-engine/constants/filing-status";
+import { adaptPersistedFederalInputFacts } from "@/services/tax-engine/persisted-federal-input-adapter";
+import type { Phase345PersistedFactReview } from "@/services/tax-engine/persisted-phase345-review-service";
 import type { Profile } from "@/features/settings/types";
 import type { TaxIntelligenceProfile } from "@/types/profile.types";
 import type { DashboardViewModel, SavingsInsight } from "../types";
@@ -57,36 +59,6 @@ function resolveEntity(value: string | null | undefined): BusinessEntity {
   return value && BUSINESS_ENTITIES.has(value as BusinessEntity)
     ? (value as BusinessEntity)
     : "other";
-}
-
-function hasReportedDeductionAmounts(profile: TaxIntelligenceProfile): boolean {
-  const preferences = profile.deductions?.preferences;
-  if (!preferences) return false;
-
-  return [
-    preferences.mortgageInterestCents,
-    preferences.stateLocalTaxesCents,
-    preferences.propertyTaxesCents,
-    preferences.charitableCashCents,
-    preferences.charitableNoncashCents,
-    preferences.medicalExpensesCents,
-    preferences.studentLoanInterestCents,
-    preferences.educatorExpensesCents,
-    preferences.homeOfficeDeductionCents,
-    preferences.vehicleDeductionCents,
-    preferences.travelDeductionCents,
-    preferences.equipmentDeductionCents,
-    preferences.otherBusinessDeductionCents,
-    preferences.hsaContributionCents,
-    preferences.fsaContributionCents,
-  ].some((amount) => amount !== 0);
-}
-
-function incomeFactDescription(profile: TaxIntelligenceProfile): string {
-  const types = Array.from(new Set(profile.income.sources.map((source) => source.incomeType)));
-  return types.length > 0
-    ? `${profile.income.sources.length} income record(s) (${types.join(", ")})`
-    : "no income records";
 }
 
 /**
@@ -145,39 +117,30 @@ export function getTaxProfileFromDbProfile(dbProfile: Profile): TaxProfile {
  * this adapter preserves their existence as blockers rather than silently
  * mapping them into a lossy generic calculation.
  */
-export function getTaxProfileFromIntelligenceProfile(profile: TaxIntelligenceProfile): TaxProfile {
+export function getTaxProfileFromIntelligenceProfile(
+  profile: TaxIntelligenceProfile,
+  phase345Review?: Phase345PersistedFactReview,
+): TaxProfile {
+  const persistedFacts = adaptPersistedFederalInputFacts(profile);
   const residency =
     profile.stateResidency.periods.find((period) => period.isPrimary) ??
     profile.stateResidency.periods.find((period) => period.isDomicile) ??
     profile.stateResidency.periods[0];
   const entity = profile.business.businesses[0];
-  const warnings: string[] = [
-    `Owner-scoped profile contains ${incomeFactDescription(profile)}, but the legacy dashboard calculator is not a release-approved adapter for those records. No income amount was coerced into a legacy planning input.`,
+  const incomeTypes = Array.from(new Set(persistedFacts.facts.incomeSources.map((source) => source.incomeType)));
+  const warnings = [
+    `Persisted fact adapter ${persistedFacts.contractVersion} retained ${persistedFacts.facts.incomeSources.length} income record(s)${incomeTypes.length ? ` (${incomeTypes.join(", ")})` : ""} in cents and kept their classifications. The review-only facts were not sent to the legacy calculator.`,
+    ...persistedFacts.releaseBlockers,
+    ...(phase345Review
+      ? [
+          phase345Review.loadStatus === "loaded"
+            ? `Authenticated Phase 3–5 review loaded persisted row counts for tax year ${phase345Review.taxYear}; record amounts were not passed into the legacy calculator.`
+            : `Authenticated Phase 3–5 review could not load persisted row counts for tax year ${phase345Review.taxYear}; no values were used in a calculation.`,
+          ...phase345Review.dataQualityBlockers,
+          ...phase345Review.releaseBlockers,
+        ]
+      : []),
   ];
-
-  if (profile.income.sources.some((source) => source.federalTaxWithheldCents !== 0 || source.stateTaxWithheldCents !== 0)) {
-    warnings.push(
-      "Income withholding facts are present but have not been reconciled into the legacy calculator, so no balance due, refund, or estimated-payment amount can be determined.",
-    );
-  }
-
-  if (hasReportedDeductionAmounts(profile)) {
-    warnings.push(
-      "Persisted deduction preferences are present but have not been classified, substantiated, or routed through the release-approved Schedule A, Schedule C, or Schedule 1 engines.",
-    );
-  }
-
-  if (profile.household.members.length > 0) {
-    warnings.push(
-      "Household facts are present but have not been resolved for dependency, filing-status, and credit eligibility in this legacy dashboard path.",
-    );
-  }
-
-  if (profile.specialSituations) {
-    warnings.push(
-      "Special-tax-situation facts are present and require their applicable forms or worksheets before a tax result can be determined.",
-    );
-  }
 
   return createTaxProfileNeedingReview({
     taxYear: profile.taxYear,

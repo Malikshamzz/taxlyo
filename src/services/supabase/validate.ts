@@ -1,5 +1,15 @@
 type PublicSupabaseEnvironment = Record<string, string | undefined>;
 
+// Next.js only replaces direct `process.env.NEXT_PUBLIC_*` property access in
+// browser bundles. Passing the process.env object and looking up keys
+// dynamically leaves the client with an empty config even when .env.local was
+// loaded by the dev server.
+const buildTimePublicEnvironment: PublicSupabaseEnvironment = {
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+};
+
 export interface SupabasePublicConfig {
   url: string;
   key: string;
@@ -14,7 +24,7 @@ export interface SupabasePublicConfig {
  * rotated. Neither option is a service-role key.
  */
 export function getSupabasePublicConfig(
-  environment: PublicSupabaseEnvironment = process.env,
+  environment: PublicSupabaseEnvironment = buildTimePublicEnvironment,
 ): SupabasePublicConfig {
   const url = environment.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key =
@@ -22,7 +32,9 @@ export function getSupabasePublicConfig(
     environment.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
   if (!url) {
-    throw new Error('NEXT_PUBLIC_SUPABASE_URL is missing. Please set it in .env.local.');
+    throw new Error(
+      'NEXT_PUBLIC_SUPABASE_URL is missing. Set it in the root .env.local before local development or in the hosting environment before the production build.',
+    );
   }
 
   try {
@@ -36,7 +48,7 @@ export function getSupabasePublicConfig(
 
   if (!key) {
     throw new Error(
-      'A Supabase public key is missing. Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY.',
+      'A Supabase public key is missing. Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY before the build.',
     );
   }
 

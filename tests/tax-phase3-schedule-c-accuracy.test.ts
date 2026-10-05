@@ -112,6 +112,145 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
     }
   });
 
+  it('does not let a truthy non-boolean age or blindness fact increase the standard deduction', () => {
+    const result = calculateFederalScheduleCAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      primaryAge65OrOlder: 'yes' as unknown as boolean,
+      businesses: [{
+        businessId: 'boolean-fact-business',
+        businessName: 'Boolean Fact Test',
+        recipient: 'primary',
+      }],
+    });
+
+    expect(result.outputs.standardOrItemizedDeductionCents).toBe(15_750_00);
+    expect(result.blockers).toContain(
+      'Standard-deduction fact primaryAge65OrOlder must be a boolean; it was not used to increase the deduction.',
+    );
+  });
+
+  it('rejects individually safe businesses when their consolidated Schedule C totals overflow integer cents', () => {
+    const makeBusiness = (businessId: string) => ({
+      businessId,
+      businessName: businessId,
+      recipient: 'primary' as const,
+      forms1099Nec: [{
+        id: `${businessId}-nec`,
+        payerName: 'Test payer',
+        recipient: 'primary' as const,
+        reportingStatus: 'original' as const,
+        box1NonemployeeCompensationCents: Number.MAX_SAFE_INTEGER,
+      }],
+    });
+    const result = calculateFederalScheduleCAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      businesses: [makeBusiness('overflow-one'), makeBusiness('overflow-two')],
+    });
+
+    expect(result.status).toBe('unsupported');
+    expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(0);
+    expect(result.outputs.totalSelfEmploymentTaxCents).toBe(0);
+    expect(result.trace).toBeUndefined();
+    expect(result.blockers).toContain(
+      'Consolidated gross receipts exceeded the safe integer-cent range; no Schedule SE or return arithmetic was performed.',
+    );
+  });
+
+  it('does not let truthy non-boolean Schedule C evidence grant or classify deductions', () => {
+    const base = {
+      taxYear: 2025,
+      filingStatus: 'single' as const,
+      primaryHasValidEmploymentSsn: true,
+    };
+    const misc = calculateFederalScheduleCAccuracy({
+      ...base,
+      businesses: [{
+        businessId: 'malformed-misc',
+        businessName: 'Malformed MISC classification',
+        recipient: 'primary',
+        forms1099Misc: [{
+          id: 'misc-malformed',
+          payerName: 'Payer',
+          recipient: 'primary',
+          reportingStatus: 'original',
+          box3OtherIncomeCents: 1_000_000,
+          isBusinessTradeIncome: 'false' as unknown as boolean,
+        }],
+      }],
+    });
+    const expense = calculateFederalScheduleCAccuracy({
+      ...base,
+      businesses: [{
+        businessId: 'malformed-expense-doc',
+        businessName: 'Malformed expense documentation',
+        recipient: 'primary',
+        forms1099Nec: [{
+          id: 'nec-expense', payerName: 'Client', recipient: 'primary', reportingStatus: 'original',
+          box1NonemployeeCompensationCents: 1_000_000,
+        }],
+        expenses: [{
+          id: 'expense-malformed-doc', category: 'advertising', grossAmountCents: 50_000,
+          businessUsePercent: 100, documentationVerified: 'true' as unknown as boolean,
+        }],
+      }],
+    });
+    const homeOffice = calculateFederalScheduleCAccuracy({
+      ...base,
+      businesses: [{
+        businessId: 'malformed-home-office',
+        businessName: 'Malformed home office',
+        recipient: 'primary',
+        forms1099Nec: [{
+          id: 'nec-office', payerName: 'Client', recipient: 'primary', reportingStatus: 'original',
+          box1NonemployeeCompensationCents: 1_000_000,
+        }],
+        homeOffice: {
+          id: 'office-malformed', method: 'simplified', officeSquareFeet: 200,
+          isExclusiveUse: 'false' as unknown as boolean,
+          isRegularUse: true,
+          isPrincipalPlaceOfBusiness: true,
+        },
+      }],
+    });
+    const asset = calculateFederalScheduleCAccuracy({
+      ...base,
+      businesses: [{
+        businessId: 'malformed-asset-election',
+        businessName: 'Malformed asset election',
+        recipient: 'primary',
+        forms1099Nec: [{
+          id: 'nec-asset', payerName: 'Client', recipient: 'primary', reportingStatus: 'original',
+          box1NonemployeeCompensationCents: 1_000_000,
+        }],
+        capitalAssets: [{
+          id: 'asset-malformed', description: 'Equipment', assetType: 'other', costBasisCents: 500_000,
+          placedInServiceDate: '2025-01-01', businessUsePercent: 100,
+          electSection179: 'false' as unknown as boolean,
+        }],
+      }],
+    });
+
+    expect(misc.outputs.totalGrossBusinessReceiptsCents).toBe(0);
+    expect(misc.blockers.some((blocker) => blocker.includes('isBusinessTradeIncome must be a boolean'))).toBe(true);
+    expect(expense.outputs.totalOrdinaryExpensesCents).toBe(0);
+    expect(expense.blockers).toContain(
+      'Expense expense-malformed-doc: documentationVerified must be a boolean when supplied; the expense is excluded.',
+    );
+    expect(homeOffice.outputs.totalHomeOfficeDeductionCents).toBe(0);
+    expect(homeOffice.blockers).toContain(
+      'Home office office-malformed: isExclusiveUse must be an explicit boolean; no home-office deduction was calculated.',
+    );
+    expect(asset.outputs.totalSection179DeductionCents).toBe(0);
+    expect(asset.outputs.totalDepreciationDeductionCents).toBe(0);
+    expect(asset.blockers).toContain(
+      'Asset asset-malformed: electSection179 must be a boolean when supplied; the asset is excluded.',
+    );
+  });
+
   it('does not turn unreplayed research citations into source-hash evidence', () => {
     for (const authority of FEDERAL_SCHEDULE_C_2025_AUTHORITIES) {
       expect(authority.sourceEvidenceStatus, authority.id).toBe('unverified');

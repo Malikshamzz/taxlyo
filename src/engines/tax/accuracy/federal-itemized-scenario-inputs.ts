@@ -1153,7 +1153,7 @@ export const FEDERAL_ITEMIZED_PHASE5_CROSS_ENGINE_SCENARIOS: readonly FederalIte
     boundary: { dimension: 'agi', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 15_000_000, ordinaryExpensesCents: 5_000_000, netProfitCents: 10_000_000 }],
-      selfEmployedHealthInsurance: [{ id: 'sehi-1', businessId: 'biz-1', annualPremiumPaidCents: 1_200_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'sehi-1', businessId: 'biz-1', annualPremiumPaidCents: 1_200_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
       medicalExpenses: [{ id: 'med-1', qualifiedExpensesCents: 1_000_000, reimbursementsCents: 0, recipient: 'primary', isQualifiedExpense: true }],
       saltFacts: { stateIncomeTaxCents: 500_000, localIncomeTaxCents: 0, realPropertyTaxCents: 300_000, personalPropertyTaxCents: 0 },
     }),

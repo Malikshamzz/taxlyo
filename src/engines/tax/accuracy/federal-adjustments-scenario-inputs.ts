@@ -724,7 +724,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'se health premium', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 6_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 5_000_000 }],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -736,7 +736,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'se health cap', relation: 'below' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 9_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 8_000_000 }],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 720_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 720_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -748,7 +748,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'se profit cap', relation: 'exact' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 1_000_000, ordinaryExpensesCents: 500_000, netProfitCents: 500_000 }],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 800_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 800_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -760,7 +760,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'business loss', relation: 'invalid' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 1_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: -1_000_000 }],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -775,7 +775,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
         { businessId: 'biz-1', grossReceiptsCents: 6_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 5_000_000 },
         { businessId: 'biz-2', grossReceiptsCents: 4_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 3_000_000 },
       ],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 800_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 800_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -788,7 +788,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     input: baseInput('single', {
       w2Records: [{ id: 'w2-1', employerId: 'emp-1', recipient: 'primary', box1FederalTaxableWagesCents: 4_000_000, box2FederalIncomeTaxWithheldCents: 400_000, box3SocialSecurityWagesCents: 4_000_000, box4SocialSecurityTaxWithheldCents: 248_000, box5MedicareWagesCents: 4_000_000, box6MedicareTaxWithheldCents: 58_000 }],
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 7_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 6_000_000 }],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -826,7 +826,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'months covered', relation: 'exact' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 7_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 6_000_000 }],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 960_000, eligibleMonthsCount: 8 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 960_000, eligibleMonthsCount: 8, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -839,8 +839,8 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 8_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 7_000_000 }],
       selfEmployedHealthInsurance: [
-        { id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12 },
-        { id: 'se-hi-2', businessId: 'biz-1', annualPremiumPaidCents: 120_000, eligibleMonthsCount: 12 },
+        { id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false },
+        { id: 'se-hi-2', businessId: 'biz-1', annualPremiumPaidCents: 120_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false },
       ],
     }),
   },
@@ -1176,7 +1176,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'health ins deduction', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 7_000_000, ordinaryExpensesCents: 1_000_000, netProfitCents: 6_000_000 }],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 500_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 500_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -1290,7 +1290,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     boundary: { dimension: 'se adjustments', relation: 'normal' },
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 10_000_000, ordinaryExpensesCents: 2_000_000, netProfitCents: 8_000_000 }],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 600_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -1369,7 +1369,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_BASE_SCENARIOS: readonly FederalAdjustme
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 30_000_000, ordinaryExpensesCents: 5_000_000, netProfitCents: 25_000_000 }],
       selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 4_500_000, ageAtYearEnd: 45 })],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 1_200_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 1_200_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
 ];
@@ -1385,7 +1385,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_CROSS_ENGINE_SCENARIOS: readonly Federal
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 15_000_000, ordinaryExpensesCents: 3_000_000, netProfitCents: 12_000_000 }],
       selfEmployedRetirement: [verifiedSepRetirement({ id: 'ret-1', businessId: 'biz-1', sepIraContributionCents: 2_000_000, ageAtYearEnd: 40 })],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 800_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 800_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {
@@ -1413,7 +1413,7 @@ export const FEDERAL_ADJUSTMENTS_PHASE4_CROSS_ENGINE_SCENARIOS: readonly Federal
     input: baseInput('single', {
       scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 18_000_000, ordinaryExpensesCents: 3_000_000, netProfitCents: 15_000_000 }],
       selfEmployedRetirement: [verifiedSolo401kRetirement({ id: 'ret-1', businessId: 'biz-1', solo401kElectiveDeferralCents: 2_350_000, solo401kEmployerProfitSharingCents: 2_500_000, ageAtYearEnd: 40 })],
-      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 1_000_000, eligibleMonthsCount: 12 }],
+      selfEmployedHealthInsurance: [{ id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 1_000_000, eligibleMonthsCount: 12, taxpayerOrSpouseEligibleForEmployerPlan: false }],
     }),
   },
   {

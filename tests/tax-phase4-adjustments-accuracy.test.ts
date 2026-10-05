@@ -110,6 +110,176 @@ describe('Phase 4 Federal Deductions & Above-The-Line Adjustments Accuracy Suite
     }
   });
 
+  it('does not let a truthy non-boolean age or blindness fact increase the standard deduction', () => {
+    const result = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      primaryAge65OrOlder: 'yes' as unknown as boolean,
+    });
+
+    expect(result.outputs.standardOrItemizedDeductionCents).toBe(15_750_00);
+    expect(result.blockers).toContain(
+      'Standard-deduction fact primaryAge65OrOlder must be a boolean; it was not used to increase the deduction.',
+    );
+  });
+
+  it('excludes deductions when a boolean eligibility fact is malformed at the runtime boundary', () => {
+    const falseText = 'false' as unknown as boolean;
+    const healthInsurance = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 100_000, ordinaryExpensesCents: 0, netProfitCents: 100_000 }],
+      selfEmployedHealthInsurance: [{
+        id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 50_000, eligibleMonthsCount: 12,
+        taxpayerOrSpouseEligibleForEmployerPlan: falseText,
+      }],
+    });
+    const hsa = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      hsaContributions: [{
+        id: 'hsa-1', recipient: 'primary', coverageType: 'individual', selfFundedContributionCents: 50_000,
+        ageAtYearEnd: 35, eligibleMonthsCount: 12, isEnrolledInMedicare: falseText,
+      }],
+    });
+    const educator = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      educatorExpenses: [{
+        id: 'edu-1', recipient: 'primary', qualifiedExpensesCents: 10_000,
+        meetsK12HoursRequirement: falseText,
+      }],
+    });
+    const ira = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      traditionalIra: [{
+        id: 'ira-1', recipient: 'primary', contributionAmountCents: 50_000,
+        isCoveredByEmployerPlan: falseText, ageAtYearEnd: 35,
+      }],
+    });
+    const studentLoan = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      studentLoanInterest: {
+        id: 'sli-1', interestPaidCents: 50_000, isQualifyingBorrower: falseText,
+        isQualifiedStudentLoan: true,
+      },
+    });
+    const alimony = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      otherAdjustments: {
+        alimonyPaidCents: 50_000,
+        alimonyAgreementDate: '2017-06-15',
+        legacyAlimonyEligibilityVerified: true,
+        post2018ModificationAppliesTcjaTreatment: '' as unknown as boolean,
+      },
+    });
+
+    expect(healthInsurance.outputs.adjustments.deductibleSelfEmployedHealthInsuranceCents).toBe(0);
+    expect(healthInsurance.blockers.some((reason) => reason.includes('employer-plan eligibility must be explicitly confirmed'))).toBe(true);
+    expect(hsa.outputs.adjustments.deductibleHsaContributionCents).toBe(0);
+    expect(hsa.blockers.some((reason) => reason.includes('Medicare and non-HDHP coverage facts must be boolean'))).toBe(true);
+    expect(educator.outputs.adjustments.deductibleEducatorExpensesCents).toBe(0);
+    expect(educator.blockers.some((reason) => reason.includes('900-hour eligibility fact must be a boolean'))).toBe(true);
+    expect(ira.outputs.adjustments.deductibleIraContributionCents).toBe(0);
+    expect(ira.blockers.some((reason) => reason.includes('employer-plan coverage and spousal-IRA facts must be boolean'))).toBe(true);
+    expect(studentLoan.outputs.adjustments.deductibleStudentLoanInterestCents).toBe(0);
+    expect(studentLoan.blockers.some((reason) => reason.includes('borrower, qualified-loan, and third-party payment facts must be boolean'))).toBe(true);
+    expect(alimony.outputs.adjustments.deductibleAlimonyPaidCents).toBe(0);
+    expect(alimony.blockers).toContain('Alimony post-2018 modification treatment must be a boolean; no deduction was calculated.');
+  });
+
+  it('rejects out-of-range or coercible nested ages, month counts, and amounts before calculating adjustment caps', () => {
+    const invalidHealthMonths = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 100_000, ordinaryExpensesCents: 0, netProfitCents: 100_000 }],
+      selfEmployedHealthInsurance: [{
+        id: 'se-hi-1', businessId: 'biz-1', annualPremiumPaidCents: 50_000, eligibleMonthsCount: 13,
+        taxpayerOrSpouseEligibleForEmployerPlan: false,
+      }],
+    });
+    const coercibleHsaAge = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      hsaContributions: [{
+        id: 'hsa-age', recipient: 'primary', coverageType: 'individual', selfFundedContributionCents: 530_000,
+        ageAtYearEnd: '55' as unknown as number, eligibleMonthsCount: 12,
+      }],
+    });
+    const excessiveHsaMonths = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      hsaContributions: [{
+        id: 'hsa-months', recipient: 'primary', coverageType: 'individual', selfFundedContributionCents: 430_000,
+        ageAtYearEnd: 35, eligibleMonthsCount: 13,
+      }],
+    });
+    const malformedIraAge = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      scheduleCBusinesses: [{ businessId: 'biz-1', grossReceiptsCents: 1_000_000, ordinaryExpensesCents: 0, netProfitCents: 1_000_000 }],
+      traditionalIra: [{
+        id: 'ira-1', recipient: 'primary', contributionAmountCents: 800_000,
+        isCoveredByEmployerPlan: false, ageAtYearEnd: '50' as unknown as number,
+      }],
+    });
+    const negativeStudentInterest = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      studentLoanInterest: {
+        id: 'sli-1', interestPaidCents: -1, isQualifyingBorrower: true, isQualifiedStudentLoan: true,
+      },
+    });
+
+    expect(invalidHealthMonths.outputs.adjustments.deductibleSelfEmployedHealthInsuranceCents).toBe(0);
+    expect(invalidHealthMonths.blockers.some((reason) => reason.includes('eligible months must be an integer from 1 through 12'))).toBe(true);
+    expect(coercibleHsaAge.outputs.adjustments.deductibleHsaContributionCents).toBe(0);
+    expect(coercibleHsaAge.blockers.some((reason) => reason.includes('age, or eligible-month facts are invalid'))).toBe(true);
+    expect(excessiveHsaMonths.outputs.adjustments.deductibleHsaContributionCents).toBe(0);
+    expect(excessiveHsaMonths.blockers.some((reason) => reason.includes('age, or eligible-month facts are invalid'))).toBe(true);
+    expect(malformedIraAge.outputs.adjustments.deductibleIraContributionCents).toBe(0);
+    expect(malformedIraAge.blockers.some((reason) => reason.includes('recipient, contribution amount, or age is invalid'))).toBe(true);
+    expect(negativeStudentInterest.outputs.adjustments.deductibleStudentLoanInterestCents).toBe(0);
+    expect(negativeStudentInterest.blockers).toContain(
+      'Student loan interest requires a stable record identifier and safe non-negative integer-cent interest; the interest was excluded.',
+    );
+  });
+
+  it('rejects individually safe Schedule C summaries when their consolidated profit exceeds integer-cent range', () => {
+    const result = calculateFederalAdjustmentsAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      scheduleCBusinesses: [
+        { businessId: 'overflow-one', grossReceiptsCents: 0, ordinaryExpensesCents: 0, netProfitCents: Number.MAX_SAFE_INTEGER },
+        { businessId: 'overflow-two', grossReceiptsCents: 0, ordinaryExpensesCents: 0, netProfitCents: Number.MAX_SAFE_INTEGER },
+      ],
+    });
+
+    expect(result.status).toBe('unsupported');
+    expect(result.outputs.totalScheduleCNetProfitCents).toBe(0);
+    expect(result.outputs.totalPaymentsCents).toBe(0);
+    expect(result.trace).toBeUndefined();
+    expect(result.blockers).toContain(
+      'Consolidated Schedule C profit or loss exceeded the safe integer-cent range; no adjustments return arithmetic was performed.',
+    );
+  });
+
   it('uses a real Form 1040 instructions source and does not retain placeholder source hashes', () => {
     const form1040Instructions = FEDERAL_ADJUSTMENTS_2025_AUTHORITIES.find(
       (authority) => authority.id === 'irs.form-1040-instructions.2025',

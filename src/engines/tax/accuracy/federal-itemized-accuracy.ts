@@ -6,6 +6,7 @@ import type {
 } from './federal-adjustments-accuracy';
 import { createDeterministicFingerprint, deepFreeze } from './integrity';
 import { createTaxRuleSetFingerprint } from './rule-registry';
+import { attachRetainedFederal2025SourceSnapshot } from './federal-source-snapshots-2025';
 import type {
   TaxAuthorityCitation,
   TaxCalculationSupportAssessment,
@@ -760,16 +761,16 @@ function itemizedResearchAuthorities(
   return deepFreeze(authorities.map((authority) => {
     if (UNVERIFIED_ITEMIZED_AUTHORITY_IDS.has(authority.id)) {
       const { contentSha256: _unverifiedDigest, ...unverifiedAuthority } = authority;
-      return {
+      return attachRetainedFederal2025SourceSnapshot({
         ...unverifiedAuthority,
         sourceEvidenceStatus: 'unverified' as const,
-      };
+      });
     }
 
-    return {
+    return attachRetainedFederal2025SourceSnapshot({
       ...authority,
       sourceEvidenceStatus: 'retrieved_unarchived' as const,
-    };
+    });
   }));
 }
 
