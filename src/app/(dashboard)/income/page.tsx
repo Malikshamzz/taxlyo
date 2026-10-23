@@ -11,6 +11,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatCurrency } from '@/features/dashboard/utils/format';
+import { Phase2Form4137Workspace } from '@/features/dashboard/components/phase2-form4137-workspace';
+import { Phase2Form8919Workspace } from '@/features/dashboard/components/phase2-form8919-workspace';
+import { Phase2W2RecordWorkspace } from '@/features/dashboard/components/phase2-w2-record-workspace';
 import { Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 
 export const metadata = {
@@ -22,7 +25,13 @@ function dollars(cents: number | null | undefined) {
   return cents == null ? '' : (cents / 100).toFixed(2);
 }
 
-export default async function IncomePage() {
+export default async function IncomePage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ taxYear?: string | string[] }>;
+}) {
+  const query = await searchParams;
+  const taxYear = query.taxYear === '2024' ? 2024 : 2025;
   const entries = await getIncomeEntries();
   const totalIncome = entries.reduce((sum, item) => sum + item.amountCents, 0);
 
@@ -48,6 +57,20 @@ export default async function IncomePage() {
         title="Track and classify your income"
         description="Every source below feeds your tax-intelligence profile. Add, edit, or remove entries at any time."
       />
+
+      <nav aria-label="W-2 tax year" className="mt-5 flex items-center gap-2 text-sm">
+        <span className="font-medium">W-2 facts tax year:</span>
+        {[2024, 2025].map((year) => (
+          <a
+            key={year}
+            href={`/income?taxYear=${year}`}
+            aria-current={taxYear === year ? 'page' : undefined}
+            className={`rounded-md border px-3 py-1.5 ${taxYear === year ? 'border-primary bg-primary/5 font-semibold' : 'border-border text-muted-foreground'}`}
+          >
+            {year}
+          </a>
+        ))}
+      </nav>
 
       <div className="grid gap-6 md:grid-cols-3">
         <div className="col-span-1 rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
@@ -118,6 +141,20 @@ export default async function IncomePage() {
           </form>
         </div>
       </div>
+
+      <section className="mt-8" aria-label={`${taxYear} W-2 source facts`}>
+        <Phase2W2RecordWorkspace key={taxYear} taxYear={taxYear} />
+      </section>
+
+      <section className="mt-6" aria-label={`${taxYear} tip income facts`}>
+        <Phase2Form4137Workspace key={taxYear} taxYear={taxYear} />
+      </section>
+
+      {taxYear === 2025 && (
+        <section className="mt-6" aria-label="2025 Form 8919 wage facts">
+          <Phase2Form8919Workspace />
+        </section>
+      )}
     </DashboardShell>
   );
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { createClient } from '@/services/supabase/server';
 import type { Database } from '@/types/database';
@@ -50,6 +51,9 @@ export async function POST(req: Request) {
     );
   }
 
+  const checksumSha256 = createHash('sha256')
+    .update(Buffer.from(await file.arrayBuffer()))
+    .digest('hex');
   const storagePath = `uploads/${user.id}/${crypto.randomUUID()}-${sanitizeFileName(file.name)}`;
   const { error: storageError } = await supabase.storage
     .from('documents')
@@ -71,13 +75,14 @@ export async function POST(req: Request) {
     file_type: parsed.data.fileType,
     file_size: parsed.data.fileSize,
     storage_path: storagePath,
+    checksum_sha256: checksumSha256,
     status: 'uploaded',
   };
 
   const { data, error } = await supabase
     .from('documents')
     .insert(documentInsert)
-    .select()
+    .select('id,file_name,file_type,file_size,status,created_at,updated_at')
     .single();
 
   if (error) {

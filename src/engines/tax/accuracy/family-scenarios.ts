@@ -129,6 +129,13 @@ function dependent(
     id,
     relationship: 'son',
     dateOfBirth: '2015-06-10',
+    // Golden scenarios model an affirmatively alive household member unless a
+    // death-year case overrides this fact. Persisted profiles keep NULL as
+    // unresolved and therefore remain blocked until the fact is supplied.
+    wasAliveAtTaxYearEnd: true,
+    // These controlled fixtures explicitly rule out special residency
+    // exceptions unless a scenario names one; live profile NULLs stay open.
+    qualifyingChildResidencyException: 'none',
     citizenship: 'us_citizen',
     residencyNightsWithTaxpayer: 365,
     isFullTimeStudent: false,

@@ -8,6 +8,19 @@ export const einLast4Schema = z.string().regex(/^\d{4}$/, 'EIN must be exactly 4
 export const zipCodeSchema = z.string().regex(/^\d{5}(-\d{4})?$/, 'Invalid zip code format');
 export const stateCodeSchema = z.string().length(2, 'State code must be exactly 2 letters').toUpperCase();
 
+function isValidProfileCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  if (year < 1) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+const profileCalendarDateSchema = z.string().refine(isValidProfileCalendarDate, 'Date must be a real YYYY-MM-DD calendar date');
+const taxCitizenshipStatusSchema = z.enum([
+  'us_citizen', 'us_national', 'resident_alien', 'nonresident_alien', 'unknown',
+] as const);
+
 // Helper to make fields optional and nullable for drafts, but validate format if present
 const draftOptionalString = (schema: z.ZodString) =>
   z.union([z.string().length(0), schema]).optional().nullable();
@@ -16,6 +29,7 @@ const metadataSchema = z.record(z.string(), z.unknown()).default({});
 const maxSafeCents = Number.MAX_SAFE_INTEGER;
 const nonnegativeSafeCents = z.number().int().min(0).max(maxSafeCents, 'Amount exceeds supported cents precision');
 const positiveSafeCents = z.number().int().positive().max(maxSafeCents, 'Amount exceeds supported cents precision');
+const safeIntegerDollars = z.number().int().min(-maxSafeCents).max(maxSafeCents);
 
 // ─── 1. Personal Profile ────────────────────────────────────
 
@@ -24,8 +38,10 @@ export const personalProfileSchema = z.object({
   middleName: z.string().max(120, 'Middle name is too long').optional().nullable(),
   lastName: z.string().min(1, 'Last name is required').max(120, 'Last name is too long'),
   suffix: z.enum(['Jr', 'Sr', 'II', 'III', 'IV']).optional().nullable(),
-  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be YYYY-MM-DD').optional().nullable(),
+  dateOfBirth: profileCalendarDateSchema.optional().nullable(),
   ssnLast4: ssnLast4Schema.optional().nullable(),
+  taxCitizenshipStatus: taxCitizenshipStatusSchema.optional().nullable(),
+  taxIsBlind: z.boolean().optional().nullable(),
   phone: z.string().max(20, 'Phone number is too long').optional().nullable(),
   email: z.string().email('Invalid email address').max(254).optional().nullable(),
   isBlind: z.boolean().default(false),
@@ -35,8 +51,6 @@ export const personalProfileSchema = z.object({
   hasItin: z.boolean().default(false),
   itinLast4: itinLast4Schema.optional().nullable(),
   canBeClaimedAsDependent: z.boolean().optional().nullable(),
-  hasValidTaxpayerIdentification: z.boolean().optional().nullable(),
-  hasValidSocialSecurityNumber: z.boolean().optional().nullable(),
   metadata: metadataSchema,
 });
 
@@ -57,8 +71,8 @@ export const filingProfileSchema = z.object({
     'married_separately',
     'head_of_household',
     'qualifying_surviving_spouse',
-  ] as const),
-  efileConsent: z.boolean().default(true),
+  ] as const).optional().nullable(),
+  efileConsent: z.boolean().default(false),
   priorYearAgiCents: z.number().int().nonnegative('AGI must be non-negative').optional().nullable(),
   priorYearPin: z.string().regex(/^\d{5}$/, 'PIN must be exactly 5 digits').optional().nullable(),
   identityProtectionPin: z.string().regex(/^\d{6}$/, 'IP PIN must be exactly 6 digits').optional().nullable(),
@@ -68,8 +82,8 @@ export const filingProfileSchema = z.object({
   maritalStatusAtYearEnd: z.enum([
     'unmarried', 'married', 'divorced', 'legally_separated', 'widowed', 'unknown',
   ] as const).optional().nullable(),
-  spouseDeathDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').optional().nullable(),
-  remarriageDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').optional().nullable(),
+  spouseDeathDate: profileCalendarDateSchema.optional().nullable(),
+  remarriageDate: profileCalendarDateSchema.optional().nullable(),
   filesJointReturn: z.boolean().optional().nullable(),
   livedApartFromSpouseLastSixMonths: z.boolean().optional().nullable(),
   spouseWasNonresidentAlien: z.boolean().optional().nullable(),
@@ -90,6 +104,183 @@ export const filingProfileDraftSchema = filingProfileSchema.extend({
 
 // ─── 3. Household Profile ───────────────────────────────────
 
+const qualifyingChildOtherClaimantSchema = z.object({
+  claimantId: z.string().min(1).max(80),
+  qualifiesAsQualifyingChild: z.boolean().nullable(),
+  biologicalOrAdoptiveParentCount: z.union([z.literal(0), z.literal(1), z.literal(2)]).nullable(),
+  jointReturnOfBothParents: z.boolean().nullable(),
+  claimsChild: z.boolean().nullable(),
+  adjustedGrossIncomeDollars: safeIntegerDollars.nullable(),
+  nightsWithChild: z.number().int().min(0).max(366).nullable(),
+}).strict();
+
+export const qualifyingChildOtherClaimantsSchema = z.array(qualifyingChildOtherClaimantSchema)
+  .max(16)
+  .superRefine((claimants, context) => {
+    const ids = claimants.map((claimant) => claimant.claimantId);
+    if (new Set(ids).size !== ids.length) {
+      context.addIssue({ code: 'custom', message: 'Competing claimant IDs must be unique.' });
+    }
+  });
+
+const profileOptionalNullableBoolean = z.boolean().optional().nullable();
+
+const qualifyingChildTemporaryAbsencePeriodSchema = z.object({
+  firstNight: profileCalendarDateSchema,
+  lastNight: profileCalendarDateSchema,
+  absentPerson: z.enum(['taxpayer', 'dependent', 'both'] as const),
+  reason: z.enum([
+    'illness', 'education', 'business', 'vacation', 'military_service', 'juvenile_facility',
+  ] as const),
+  returnExpected: profileOptionalNullableBoolean,
+  homeMaintained: profileOptionalNullableBoolean,
+}).strict().superRefine((period, context) => {
+  if (!isValidProfileCalendarDate(period.firstNight)) {
+    context.addIssue({ code: 'custom', path: ['firstNight'], message: 'First absence night must be a real calendar date.' });
+  }
+  if (!isValidProfileCalendarDate(period.lastNight)) {
+    context.addIssue({ code: 'custom', path: ['lastNight'], message: 'Last absence night must be a real calendar date.' });
+  }
+  if (isValidProfileCalendarDate(period.firstNight)
+    && isValidProfileCalendarDate(period.lastNight)
+    && period.lastNight < period.firstNight) {
+    context.addIssue({ code: 'custom', path: ['lastNight'], message: 'Last absence night must not precede the first absence night.' });
+  }
+});
+
+export const qualifyingChildTemporaryAbsencePeriodsSchema = z.array(qualifyingChildTemporaryAbsencePeriodSchema)
+  .max(32)
+  .superRefine((periods, context) => {
+    for (let index = 1; index < periods.length; index += 1) {
+      const previous = periods[index - 1]!;
+      const current = periods[index]!;
+      if (current.firstNight <= previous.lastNight) {
+        context.addIssue({
+          code: 'custom',
+          path: [index, 'firstNight'],
+          message: 'Temporary-absence periods must be chronological and cannot overlap.',
+        });
+      }
+    }
+  })
+  .optional()
+  .nullable();
+
+export const qualifyingChildKidnappingFactsSchema = z.object({
+  kidnappingDate: profileCalendarDateSchema.optional().nullable(),
+  returnDate: profileCalendarDateSchema.optional().nullable(),
+  deathDeterminationDate: profileCalendarDateSchema.optional().nullable(),
+  lawEnforcementPresumesNonFamilyKidnapping: profileOptionalNullableBoolean,
+  nightsWithTaxpayerBeforeKidnapping: z.number().int().min(0).max(366).optional().nullable(),
+  nightsWithTaxpayerAfterReturn: z.number().int().min(0).max(366).optional().nullable(),
+}).strict().superRefine((facts, context) => {
+  for (const [field, value] of [
+    ['kidnappingDate', facts.kidnappingDate],
+    ['returnDate', facts.returnDate],
+    ['deathDeterminationDate', facts.deathDeterminationDate],
+  ] as const) {
+    if (value != null && !isValidProfileCalendarDate(value)) {
+      context.addIssue({ code: 'custom', path: [field], message: `${field} must be a real calendar date.` });
+    }
+  }
+  if (facts.kidnappingDate != null && facts.returnDate != null
+    && isValidProfileCalendarDate(facts.kidnappingDate)
+    && isValidProfileCalendarDate(facts.returnDate)
+    && facts.returnDate < facts.kidnappingDate) {
+    context.addIssue({ code: 'custom', path: ['returnDate'], message: 'Return date must not precede the kidnapping date.' });
+  }
+  if (facts.kidnappingDate != null && facts.deathDeterminationDate != null
+    && isValidProfileCalendarDate(facts.kidnappingDate)
+    && isValidProfileCalendarDate(facts.deathDeterminationDate)
+    && facts.deathDeterminationDate < facts.kidnappingDate) {
+    context.addIssue({
+      code: 'custom',
+      path: ['deathDeterminationDate'],
+      message: 'Death determination date must not precede the kidnapping date.',
+    });
+  }
+});
+
+const section152eTaxYear = z.number().int().min(1900).max(9999);
+const section152eTaxYears = z.array(section152eTaxYear)
+  .max(100)
+  .superRefine((years, context) => {
+    if (new Set(years).size !== years.length) {
+      context.addIssue({ code: 'custom', message: 'IRC § 152(e) tax years must be unique.' });
+    }
+  })
+  .optional()
+  .nullable();
+
+/**
+ * Nullable taxpayer-reported IRC § 152(e) facts. This contract deliberately
+ * excludes review/evidence decisions; those are populated only by the
+ * separately authorized server-side evidence-review path.
+ */
+export const qualifyingChildSection152eFactsSchema = z.object({
+  separationBasis: z.enum([
+    'divorce_or_separate_maintenance_decree',
+    'written_separation_agreement',
+    'lived_apart_last_six_months',
+    'no_qualifying_separation',
+  ] as const).optional().nullable(),
+  parent1: z.object({
+    isBiologicalOrAdoptiveParent: profileOptionalNullableBoolean,
+    adjustedGrossIncomeDollars: safeIntegerDollars.optional().nullable(),
+  }).strict().optional().nullable(),
+  parent2: z.object({
+    isBiologicalOrAdoptiveParent: profileOptionalNullableBoolean,
+    adjustedGrossIncomeDollars: safeIntegerDollars.optional().nullable(),
+  }).strict().optional().nullable(),
+  currentTaxpayerParent: z.enum(['parent_1', 'parent_2'] as const).optional().nullable(),
+  currentReturnIncludesBothParents: profileOptionalNullableBoolean,
+  totalChildSupportCents: nonnegativeSafeCents.optional().nullable(),
+  supportProvidedByOneOrBothParentsCents: nonnegativeSafeCents.optional().nullable(),
+  multipleSupportAgreementApplies: profileOptionalNullableBoolean,
+  custody: z.object({
+    nightsWithParent1: z.number().int().min(0).max(366).optional().nullable(),
+    nightsWithParent2: z.number().int().min(0).max(366).optional().nullable(),
+    nightsInCustodyOfEitherParent: z.number().int().min(0).max(366).optional().nullable(),
+    separationOccurredDuringTaxYear: profileOptionalNullableBoolean,
+    childLivedWithBothParentsBeforeSeparation: profileOptionalNullableBoolean,
+    postSeparationPeriodNights: z.number().int().min(0).max(366).optional().nullable(),
+    postSeparationNightsWithParent1: z.number().int().min(0).max(366).optional().nullable(),
+    postSeparationNightsWithParent2: z.number().int().min(0).max(366).optional().nullable(),
+    temporaryAbsencesAllocated: profileOptionalNullableBoolean,
+    nightWorkScheduleAffectsCustodialParent: profileOptionalNullableBoolean,
+    childEmancipatedDuringTaxYear: profileOptionalNullableBoolean,
+    nightsExcludeTimeAfterEmancipation: profileOptionalNullableBoolean,
+  }).strict().optional().nullable(),
+  release: z.object({
+    method: z.enum([
+      'form_8332_or_similar_statement',
+      'post_1984_pre_2009_decree',
+      'pre_1985_decree',
+      'no_release',
+    ] as const).optional().nullable(),
+    releaseTaxYears: section152eTaxYears,
+    releaseAllFutureYears: profileOptionalNullableBoolean,
+    releaseSignedYear: section152eTaxYear.optional().nullable(),
+    releaseIdentifiesThisChild: profileOptionalNullableBoolean,
+    releaseContainsRequiredFormInformation: profileOptionalNullableBoolean,
+    releaseOnlyPurposeIsClaimRelease: profileOptionalNullableBoolean,
+    signedByCustodialParent: profileOptionalNullableBoolean,
+    releaseIsUnconditional: profileOptionalNullableBoolean,
+    attachedToCurrentReturn: profileOptionalNullableBoolean,
+    decreeEffectiveYear: section152eTaxYear.optional().nullable(),
+    decreeStatesNoncustodialParentMayClaim: profileOptionalNullableBoolean,
+    decreeStatesCustodialParentWillNotClaim: profileOptionalNullableBoolean,
+    decreePagesAndSignatureAttached: profileOptionalNullableBoolean,
+    decreeChangedAfter1984ToDisallowClaim: profileOptionalNullableBoolean,
+    noncustodialParentSupportCents: nonnegativeSafeCents.optional().nullable(),
+    revocationStatusReviewed: profileOptionalNullableBoolean,
+    revocationPresent: profileOptionalNullableBoolean,
+    revocationTaxYears: section152eTaxYears,
+    revocationNoticeYear: section152eTaxYear.optional().nullable(),
+    revocationNoticeProvidedOrReasonablyAttempted: profileOptionalNullableBoolean,
+  }).strict().optional().nullable(),
+}).strict();
+
 export const householdMemberSchema = z.object({
   id: z.string().uuid().optional(),
   relationship: z.enum([
@@ -102,7 +293,30 @@ export const householdMemberSchema = z.object({
   middleName: z.string().max(120).optional().nullable(),
   lastName: z.string().min(1, 'Last name is required').max(120),
   suffix: z.enum(['Jr', 'Sr', 'II', 'III', 'IV']).optional().nullable(),
-  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be YYYY-MM-DD').optional().nullable(),
+  dateOfBirth: profileCalendarDateSchema.optional().nullable(),
+  dateOfDeath: profileCalendarDateSchema.optional().nullable(),
+  taxCitizenshipStatus: taxCitizenshipStatusSchema.optional().nullable(),
+  taxIsBlind: z.boolean().optional().nullable(),
+  wasAliveAtTaxYearEnd: z.boolean().optional().nullable(),
+  qualifyingChildResidencyException: z.enum([
+    'none', 'adoption_or_foster_placement', 'required_birth_hospital_stay', 'temporary_absence', 'kidnapping', 'divorced_or_separated_parents',
+  ] as const).optional().nullable(),
+  qualifyingChildPlacementType: z.enum(['lawful_adoption', 'eligible_foster'] as const).optional().nullable(),
+  qualifyingChildPlacementDate: profileCalendarDateSchema.optional().nullable(),
+  residencyNightsWithTaxpayerSincePlacement: z.number().int().min(0).max(366).optional().nullable(),
+  qualifyingChildRequiredHospitalStay: z.boolean().optional().nullable(),
+  qualifyingChildHospitalFirstNight: profileCalendarDateSchema.optional().nullable(),
+  qualifyingChildFirstNightHomeAfterHospital: profileCalendarDateSchema.optional().nullable(),
+  qualifyingChildHospitalNightsWithTaxpayer: z.number().int().min(0).max(366).optional().nullable(),
+  qualifyingChildWouldHaveResidedWithTaxpayerButForHospitalization: z.boolean().optional().nullable(),
+  qualifyingChildTemporaryAbsencePeriods: qualifyingChildTemporaryAbsencePeriodsSchema,
+  qualifyingChildKidnappingFacts: qualifyingChildKidnappingFactsSchema.optional().nullable(),
+  qualifyingChildTiebreakerNightsWithTaxpayer: z.number().int().min(0).max(366).optional().nullable(),
+  qualifyingChildOtherClaimantsInventoryComplete: z.boolean().optional().nullable(),
+  qualifyingChildOtherClaimants: qualifyingChildOtherClaimantsSchema.optional().nullable(),
+  qualifyingChildSection152eFacts: qualifyingChildSection152eFactsSchema.optional().nullable(),
+  isTaxpayerBiologicalOrAdoptiveParent: z.boolean().optional().nullable(),
+  isSpouseBiologicalOrAdoptiveParent: z.boolean().optional().nullable(),
   ssnLast4: ssnLast4Schema.optional().nullable(),
   isDependent: z.boolean().default(false),
   isQualifyingChild: z.boolean().default(false),
@@ -122,8 +336,6 @@ export const householdMemberSchema = z.object({
   supportProvidedByMemberCents: nonnegativeSafeCents.optional().nullable(),
   filedJointReturn: z.boolean().optional().nullable(),
   jointReturnOnlyForRefund: z.boolean().optional().nullable(),
-  hasValidTaxpayerIdentification: z.boolean().optional().nullable(),
-  hasValidSocialSecurityNumber: z.boolean().optional().nullable(),
   relationshipValidUnderLocalLaw: z.boolean().optional().nullable(),
   isQualifyingChildOfAnotherTaxpayer: z.boolean().optional().nullable(),
   isDesignatedClaimantUnderMultipleSupportAgreement: z.boolean().optional().nullable(),
@@ -144,6 +356,81 @@ export const householdProfileSchema = z.object({
 export const householdProfileDraftSchema = z.object({
   members: z.array(householdMemberDraftSchema),
 });
+
+/**
+ * Partial taxpayer-reported facts used by the owner-scoped Phase 1 intake API.
+ * Classification outputs and independently verified identity flags are deliberately excluded.
+ */
+export const personalTaxFactsPatchSchema = personalProfileSchema.pick({
+  firstName: true,
+  middleName: true,
+  lastName: true,
+  suffix: true,
+  dateOfBirth: true,
+  ssnLast4: true,
+  itinLast4: true,
+  taxCitizenshipStatus: true,
+  taxIsBlind: true,
+  canBeClaimedAsDependent: true,
+}).partial().strict();
+
+export const filingTaxFactsPatchSchema = filingProfileSchema.pick({
+  maritalStatusAtYearEnd: true,
+  spouseDeathDate: true,
+  remarriageDate: true,
+  filesJointReturn: true,
+  livedApartFromSpouseLastSixMonths: true,
+  spouseWasNonresidentAlien: true,
+  electedToTreatNonresidentSpouseAsResident: true,
+  spouseItemizesDeductions: true,
+  eligibleToFileJointInYearOfSpouseDeath: true,
+  taxpayerPaidHomeCostsCents: true,
+  totalHomeCostsCents: true,
+}).partial().strict();
+
+export const householdMemberTaxFactsPatchSchema = householdMemberSchema.pick({
+  relationship: true,
+  firstName: true,
+  middleName: true,
+  lastName: true,
+  suffix: true,
+  dateOfBirth: true,
+  dateOfDeath: true,
+  taxCitizenshipStatus: true,
+  taxIsBlind: true,
+  wasAliveAtTaxYearEnd: true,
+  qualifyingChildResidencyException: true,
+  qualifyingChildPlacementType: true,
+  qualifyingChildPlacementDate: true,
+  residencyNightsWithTaxpayerSincePlacement: true,
+  qualifyingChildRequiredHospitalStay: true,
+  qualifyingChildHospitalFirstNight: true,
+  qualifyingChildFirstNightHomeAfterHospital: true,
+  qualifyingChildHospitalNightsWithTaxpayer: true,
+  qualifyingChildWouldHaveResidedWithTaxpayerButForHospitalization: true,
+  qualifyingChildTemporaryAbsencePeriods: true,
+  qualifyingChildKidnappingFacts: true,
+  qualifyingChildTiebreakerNightsWithTaxpayer: true,
+  qualifyingChildOtherClaimantsInventoryComplete: true,
+  qualifyingChildOtherClaimants: true,
+  qualifyingChildSection152eFacts: true,
+  isTaxpayerBiologicalOrAdoptiveParent: true,
+  isSpouseBiologicalOrAdoptiveParent: true,
+  ssnLast4: true,
+  monthsLivedInHome: true,
+  grossIncomeCents: true,
+  residencyNightsWithTaxpayer: true,
+  fullTimeStudentMonths: true,
+  isPermanentlyAndTotallyDisabled: true,
+  totalSupportCents: true,
+  supportProvidedByTaxpayerCents: true,
+  supportProvidedByMemberCents: true,
+  filedJointReturn: true,
+  jointReturnOnlyForRefund: true,
+  isQualifyingChildOfAnotherTaxpayer: true,
+  isDesignatedClaimantUnderMultipleSupportAgreement: true,
+  relationshipValidUnderLocalLaw: true,
+}).partial().strict();
 
 // ─── 4. Income Profile ──────────────────────────────────────
 

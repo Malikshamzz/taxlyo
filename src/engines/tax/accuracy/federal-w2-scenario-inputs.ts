@@ -5,7 +5,6 @@ import type {
   FederalW2Record,
   W2CompensationKind,
   W2CompensationLine,
-  W2Recipient,
 } from './federal-w2-accuracy';
 import type {
   TaxScenarioBoundaryMetadata,
@@ -95,6 +94,8 @@ function w2(id: string, wageDollars: number, options: W2Options = {}): FederalW2
     box6MedicareTaxWithheldCents: options.box6MedicareTaxWithheldCents
       ?? regularMedicareTaxCents + payrollAdditionalMedicareTaxCents,
     box7SocialSecurityTipsCents,
+    box14RrtaCompensationCents: 0,
+    box14AdditionalMedicareTaxWithheldCents: 0,
     ...(options.compensationLines ? { compensationLines: options.compensationLines } : {}),
     ...(options.supplementalWithholdingMethod ? { supplementalWithholdingMethod: options.supplementalWithholdingMethod } : {}),
   };
@@ -218,6 +219,15 @@ const qualifiedOvertime = (grossDollars: number, premiumDollars: number) => comp
   qualifiedOvertimePremiumCents: dollars(premiumDollars),
   supportingStatementAvailable: true,
 });
+const simplePositiveScheduleD = (shortTermDollars: number, longTermDollars: number) => ({
+  scheduleDFiled: true as const,
+  line16TaxMethod: 'regular' as const,
+  form4952Filed: false as const,
+  scheduleDLine15Cents: dollars(longTermDollars),
+  scheduleDLine16Cents: dollars(shortTermDollars + longTermDollars),
+  scheduleDLine18Cents: 0,
+  scheduleDLine19Cents: 0,
+});
 
 const BASE_SCENARIO_DRAFTS: readonly FederalW2ScenarioDraft[] = [
   draft('FED-W2-001', 'Single taxpayer with one W-2 and ordinary wages', input('single', [w2('w2-001', 75_000, { box2FederalIncomeTaxWithheldCents: dollars(9_000) })]), { tags: ['basic-w2', 'single', 'ordinary-wages'] }),
@@ -246,7 +256,7 @@ const BASE_SCENARIO_DRAFTS: readonly FederalW2ScenarioDraft[] = [
     { id: 'c-019-a', recipient: 'primary', netProfitCents: dollars(15_000), qualifiedBusinessIncomeCents: dollars(13_000) },
     { id: 'c-019-b', recipient: 'primary', netProfitCents: dollars(10_000), qualifiedBusinessIncomeCents: dollars(9_000) },
   ] }), { scenarioClass: 'interaction', tags: ['schedule-c', 'multiple-business', 'qbi'] }),
-  draft('FED-W2-020', 'W-2 wages plus rental income and long-term capital gains', input('single', [w2('w2-020', 100_000)], { otherOrdinaryIncomeCents: dollars(10_000), longTermCapitalGainCents: dollars(10_000), netInvestmentIncomeCents: dollars(10_000) }), { scenarioClass: 'interaction', tags: ['rental', 'capital-gains', 'investment-income'] }),
+  draft('FED-W2-020', 'W-2 wages plus rental income and long-term capital gains', input('single', [w2('w2-020', 100_000)], { otherOrdinaryIncomeCents: dollars(10_000), longTermCapitalGainCents: dollars(10_000), netInvestmentIncomeCents: dollars(10_000), preferentialIncomeWorksheetFacts: simplePositiveScheduleD(0, 10_000) }), { scenarioClass: 'interaction', tags: ['rental', 'capital-gains', 'investment-income'] }),
 
   draft('FED-W2-021', 'Wages one dollar below the Social Security wage base', input('single', [w2('w2-021', 176_099)]), { scenarioClass: 'just_below', boundary: { dimension: 'social-security-wage-base', relation: 'below', referenceValue: '$176,100' }, tags: ['social-security-wage-base', 'below'] }),
   draft('FED-W2-022', 'Wages exactly at the Social Security wage base', input('single', [w2('w2-022', 176_100)]), { scenarioClass: 'boundary', boundary: { dimension: 'social-security-wage-base', relation: 'exact', referenceValue: '$176,100' }, tags: ['social-security-wage-base', 'exact'] }),
@@ -369,7 +379,7 @@ const BENEFIT_BOUNDARY_DRAFTS: readonly FederalW2ScenarioDraft[] = [
 
 const CROSS_ENGINE_SCENARIO_DRAFTS: readonly FederalW2ScenarioDraft[] = [
   draft('W2-X-001', 'W-2 plus Schedule C, Schedule SE, and Form 8995 QBI deduction', input('single', [w2('w2-x-001', 100_000)], { scheduleCBusinesses: [{ id: 'x-001-business', recipient: 'primary', netProfitCents: dollars(20_000), qualifiedBusinessIncomeCents: dollars(17_000) }] }), { layer: 'cross_engine', scenarioClass: 'interaction', tags: ['cross-engine', 'schedule-c', 'schedule-se', 'qbi'] }),
-  draft('W2-X-002', 'W-2 plus capital gains and NIIT', input('single', [w2('w2-x-002', 220_000)], { longTermCapitalGainCents: dollars(50_000), netInvestmentIncomeCents: dollars(50_000) }), { layer: 'cross_engine', scenarioClass: 'interaction', tags: ['cross-engine', 'capital-gains', 'niit'] }),
+  draft('W2-X-002', 'W-2 plus capital gains and NIIT', input('single', [w2('w2-x-002', 220_000)], { longTermCapitalGainCents: dollars(50_000), netInvestmentIncomeCents: dollars(50_000), preferentialIncomeWorksheetFacts: simplePositiveScheduleD(0, 50_000) }), { layer: 'cross_engine', scenarioClass: 'interaction', tags: ['cross-engine', 'capital-gains', 'niit'] }),
   draft('W2-X-003', 'W-2 plus itemized deductions and the SALT limitation', input('single', [w2('w2-x-003', 550_000)], { itemizedDeductions: { stateAndLocalTaxPaidCents: dollars(50_000) } }), { layer: 'cross_engine', scenarioClass: 'interaction', tags: ['cross-engine', 'schedule-a', 'salt'] }),
   draft('W2-X-004', 'W-2 plus qualified tips, qualified overtime, and enhanced senior deduction', input('single', [w2FromLedger('w2-x-004', [compensation('salary', 100_000), qualifiedTip(10_000), qualifiedOvertime(10_000, 5_000)])], { primaryAge65OrOlder: true }), { layer: 'cross_engine', scenarioClass: 'interaction', tags: ['cross-engine', 'qualified-tips', 'qualified-overtime', 'senior-deduction'] }),
   draft('W2-X-005', 'W-2 ledger with HSA, retirement, dependent care, and health insurance treatments', input('single', [w2FromLedger('w2-x-005', [
@@ -386,7 +396,7 @@ const CROSS_ENGINE_SCENARIO_DRAFTS: readonly FederalW2ScenarioDraft[] = [
     w2('w2-x-007-primary-a', 150_000),
     w2('w2-x-007-primary-b', 100_000),
     w2('w2-x-007-spouse', 100_000, { recipient: 'spouse' }),
-  ], { longTermCapitalGainCents: dollars(50_000), netInvestmentIncomeCents: dollars(50_000) }), { layer: 'cross_engine', scenarioClass: 'interaction', tags: ['cross-engine', 'mfj', 'multiple-employer', 'capital-gains', 'niit'] }),
+  ], { longTermCapitalGainCents: dollars(50_000), netInvestmentIncomeCents: dollars(50_000), preferentialIncomeWorksheetFacts: simplePositiveScheduleD(0, 50_000) }), { layer: 'cross_engine', scenarioClass: 'interaction', tags: ['cross-engine', 'mfj', 'multiple-employer', 'capital-gains', 'niit'] }),
   draft('W2-X-008', 'W-2 plus Schedule C, EITC maximum band, and nonrefundable CTC', input('single', [w2('w2-x-008', 15_000)], {
     scheduleCBusinesses: [{ id: 'x-008-business', recipient: 'primary', netProfitCents: dollars(4_000), qualifiedBusinessIncomeCents: dollars(3_700) }],
     creditFacts: {

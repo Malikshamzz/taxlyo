@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   canAccessAdminPath,
   getAdminRole,
+  getRoleDefaultPath,
   ROUTE_PERMISSIONS,
 } from '@/lib/auth/require-admin';
+import { isAssignableAdminRole } from '@/lib/auth/admin-rbac';
 import type { User } from '@supabase/supabase-js';
 
 describe('RBAC Authorization Rules', () => {
@@ -45,6 +47,11 @@ describe('RBAC Authorization Rules', () => {
 
     const supportUser = createMockUser('test@example.com', undefined, 'support-admin');
     expect(getAdminRole(supportUser)).toBe('support-admin');
+
+    const taxReviewer = createMockUser('reviewer@example.com', undefined, 'tax-reviewer');
+    expect(getAdminRole(taxReviewer)).toBe('tax-reviewer');
+    expect(getRoleDefaultPath('tax-reviewer')).toBe('/ms-admin/tax-reviews');
+    expect(isAssignableAdminRole('tax-reviewer')).toBe(true);
   });
 
   it('should return null for standard users', () => {
@@ -79,6 +86,8 @@ describe('RBAC Authorization Rules', () => {
     expect(ROUTE_PERMISSIONS['/ms-admin/users']).toContain('support-admin');
     expect(ROUTE_PERMISSIONS['/ms-admin/support']).toContain('support-admin');
     expect(ROUTE_PERMISSIONS['/ms-admin/security']).not.toContain('support-admin');
+    expect(ROUTE_PERMISSIONS['/ms-admin/tax-reviews']).toContain('tax-reviewer');
+    expect(ROUTE_PERMISSIONS['/ms-admin/tax-reviews']).not.toContain('developer-admin');
   });
 
   it('enforces the least-privileged paths across nested admin routes', () => {
@@ -88,5 +97,7 @@ describe('RBAC Authorization Rules', () => {
     expect(canAccessAdminPath('developer-admin', '/ms-admin/security')).toBe(false);
     expect(canAccessAdminPath('support-admin', '/ms-admin/billing')).toBe(true);
     expect(canAccessAdminPath('support-admin', '/ms-admin/revenue')).toBe(false);
+    expect(canAccessAdminPath('tax-reviewer', '/ms-admin/tax-reviews')).toBe(true);
+    expect(canAccessAdminPath('tax-reviewer', '/ms-admin/access')).toBe(false);
   });
 });

@@ -1,0 +1,13 @@
+{
+  "canonicalSectionUrl": "https://uscode.house.gov/us/usc/119-121/t26/s152/",
+  "downloadUrl": "https://uscode.house.gov/download/releasepoints/us/pl/119/121/htm_usc26%40119-121.zip",
+  "releasePoint": "Public Law 119-121",
+  "currentThrough": "2026-10-09",
+  "retrievedAt": "2026-10-23",
+  "downloadSha256": "78fe5a9d12a979b0c7251ca9d0a224ece6714a94063a63618179ec5db927c0a6",
+  "titleHtmlEntry": "PRELIMusc26.htm",
+  "titleHtmlSha256": "c256bf185a03f022bc6d8043f7c24df73f5e0d438fd8da7b34c3659213f0a393",
+  "extraction": "Byte-exact section fragment from documentid 26_152 through its first field-end:notes marker",
+  "sectionSha256": "55a996355da7269d4a8792d139e1461fa758d268910669067144621322c8282a",
+  "sectionBytes": 40180
+}

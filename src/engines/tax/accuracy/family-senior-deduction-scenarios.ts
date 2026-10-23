@@ -56,7 +56,7 @@ function makeScenario(
   const scenario = {
     ...draft,
     schemaVersion: '1.0' as const,
-    revision: 1,
+    revision: draft.facts.taxYear === 2026 ? 2 : 1,
     requiredRuleIds,
     authorityIds,
   };

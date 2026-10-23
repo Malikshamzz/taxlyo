@@ -77,7 +77,13 @@ CREATE POLICY "reports_delete" ON public.reports
 
 DROP FUNCTION IF EXISTS public.is_simulation_owner(uuid);
 
-ALTER FUNCTION IF EXISTS public.handle_updated_at() SET search_path = public, pg_temp;
+DO $secure_handle_updated_at$
+BEGIN
+  IF to_regprocedure('public.handle_updated_at()') IS NOT NULL THEN
+    EXECUTE 'ALTER FUNCTION public.handle_updated_at() SET search_path = public, pg_temp';
+  END IF;
+END;
+$secure_handle_updated_at$;
 
 DO $$
 BEGIN

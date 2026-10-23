@@ -21,7 +21,7 @@ export type AdminActionResult<T = undefined> =
 
 const userIdSchema = z.string().uuid();
 const reasonSchema = z.string().trim().min(10).max(500);
-const roleSchema = z.enum(['none', 'marketing-admin', 'developer-admin', 'support-admin']);
+const roleSchema = z.enum(['none', 'marketing-admin', 'developer-admin', 'support-admin', 'tax-reviewer']);
 
 function safeErrorMessage(error: unknown) {
   if (error instanceof AdminAuthorizationError) return error.message;

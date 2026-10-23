@@ -10,7 +10,19 @@ import {
   type FederalW2FilingStatus,
   type FederalW2Record,
 } from '@/engines/tax/accuracy/federal-w2-accuracy';
+import type { FederalForm4137RecipientInput } from '@/engines/tax/accuracy/federal-form-4137';
+import type { FederalForm8919RecipientFacts } from '@/schemas/federal-form-8919.schemas';
+import { assessFederalW2AllocatedTipScope } from '@/engines/tax/accuracy/federal-w2-allocated-tip-scope';
+import { W2_COMPENSATION_KINDS } from '@/engines/tax/accuracy/federal-w2-compensation';
+import { federalForm4137RecipientFactsSchema } from '@/schemas/federal-form-4137.schemas';
+import { federalForm8919RecipientFactsSchema } from '@/schemas/federal-form-8919.schemas';
+import { form8919CoverageBlockers } from '@/engines/tax/accuracy/phase2-form8919-coverage';
+import {
+  adaptTaxIntelligenceProfileToFederalFamilyFacts,
+  resolveFederalFamilyStatusFromProfile,
+} from '@/engines/tax/accuracy/family-profile-adapter';
 import { loadFullProfile } from '@/services/profile/profile.service';
+import { loadPersistedPhase1KidnappingStatusReviewFlags } from '@/services/tax-engine/persisted-phase1-kidnapping-status-review-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,15 +34,7 @@ const taxYearQuerySchema = z.object({
 
 const centsSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const compensationLineSchema = z.object({
-  kind: z.enum([
-    'salary', 'bonus', 'commission', 'ordinary_overtime', 'qualified_overtime_wages',
-    'qualified_tip', 'nonqualified_tip', 'taxable_fringe_benefit',
-    'taxable_group_term_life', 'w2_reported_stock_compensation', 'severance',
-    'supplemental_compensation', 'traditional_401k_deferral',
-    'eligible_hsa_cafeteria_contribution', 'employer_retirement_contribution',
-    'dependent_care_excluded_benefit', 'dependent_care_taxable_excess',
-    'employer_health_insurance',
-  ]),
+  kind: z.enum(W2_COMPENSATION_KINDS),
   amountCents: centsSchema,
   tippedOccupationIsListed: z.boolean().optional(),
   qualifiedOvertimePremiumCents: centsSchema.optional(),
@@ -51,6 +55,9 @@ const w2RecordBodySchema = z.object({
   box5MedicareWagesCents: centsSchema,
   box6MedicareTaxWithheldCents: centsSchema,
   box7SocialSecurityTipsCents: centsSchema,
+  box8AllocatedTipsCents: centsSchema.nullable().optional(),
+  box14RrtaCompensationCents: centsSchema.nullable().optional(),
+  box14AdditionalMedicareTaxWithheldCents: centsSchema.nullable().optional(),
   compensationLines: z.array(compensationLineSchema).max(250).optional(),
   supplementalWithholdingMethod: z.enum(['aggregate', 'flat_rate', 'other']).optional().nullable(),
   dataSource: z.enum(['user_entered', 'document_extracted', 'estimated', 'imported']).default('user_entered'),
@@ -72,6 +79,20 @@ const saveW2Schema = z.object({
   record: w2RecordBodySchema,
 }).strict();
 
+type StoredForm4137Row = {
+  recipient: 'primary' | 'spouse';
+  rrta_compensation_cents: number;
+  employers: unknown;
+  data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported';
+};
+
+type StoredForm8919Row = {
+  recipient: 'primary' | 'spouse';
+  filing_status: 'filed' | 'not_filed';
+  employers: unknown;
+  data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported';
+};
+
 interface StoredW2Record {
   id: string;
   income_source_id: string;
@@ -87,8 +108,14 @@ interface StoredW2Record {
   box5_medicare_wages_cents: number | string;
   box6_medicare_tax_withheld_cents: number | string;
   box7_social_security_tips_cents: number | string;
+  box8_allocated_tips_cents: number | string | null;
+  box14_rrta_compensation_cents: number | string | null;
+  box14_additional_medicare_tax_withheld_cents: number | string | null;
   compensation_lines: unknown;
   supplemental_withholding_method: 'aggregate' | 'flat_rate' | 'other' | null;
+  data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported';
+  source_document_reference: string | null;
+  metadata: unknown;
 }
 
 function storedCents(value: number | string, field: string): number {
@@ -114,25 +141,152 @@ function mapStoredW2Record(row: StoredW2Record): FederalW2Record {
     box5MedicareWagesCents: storedCents(row.box5_medicare_wages_cents, 'tax_w2_records.box5_medicare_wages_cents'),
     box6MedicareTaxWithheldCents: storedCents(row.box6_medicare_tax_withheld_cents, 'tax_w2_records.box6_medicare_tax_withheld_cents'),
     box7SocialSecurityTipsCents: storedCents(row.box7_social_security_tips_cents, 'tax_w2_records.box7_social_security_tips_cents'),
-    ...(Array.isArray(row.compensation_lines) ? { compensationLines: row.compensation_lines } : {}),
+    box8AllocatedTipsCents: row.box8_allocated_tips_cents === null
+      ? null
+      : storedCents(row.box8_allocated_tips_cents, 'tax_w2_records.box8_allocated_tips_cents'),
+    box14RrtaCompensationCents: row.box14_rrta_compensation_cents === null
+      ? null
+      : storedCents(row.box14_rrta_compensation_cents, 'tax_w2_records.box14_rrta_compensation_cents'),
+    box14AdditionalMedicareTaxWithheldCents: row.box14_additional_medicare_tax_withheld_cents === null
+      ? null
+      : storedCents(row.box14_additional_medicare_tax_withheld_cents, 'tax_w2_records.box14_additional_medicare_tax_withheld_cents'),
+    ...(Array.isArray(row.compensation_lines) && row.compensation_lines.length > 0
+      ? { compensationLines: row.compensation_lines }
+      : {}),
     ...(row.supplemental_withholding_method ? { supplementalWithholdingMethod: row.supplemental_withholding_method } : {}),
   } as FederalW2Record;
 }
 
-function age65AtYearEnd(dateOfBirth: string | null, taxYear: number): boolean | undefined {
-  if (!dateOfBirth) return undefined;
-  const parsed = new Date(`${dateOfBirth}T00:00:00.000Z`);
-  if (Number.isNaN(parsed.getTime())) return undefined;
-  const endOfYear = new Date(Date.UTC(taxYear, 11, 31));
-  let age = endOfYear.getUTCFullYear() - parsed.getUTCFullYear();
-  const birthdayHasOccurred = endOfYear.getUTCMonth() > parsed.getUTCMonth()
-    || (endOfYear.getUTCMonth() === parsed.getUTCMonth() && endOfYear.getUTCDate() >= parsed.getUTCDate());
-  if (!birthdayHasOccurred) age -= 1;
-  return age >= 65;
+function mapStoredW2RecordForIntake(row: StoredW2Record) {
+  return {
+    id: row.id,
+    employerId: row.employer_id,
+    employmentRelationshipId: row.employment_relationship_id,
+    recipient: row.recipient,
+    reportingStatus: row.reporting_status,
+    correctsW2Id: row.corrects_w2_id,
+    box1FederalTaxableWagesCents: row.box1_federal_taxable_wages_cents,
+    box2FederalIncomeTaxWithheldCents: row.box2_federal_income_tax_withheld_cents,
+    box3SocialSecurityWagesCents: row.box3_social_security_wages_cents,
+    box4SocialSecurityTaxWithheldCents: row.box4_social_security_tax_withheld_cents,
+    box5MedicareWagesCents: row.box5_medicare_wages_cents,
+    box6MedicareTaxWithheldCents: row.box6_medicare_tax_withheld_cents,
+    box7SocialSecurityTipsCents: row.box7_social_security_tips_cents,
+    box8AllocatedTipsCents: row.box8_allocated_tips_cents,
+    box14RrtaCompensationCents: row.box14_rrta_compensation_cents,
+    box14AdditionalMedicareTaxWithheldCents: row.box14_additional_medicare_tax_withheld_cents,
+    compensationLines: row.compensation_lines,
+    supplementalWithholdingMethod: row.supplemental_withholding_method,
+    dataSource: row.data_source,
+    sourceDocumentReference: row.source_document_reference,
+    metadata: row.metadata,
+  };
+}
+
+function activeStoredW2Rows(rows: readonly StoredW2Record[]): readonly StoredW2Record[] {
+  const supersededIds = new Set(rows.flatMap((row) => row.corrects_w2_id ? [row.corrects_w2_id] : []));
+  return rows.filter((row) => !supersededIds.has(row.id));
+}
+
+function parseStoredForm4137RecipientFacts(
+  row: StoredForm4137Row,
+): FederalForm4137RecipientInput | null {
+  const parsed = federalForm4137RecipientFactsSchema.safeParse({
+    recipient: row.recipient,
+    rrtaCompensationCents: row.rrta_compensation_cents,
+    employers: row.employers,
+    dataSource: row.data_source,
+  });
+  if (!parsed.success) return null;
+  return {
+    recipient: parsed.data.recipient,
+    dataSource: parsed.data.dataSource,
+    rrtaCompensationCents: parsed.data.rrtaCompensationCents,
+    employers: parsed.data.employers,
+  };
+}
+
+function parseStoredForm8919RecipientFacts(
+  row: StoredForm8919Row,
+): FederalForm8919RecipientFacts | null {
+  const parsed = federalForm8919RecipientFactsSchema.safeParse({
+    recipient: row.recipient,
+    filingStatus: row.filing_status,
+    employers: row.employers,
+    dataSource: row.data_source,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+function form4137CoverageBlockers(
+  taxYear: number,
+  w2Rows: readonly StoredW2Record[],
+  facts: readonly FederalForm4137RecipientInput[],
+  invalidRecordCount: number,
+): readonly string[] {
+  const blockers: string[] = [];
+  if (invalidRecordCount > 0) {
+    blockers.push('Persisted Form 4137 facts are malformed; no Phase 2 calculation was produced.');
+  }
+  const expectedByRecipient: Record<'primary' | 'spouse', Set<string>> = {
+    primary: new Set(),
+    spouse: new Set(),
+  };
+  for (const row of w2Rows) expectedByRecipient[row.recipient].add(row.employer_id);
+  for (const recipient of ['primary', 'spouse'] as const) {
+    const expected = expectedByRecipient[recipient];
+    if (expected.size === 0) continue;
+    const record = facts.find((candidate) => candidate.recipient === recipient);
+    if (!record) {
+      blockers.push(`Persisted ${taxYear} Form 4137 facts are missing for ${recipient}; enter explicit monthly zeroes when there were no unreported tips.`);
+      continue;
+    }
+    const actual = new Set(record.employers.map((employer) => employer.employerId));
+    for (const employerId of expected) {
+      if (!actual.has(employerId)) blockers.push(`Persisted Form 4137 employer facts are missing for ${recipient} employer ${employerId}.`);
+    }
+    for (const employerId of actual) {
+      if (!expected.has(employerId)) blockers.push(`Persisted Form 4137 contains employer ${employerId} without a matching Form W-2 record.`);
+    }
+  }
+  return blockers;
+}
+
+function phase2W2RrtaCoverageBlockers(
+  rows: readonly StoredW2Record[],
+  form4137Facts: readonly FederalForm4137RecipientInput[],
+  taxYear: number,
+): readonly string[] {
+  const blockers: string[] = [];
+  const compensationByRecipient: Record<'primary' | 'spouse', number> = { primary: 0, spouse: 0 };
+  for (const row of rows) {
+    if (row.box14_rrta_compensation_cents === null) {
+      blockers.push(`Form W-2 box 14 RRTA compensation is unresolved for ${row.employer_id} (${row.recipient}); enter an explicit amount, including zero.`);
+    } else {
+      compensationByRecipient[row.recipient] += storedCents(row.box14_rrta_compensation_cents, 'tax_w2_records.box14_rrta_compensation_cents');
+    }
+    if (row.box14_additional_medicare_tax_withheld_cents === null) {
+      blockers.push(`Form W-2 box 14 RRTA Additional Medicare withholding is unresolved for ${row.employer_id} (${row.recipient}); enter an explicit amount, including zero.`);
+    }
+    if (taxYear !== 2025
+      && ((row.box14_rrta_compensation_cents !== null && storedCents(row.box14_rrta_compensation_cents, 'tax_w2_records.box14_rrta_compensation_cents') > 0)
+        || (row.box14_additional_medicare_tax_withheld_cents !== null && storedCents(row.box14_additional_medicare_tax_withheld_cents, 'tax_w2_records.box14_additional_medicare_tax_withheld_cents') > 0))) {
+      blockers.push(`RRTA Form 8959 calculation is implemented only for tax year 2025; ${row.employer_id} has a nonzero W-2 box 14 RRTA amount.`);
+    }
+  }
+  if (taxYear === 2024 || taxYear === 2025) {
+    for (const recipient of ['primary', 'spouse'] as const) {
+      const facts = form4137Facts.find((row) => row.recipient === recipient);
+      if (facts && facts.rrtaCompensationCents !== compensationByRecipient[recipient]) {
+        blockers.push(`Form 4137 RRTA compensation for ${recipient} must equal the sum of active Form W-2 box 14 RRTA compensation amounts.`);
+      }
+    }
+  }
+  return blockers;
 }
 
 function asW2FilingStatus(status: string | undefined): FederalW2FilingStatus | undefined {
-  return status === 'single' || status === 'married_jointly' || status === 'married_separately' || status === 'head_of_household'
+  return status === 'single' || status === 'married_jointly' || status === 'married_separately' || status === 'head_of_household' || status === 'qualifying_surviving_spouse'
     ? status
     : undefined;
 }
@@ -140,10 +294,13 @@ function asW2FilingStatus(status: string | undefined): FederalW2FilingStatus | u
 function profileScopeBlockers(
   profile: Awaited<ReturnType<typeof loadFullProfile>>,
   w2Rows: readonly StoredW2Record[],
+  resolvedFilingStatus: FederalW2FilingStatus | undefined,
+  familyBlockers: readonly string[],
+  allocatedTipBlockers: readonly string[],
 ): readonly string[] {
-  const blockers: string[] = [];
-  if (!asW2FilingStatus(profile.filing?.filingStatus)) {
-    blockers.push('A resolved single, married-joint, married-separate, or head-of-household filing status is required.');
+  const blockers: string[] = [...familyBlockers];
+  if (!resolvedFilingStatus) {
+    blockers.push('Phase 1 must resolve a supported filing status before Phase 2 can calculate W-2 tax.');
   }
   if (!profile.personal?.dateOfBirth) {
     blockers.push('The taxpayer date of birth is required to determine the standard-deduction age adjustment without assuming it is zero.');
@@ -151,10 +308,11 @@ function profileScopeBlockers(
   if (profile.personal?.canBeClaimedAsDependent !== false) {
     blockers.push('The taxpayer dependency claimability fact must be resolved before applying a full standard deduction.');
   }
-  if (profile.filing?.filingStatus === 'married_jointly') {
+  if (resolvedFilingStatus === 'married_jointly') {
     const spouse = profile.household.members.find((member) => member.relationship === 'spouse');
     if (!spouse?.dateOfBirth) blockers.push('A joint W-2 calculation requires the spouse date of birth for the standard-deduction age adjustment.');
   }
+  blockers.push(...allocatedTipBlockers);
   const linkedIncomeSourceIds = new Set(w2Rows.map((row) => row.income_source_id));
   const unresolvedIncome = profile.income.sources.filter((source) =>
     source.incomeType !== 'w2' || !linkedIncomeSourceIds.has(source.id),
@@ -217,34 +375,98 @@ export const GET = withApiSecurity(
   },
   async (req, { payload, supabase }) => {
     const profile = await loadFullProfile(supabase, req.user.id, payload.taxYear);
-    const { data, error } = await supabase
-      .from('tax_w2_records')
-      .select('*')
-      .eq('tax_profile_id', profile.taxProfileId)
-      .order('created_at', { ascending: true });
-    if (error) throw error;
+    const [w2Result, form4137Result, form8919Result] = await Promise.all([
+      supabase
+        .from('tax_w2_records')
+        .select('*')
+        .eq('tax_profile_id', profile.taxProfileId)
+        .order('created_at', { ascending: true }),
+      supabase.from('tax_form_4137_recipient_facts').select('*').eq('tax_profile_id', profile.taxProfileId),
+      supabase.from('tax_form_8919_recipient_facts').select('*').eq('tax_profile_id', profile.taxProfileId),
+    ]);
+    if (w2Result.error) throw w2Result.error;
+    if (form4137Result.error) throw form4137Result.error;
+    if (form8919Result.error) throw form8919Result.error;
 
-    const w2Rows = (data ?? []) as StoredW2Record[];
-    const scopeBlockers = profileScopeBlockers(profile, w2Rows);
-    const filingStatus = asW2FilingStatus(profile.filing?.filingStatus);
-    if (!filingStatus) {
+    const w2Rows = (w2Result.data ?? []) as StoredW2Record[];
+    const activeW2Rows = activeStoredW2Rows(w2Rows);
+    const storedForm4137Rows = (form4137Result.data ?? []) as StoredForm4137Row[];
+    const storedForm8919Rows = (form8919Result.data ?? []) as StoredForm8919Row[];
+    const parsedForm4137Facts = storedForm4137Rows.map(parseStoredForm4137RecipientFacts)
+      .filter((facts): facts is FederalForm4137RecipientInput => facts !== null);
+    const parsedForm8919Facts = storedForm8919Rows.map(parseStoredForm8919RecipientFacts)
+      .filter((facts): facts is FederalForm8919RecipientFacts => facts !== null);
+    const hasForm4137YearSupport = payload.taxYear === 2024 || payload.taxYear === 2025;
+    const form4137Blockers = hasForm4137YearSupport
+      ? form4137CoverageBlockers(payload.taxYear, activeW2Rows, parsedForm4137Facts, storedForm4137Rows.length - parsedForm4137Facts.length)
+      : [];
+    const rrtaBlockers = phase2W2RrtaCoverageBlockers(activeW2Rows, parsedForm4137Facts, payload.taxYear);
+    const form4137FactsResolved = hasForm4137YearSupport && form4137Blockers.length === 0;
+    const baselineFamilyFacts = adaptTaxIntelligenceProfileToFederalFamilyFacts(profile);
+    const kidnappingStatusReviews = await loadPersistedPhase1KidnappingStatusReviewFlags({
+      supabase,
+      taxProfileId: profile.taxProfileId,
+      taxYear: profile.taxYear,
+      ownerUserId: req.user.id,
+      facts: baselineFamilyFacts,
+    }).catch(() => new Map());
+    const family = resolveFederalFamilyStatusFromProfile(profile, null, kidnappingStatusReviews);
+    const familyResolved = family.resolution.status === 'resolved'
+      && family.propagation.status === 'supported';
+    // Keep the resolved legal status for provisions where QSS differs from
+    // MFJ (for example, Form 8959 and EITC); engineFilingStatus is the rate /
+    // basic-deduction mapping and is intentionally MFJ for QSS.
+    const phase2Status = family.resolution.filingStatus === 'qualifying_surviving_spouse'
+      ? family.resolution.filingStatus
+      : family.propagation.engineFilingStatus;
+    const filingStatus = familyResolved
+      ? asW2FilingStatus(phase2Status)
+      : undefined;
+    const form8919Blockers = payload.taxYear === 2025
+      ? form8919CoverageBlockers(parsedForm8919Facts, storedForm8919Rows.length - parsedForm8919Facts.length, filingStatus)
+      : [];
+    const familyBlockers = [
+      ...family.resolution.blockers,
+      ...family.propagation.blockers,
+    ];
+    const allocatedTipScope = assessFederalW2AllocatedTipScope(activeW2Rows.map((row) => ({
+      box8AllocatedTipsCents: row.box8_allocated_tips_cents,
+    })), form4137FactsResolved);
+    const scopeBlockers = profileScopeBlockers(
+      profile,
+      w2Rows,
+      filingStatus,
+      familyBlockers,
+      [...allocatedTipScope.blockers, ...form4137Blockers, ...form8919Blockers, ...rrtaBlockers],
+    );
+    if (!filingStatus || allocatedTipScope.blockers.length > 0 || form4137Blockers.length > 0 || form8919Blockers.length > 0 || rrtaBlockers.length > 0) {
       return NextResponse.json({
         engine: { id: FEDERAL_W2_ACCURACY_ENGINE_ID, version: FEDERAL_W2_ACCURACY_ENGINE_VERSION },
         taxYear: payload.taxYear,
         status: 'needs_review',
         profileBlockers: scopeBlockers,
         calculation: null,
+        persistedW2RecordCount: w2Rows.length,
+        w2Records: w2Rows.map(mapStoredW2RecordForIntake),
       }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
     const spouse = profile.household.members.find((member) => member.relationship === 'spouse');
-    const primaryAge65OrOlder = age65AtYearEnd(profile.personal?.dateOfBirth ?? null, payload.taxYear);
-    const spouseAge65OrOlder = age65AtYearEnd(spouse?.dateOfBirth ?? null, payload.taxYear);
+    const primaryAge65OrOlder = family.resolution.taxpayerAge.status === 'known'
+      ? family.resolution.taxpayerAge.isAge65OrOlderForTaxYear
+      : undefined;
+    const spouseAge65OrOlder = family.resolution.spouseAge?.status === 'known'
+      ? family.resolution.spouseAge.isAge65OrOlderForTaxYear
+      : undefined;
     const calculationInput: FederalW2AccuracyInput = {
       taxYear: payload.taxYear,
       filingStatus,
       w2Records: w2Rows.map(mapStoredW2Record),
       primaryHasValidEmploymentSsn: profile.personal?.hasValidSocialSecurityNumber === true,
+      ...(hasForm4137YearSupport ? { form4137Facts: parsedForm4137Facts } : {}),
+      ...(payload.taxYear === 2025
+        ? { form8919Facts: parsedForm8919Facts.filter((record) => filingStatus === 'married_jointly' || record.recipient === 'primary') }
+        : {}),
       ...(filingStatus === 'married_jointly' ? { spouseHasValidEmploymentSsn: spouse?.hasValidSocialSecurityNumber === true } : {}),
       ...(filingStatus === 'married_separately' && profile.filing?.spouseItemizesDeductions !== null && profile.filing?.spouseItemizesDeductions !== undefined
         ? { mfsSpouseItemizes: profile.filing.spouseItemizesDeductions }
@@ -276,6 +498,7 @@ export const GET = withApiSecurity(
         reasons: combinedBlockers.length > 0 ? combinedBlockers : calculationSupport.reasons,
       },
       persistedW2RecordCount: w2Rows.length,
+      w2Records: w2Rows.map(mapStoredW2RecordForIntake),
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   },
 );
@@ -290,7 +513,7 @@ export const POST = withApiSecurity(
   async (req, { payload, supabase }) => {
     const profile = await loadFullProfile(supabase, req.user.id, payload.taxYear);
     const record = payload.record;
-    const { data, error } = await supabase.rpc('save_tax_w2_record', {
+    const { data, error } = await supabase.rpc('save_tax_w2_record_with_box8_and_rrta', {
       p_tax_profile_id: profile.taxProfileId,
       p_record_id: record.id ?? null,
       p_employer_id: record.employerId,
@@ -305,6 +528,9 @@ export const POST = withApiSecurity(
       p_box5_medicare_wages_cents: record.box5MedicareWagesCents,
       p_box6_medicare_tax_withheld_cents: record.box6MedicareTaxWithheldCents,
       p_box7_social_security_tips_cents: record.box7SocialSecurityTipsCents,
+      p_box8_allocated_tips_cents: record.box8AllocatedTipsCents ?? null,
+      p_box14_rrta_compensation_cents: record.box14RrtaCompensationCents ?? null,
+      p_box14_additional_medicare_tax_withheld_cents: record.box14AdditionalMedicareTaxWithheldCents ?? null,
       p_compensation_lines: record.compensationLines ?? [],
       p_supplemental_withholding_method: record.supplementalWithholdingMethod ?? null,
       p_data_source: record.dataSource,

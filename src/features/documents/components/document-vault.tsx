@@ -100,6 +100,35 @@ export function DocumentVault({ initialDocuments, uploadsDisabled = false }: Doc
     });
   };
 
+  const handleOpen = (id: string, name: string) => {
+    const openedWindow = window.open('about:blank', '_blank');
+    if (!openedWindow) {
+      toast.error('Allow a new tab to open this private document.');
+      return;
+    }
+    openedWindow.opener = null;
+    openedWindow.document.title = `Opening ${name}`;
+    openedWindow.document.body.textContent = 'Checking document access…';
+
+    startTransition(async () => {
+      try {
+        const response = await fetch('/api/documents/signed-download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ documentId: id }),
+        });
+        const payload = (await response.json()) as { signedUrl?: string; error?: string };
+        if (!response.ok || !payload.signedUrl) {
+          throw new Error(payload.error ?? 'The private document could not be opened.');
+        }
+        openedWindow.location.replace(payload.signedUrl);
+      } catch (error) {
+        openedWindow.close();
+        toast.error(error instanceof Error ? error.message : 'The private document could not be opened.');
+      }
+    });
+  };
+
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_360px] mt-6">
       {/* Document List & Ingestion Area */}
@@ -185,7 +214,8 @@ export function DocumentVault({ initialDocuments, uploadsDisabled = false }: Doc
                       variant="ghost"
                       size="icon"
                       className="text-muted-foreground hover:text-primary hover:bg-primary/10"
-                      onClick={() => toast.info(`Downloading ${doc.file_name} (Simulated)`)}
+                      aria-label={`Open ${doc.file_name}`}
+                      onClick={() => handleOpen(doc.id, doc.file_name)}
                     >
                       <FileDown className="h-4 w-4" />
                     </Button>

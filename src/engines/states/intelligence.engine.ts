@@ -157,7 +157,7 @@ function buildFacts(input: StateIntelligenceInput): Required<Omit<StateIntellige
 
   return {
     taxYear: normalizeTaxYear(facts.taxYear ?? federal?.taxYear ?? profile?.taxYear),
-    filingStatus: normalizeFilingStatus(facts.filingStatus ?? federal?.filingStatus ?? profile?.filing?.filingStatus),
+    filingStatus: normalizeFilingStatus(facts.filingStatus ?? federal?.filingStatus ?? profile?.filing?.filingStatus ?? undefined),
     grossIncome,
     federalAgi,
     federalTaxableIncome,

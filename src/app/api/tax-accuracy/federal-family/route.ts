@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiSecurity } from '@/lib/api-security';
 import { assessFederalFamilyProfile } from '@/engines/tax/accuracy/profile-family-assessment';
+import { adaptTaxIntelligenceProfileToFederalFamilyFacts } from '@/engines/tax/accuracy/family-profile-adapter';
 import { loadFullProfile } from '@/services/profile/profile.service';
+import { loadPersistedPhase1KidnappingStatusReviewFlags } from '@/services/tax-engine/persisted-phase1-kidnapping-status-review-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +26,15 @@ export const GET = withApiSecurity(
   },
   async (req, { payload, supabase }) => {
     const profile = await loadFullProfile(supabase, req.user.id, payload.taxYear);
-    const assessment = assessFederalFamilyProfile(profile);
+    const baselineFacts = adaptTaxIntelligenceProfileToFederalFamilyFacts(profile);
+    const kidnappingStatusReviews = await loadPersistedPhase1KidnappingStatusReviewFlags({
+      supabase,
+      taxProfileId: profile.taxProfileId,
+      taxYear: profile.taxYear,
+      ownerUserId: req.user.id,
+      facts: baselineFacts,
+    }).catch(() => new Map());
+    const assessment = assessFederalFamilyProfile(profile, kidnappingStatusReviews);
 
     return NextResponse.json(
       {

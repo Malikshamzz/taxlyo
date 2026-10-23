@@ -6,12 +6,14 @@ export const ADMIN_ROLES = [
   'marketing-admin',
   'developer-admin',
   'support-admin',
+  'tax-reviewer',
 ] as const;
 
 export const ASSIGNABLE_ADMIN_ROLES = [
   'marketing-admin',
   'developer-admin',
   'support-admin',
+  'tax-reviewer',
 ] as const;
 
 export type AdminRole = (typeof ADMIN_ROLES)[number];
@@ -57,6 +59,7 @@ export const ROUTE_PERMISSIONS: Record<string, readonly AdminRole[]> = {
   '/ms-admin/irs': ['super-admin'],
   '/ms-admin/states': ['super-admin'],
   '/ms-admin/accuracy': ['super-admin'],
+  '/ms-admin/tax-reviews': ['super-admin', 'tax-reviewer'],
   '/ms-admin/ai-governance': ['super-admin'],
   '/ms-admin/security': ['super-admin'],
   '/ms-admin/releases': ['super-admin'],
@@ -88,7 +91,7 @@ export function getAdminRole(user: AdminIdentity | null | undefined): AdminRole 
   if (isPermanentSuperAdmin(user)) return 'super-admin';
 
   const role = user.app_metadata?.role;
-  if (role === 'marketing-admin' || role === 'developer-admin' || role === 'support-admin') {
+  if (role === 'marketing-admin' || role === 'developer-admin' || role === 'support-admin' || role === 'tax-reviewer') {
     return role;
   }
 
@@ -121,5 +124,7 @@ export function getRoleDefaultPath(role: AdminRole) {
       return '/ms-admin/system';
     case 'support-admin':
       return '/ms-admin/support';
+    case 'tax-reviewer':
+      return '/ms-admin/tax-reviews';
   }
 }

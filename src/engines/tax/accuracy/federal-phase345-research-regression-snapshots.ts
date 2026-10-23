@@ -39,30 +39,30 @@ const MATRIX_COVERAGE = [
 ] as const satisfies TaxResearchRegressionSnapshot['coveredValues'];
 
 export const FEDERAL_SCHEDULE_C_PHASE3_RESEARCH_REGRESSION_SNAPSHOT: TaxResearchRegressionSnapshot = deepFreeze({
-  id: 'federal-schedule-c-phase3-engine-snapshot-2026-10-05',
-  generatedOn: '2026-10-05',
+  id: 'federal-schedule-c-phase3-engine-snapshot-2026-10-23',
+  generatedOn: '2026-10-23',
   scenarioCount: 98,
-  snapshotSha256: '1dc6d53b26c0890aec5e6bbed4387287745adaa61372dfaa750b7d70d90f7006',
+  snapshotSha256: '79a69e4ca25271f51e7726383b05057787c9892258f16bb83a6c5966a866eae2',
   coveredValues: MATRIX_COVERAGE,
   provenance: 'engine_snapshot_unreviewed',
   releaseEvidence: 'not_independent_not_source_backed',
 });
 
 export const FEDERAL_ADJUSTMENTS_PHASE4_RESEARCH_REGRESSION_SNAPSHOT: TaxResearchRegressionSnapshot = deepFreeze({
-  id: 'federal-adjustments-phase4-engine-snapshot-2026-10-05',
-  generatedOn: '2026-10-05',
+  id: 'federal-adjustments-phase4-engine-snapshot-2026-10-23',
+  generatedOn: '2026-10-23',
   scenarioCount: 115,
-  snapshotSha256: 'd516facfcc58038396298775401312fcc2b5a48438f174fa2b582705c40f0b27',
+  snapshotSha256: 'e626331a0b526c3691809c75f1b4130bd984054c82747ecfe6db657e17a66070',
   coveredValues: MATRIX_COVERAGE,
   provenance: 'engine_snapshot_unreviewed',
   releaseEvidence: 'not_independent_not_source_backed',
 });
 
 export const FEDERAL_ITEMIZED_PHASE5_RESEARCH_REGRESSION_SNAPSHOT: TaxResearchRegressionSnapshot = deepFreeze({
-  id: 'federal-itemized-phase5-engine-snapshot-2026-10-05',
-  generatedOn: '2026-10-05',
+  id: 'federal-itemized-phase5-engine-snapshot-2026-10-23',
+  generatedOn: '2026-10-23',
   scenarioCount: 107,
-  snapshotSha256: '998097e5940bf78e6dea7deabb68bf265915f5c27a922e3cbcd945dbc6456f32',
+  snapshotSha256: 'a1c74cd74862ec0606f38fe3e2aa4ea134e18fc4fe0b832cc2ccf58c418a0b24',
   coveredValues: MATRIX_COVERAGE,
   provenance: 'engine_snapshot_unreviewed',
   releaseEvidence: 'not_independent_not_source_backed',

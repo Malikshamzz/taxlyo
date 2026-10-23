@@ -2,6 +2,7 @@ import type { IncomeSource, TaxIntelligenceProfile } from '@/types/profile.types
 import { assessTaxCalculationSupport } from './release-gate';
 import { calculateFederalFamilyWageTax, type FederalFamilyWageTaxCalculation } from './family-cross-engine';
 import { resolveFederalFamilyStatusFromProfile } from './family-profile-adapter';
+import type { Phase1KidnappingStatusReviewFlags } from './phase1-kidnapping-status-review-contract';
 import { getTaxAccuracyRule } from './rule-registry';
 import type { TaxCalculationSupportAssessment, TaxCalculationTraceV1 } from './types';
 
@@ -173,8 +174,9 @@ function calculateSupport(
  */
 export function assessFederalFamilyProfile(
   profile: TaxIntelligenceProfile,
+  kidnappingStatusReviews: ReadonlyMap<string, Phase1KidnappingStatusReviewFlags> = new Map(),
 ): FederalFamilyProfileAssessment {
-  const family = resolveFederalFamilyStatusFromProfile(profile);
+  const family = resolveFederalFamilyStatusFromProfile(profile, null, kidnappingStatusReviews);
   const calculationScope = assessFederalProfileWageScope(profile);
   const federalWageCalculation = calculationScope.status === 'ready' && calculationScope.w2IncomeCents !== undefined
     ? calculateFederalFamilyWageTax({ facts: family.facts, w2IncomeCents: calculationScope.w2IncomeCents })

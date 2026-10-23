@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { assessFederalFamilyProfile, assessFederalProfileWageScope } from '@/engines/tax/accuracy/profile-family-assessment';
 import type { TaxIntelligenceProfile } from '@/types/profile.types';
+import { adaptTaxIntelligenceProfileToFederalFamilyFacts } from '@/engines/tax/accuracy/family-profile-adapter';
+import type { HouseholdMember } from '@/types/profile.types';
 
 function profileFixture(): TaxIntelligenceProfile {
   return {
@@ -17,6 +19,8 @@ function profileFixture(): TaxIntelligenceProfile {
       suffix: null,
       dateOfBirth: '1980-05-01',
       ssnLast4: null,
+      taxCitizenshipStatus: 'us_citizen',
+      taxIsBlind: false,
       phone: null,
       email: null,
       isBlind: false,
@@ -136,6 +140,42 @@ function profileFixture(): TaxIntelligenceProfile {
 }
 
 describe('profile-backed federal family assessment', () => {
+  it('uses only supplied internal status reviews for kidnapped-child HOH/QSS flags', () => {
+    const profile = profileFixture();
+    profile.household.members.push({
+      id: 'child-kidnapped',
+      taxProfileId: profile.taxProfileId,
+      relationship: 'daughter',
+      dateOfBirth: '2010-01-01',
+      qualifyingChildResidencyException: 'kidnapping',
+      qualifyingChildKidnappingFacts: {
+        kidnappingDate: '2026-04-01',
+        returnDate: '2026-10-01',
+        lawEnforcementPresumesNonFamilyKidnapping: true,
+        nightsWithTaxpayerBeforeKidnapping: 90,
+        nightsWithTaxpayerAfterReturn: 60,
+      },
+    } as unknown as HouseholdMember);
+
+    const unreviewed = adaptTaxIntelligenceProfileToFederalFamilyFacts(profile);
+    expect(unreviewed.dependents[0]).toMatchObject({
+      qualifyingChildKidnappingHeadOfHouseholdEligibilityReviewed: undefined,
+      qualifyingChildKidnappingSurvivingSpouseEligibilityReviewed: undefined,
+    });
+    const reviewed = adaptTaxIntelligenceProfileToFederalFamilyFacts(profile, null, new Map([
+      ['child-kidnapped', {
+        kidnappingEvidenceReviewed: true,
+        headOfHouseholdEligibilityReviewed: true,
+        survivingSpouseEligibilityReviewed: false,
+      }],
+    ]));
+    expect(reviewed.dependents[0]).toMatchObject({
+      qualifyingChildKidnappingEvidenceReviewed: true,
+      qualifyingChildKidnappingHeadOfHouseholdEligibilityReviewed: true,
+      qualifyingChildKidnappingSurvivingSpouseEligibilityReviewed: false,
+    });
+  });
+
   it('uses persisted W-2 facts and a resolved filing status, without claiming a completed return', () => {
     const assessment = assessFederalFamilyProfile(profileFixture());
 
@@ -146,15 +186,15 @@ describe('profile-backed federal family assessment', () => {
     });
     expect(assessment.filingStatus).toMatchObject({ status: 'resolved', filingStatus: 'single' });
     expect(assessment.federalWageCalculation).toMatchObject({
-      status: 'supported',
-      outputs: {
-        adjustedGrossIncomeCents: 7_500_000,
-        standardDeductionCents: 1_610_000,
-      },
+      status: 'needs_review',
+      outputs: {},
+      blockers: [expect.stringContaining('only draft 2026 Form 1040 tax-table materials')],
     });
-    expect(assessment.federalWageCalculation?.trace).toBeDefined();
+    expect(assessment.federalWageCalculation?.trace).toBeUndefined();
     expect(assessment.support.band).toBe('needs_review');
-    expect(assessment.support.reasons).toContain('Required worksheet or form-line reconciliation is incomplete.');
+    expect(assessment.support.reasons).toContain(
+      'The IRS has published only draft 2026 Form 1040 tax-table materials; final 2026 instructions are required before calculating line 16 for positive taxable income.',
+    );
   });
 
   it('does not silently omit non-W-2 income from the narrow wage calculation', () => {

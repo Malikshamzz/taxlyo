@@ -10,6 +10,7 @@ import {
   getFederalCoreRuleIds,
   getFederalFamilyRuleIds,
   getTaxAccuracyGoldenScenario,
+  federalOrdinaryIncomeAccuracyEngine,
   resolveTaxAccuracyRules,
   roundCentsToWholeDollar,
   runTaxAccuracyScenario,
@@ -20,6 +21,7 @@ import {
   type TaxScenario,
   type TaxScenarioEngine,
 } from '../src/engines/tax';
+import { getFederalTaxRules } from '../src/data/tax';
 
 describe('Phase 0 tax accuracy infrastructure', () => {
   it('keeps rule sources, dependency references, and effective tax-year windows valid', () => {
@@ -37,13 +39,29 @@ describe('Phase 0 tax accuracy infrastructure', () => {
     });
 
     expect(currentRules).toHaveLength(
-      getFederalCoreRuleIds(2026).length + getFederalFamilyRuleIds(2026).length,
+      getFederalCoreRuleIds(2026).length + getFederalFamilyRuleIds(2026).length + 1,
     );
     expect(priorRules).toHaveLength(
-      getFederalCoreRuleIds(2025).length + getFederalFamilyRuleIds(2025).length,
+      getFederalCoreRuleIds(2025).length + getFederalFamilyRuleIds(2025).length + 1,
     );
     expect(currentRules.map((rule) => rule.id)).toEqual(
-      expect.arrayContaining([...getFederalCoreRuleIds(2026), ...getFederalFamilyRuleIds(2026)]),
+      expect.arrayContaining([
+        ...getFederalCoreRuleIds(2026),
+        ...getFederalFamilyRuleIds(2026),
+        'federal.2026.dependents.qualifying-child-section152e',
+      ]),
+    );
+    const section152e2026 = currentRules.find(
+      (rule) => rule.id === 'federal.2026.dependents.qualifying-child-section152e',
+    );
+    expect(section152e2026).toBeDefined();
+    expect(section152e2026?.authorityIds).not.toEqual(
+      expect.arrayContaining([
+        'irs.pub-501.2024.qualifying-child-section152e',
+        'irs.pub-501.2025.qualifying-child-section152e',
+        'irs.form-8332.2018.section152e-release',
+        'irs.form-8332.2025.section152e-release',
+      ]),
     );
     expect(currentRules.every((rule) => rule.taxYear === 2026)).toBe(true);
     expect(
@@ -69,7 +87,7 @@ describe('Phase 0 tax accuracy infrastructure', () => {
     );
   });
 
-  it('runs the requested 2026 baseline with exact values and a complete trace', () => {
+  it('runs the source-backed 2025 baseline with exact Form 1040 line 16 and a complete trace', () => {
     const scenario = getTaxAccuracyGoldenScenario('FED-SC-0001');
     expect(scenario).toBeDefined();
 
@@ -77,38 +95,109 @@ describe('Phase 0 tax accuracy infrastructure', () => {
     const report = formatTaxAccuracyScenarioReport(result);
 
     expect(result.status).toBe('passed');
-    expect(result.actual?.trace?.taxYear).toBe(2026);
+    expect(result.actual?.trace?.taxYear).toBe(2025);
     expect(result.actual?.trace?.evaluatedRules).toHaveLength(7);
-    expect(result.actual?.trace?.authorityIds).toHaveLength(4);
+    expect(result.actual?.trace?.authorityIds).toHaveLength(5);
     expect(result.actual?.trace?.inputFingerprint).toMatch(/^fnv1a-32:/);
     expect(result.actual?.trace?.ruleSetFingerprint).toMatch(/^fnv1a-32:/);
     expect(report).toContain('PASS');
     expect(report).toContain('AGI................... $75,000.00');
-    expect(report).toContain('Deduction............. $16,100.00');
-    expect(report).toContain('Taxable income........ $58,900.00');
-    expect(report).toContain('Federal tax........... $7,670.00');
+    expect(report).toContain('Deduction............. $15,750.00');
+    expect(report).toContain('Taxable income........ $59,250.00');
+    expect(report).toContain('Federal tax........... $7,955.00');
     expect(report).toContain('Difference: $0.00');
     expect(report).toContain('Rules evaluated: 7');
-    expect(report).toContain('Authorities: 4');
+    expect(report).toContain('Authorities: 5');
     expect(report).toContain('Calculation trace: available');
   });
 
-  it('runs the same taxpayer against 2024, 2025, and 2026 without year fallback', () => {
+  it('keeps final-year calculations distinct and limits 2026 execution to exact zero tax', () => {
     const suite = runTaxAccuracySuite(TAX_ACCURACY_GOLDEN_SCENARIOS);
     const result2024 = suite.results.find((result) => result.scenarioId === 'FED-CY-0001-2024');
-    const result2025 = suite.results.find((result) => result.scenarioId === 'FED-CY-0001-2025');
-    const result2026 = suite.results.find((result) => result.scenarioId === 'FED-SC-0001');
+    const result2025 = suite.results.find((result) => result.scenarioId === 'FED-SC-0001');
+    const result2026 = suite.results.find((result) => result.scenarioId === 'FED-SC-0002');
 
     expect(suite.status).toBe('passed');
-    expect(result2024?.actual?.outputs.federalIncomeTax).toBe(834100);
-    expect(result2025?.actual?.outputs.federalIncomeTax).toBe(794900);
-    expect(result2026?.actual?.outputs.federalIncomeTax).toBe(767000);
+    expect(result2024?.actual?.outputs.federalIncomeTax).toBe(834700);
+    expect(result2025?.actual?.outputs.federalIncomeTax).toBe(795500);
+    expect(result2026?.actual?.outputs.federalIncomeTax).toBe(0);
     expect(new Set([
       result2024?.actual?.outputs.deduction,
       result2025?.actual?.outputs.deduction,
       result2026?.actual?.outputs.deduction,
     ]).size)
       .toBe(3);
+  });
+
+  it('matches IRS Tax Table interval edges and the $100,000 computation-worksheet cutoff', () => {
+    const baseline = getTaxAccuracyGoldenScenario('FED-SC-0001')!;
+    const calculateTax = (
+      taxYear: 2024 | 2025,
+      taxableIncome: number,
+      filingStatus: 'single' | 'married_jointly' | 'married_separately' | 'head_of_household' = 'single',
+    ) => {
+      const standardDeduction = getFederalTaxRules(taxYear).standardDeductions[filingStatus];
+      const scenario: TaxScenario = {
+        ...baseline,
+        id: `FED-TAX-TABLE-${taxYear}-${taxableIncome}`,
+        taxYear,
+        taxpayer: { ...baseline.taxpayer, filingStatus },
+        input: {
+          ...baseline.input,
+          taxYear,
+          filingStatus,
+          w2Income: standardDeduction + taxableIncome,
+        },
+      };
+      const calculation = federalOrdinaryIncomeAccuracyEngine.calculate(scenario);
+      expect(calculation.status).toBe('supported');
+      return calculation.outputs.federalIncomeTax;
+    };
+
+    // 2025 instructions: $25 rows below $3,000, then $50 rows.
+    expect(calculateTax(2025, 2975)).toBe(29900);
+    expect(calculateTax(2025, 2999.99)).toBe(29900);
+    expect(calculateTax(2025, 3000)).toBe(30300);
+    expect(calculateTax(2025, 3024.99)).toBe(30300);
+    expect(calculateTax(2025, 3050)).toBe(30800);
+
+    // The small-income rows have their own published $5/$10 bands.
+    expect(calculateTax(2025, 4.99)).toBe(0);
+    expect(calculateTax(2025, 5)).toBe(100);
+    expect(calculateTax(2025, 14.99)).toBe(100);
+    expect(calculateTax(2025, 15)).toBe(200);
+
+    // 2024 and 2025 published rows, including the exclusive upper edge.
+    expect(calculateTax(2024, 60400)).toBe(834700);
+    expect(calculateTax(2024, 60449.99)).toBe(834700);
+    expect(calculateTax(2024, 60450)).toBe(835800);
+    expect(calculateTax(2025, 59250)).toBe(795500);
+    expect(calculateTax(2025, 59299.99)).toBe(795500);
+    expect(calculateTax(2025, 59300)).toBe(796600);
+    expect(calculateTax(2025, 59250, 'married_jointly')).toBe(663600);
+    expect(calculateTax(2025, 59250, 'married_separately')).toBe(795500);
+    expect(calculateTax(2025, 59250, 'head_of_household')).toBe(677300);
+
+    expect(calculateTax(2025, 99999)).toBe(1690900);
+    expect(calculateTax(2025, 100000)).toBe(1691400);
+    // The Tax Computation Worksheet preserves cents when the return is not
+    // rounded to whole dollars: $100,000.25 x 22% - $5,086 = $16,914.055.
+    expect(calculateTax(2025, 100_000.25)).toBe(1_691_406);
+  });
+
+  it('does not report a positive-taxable-income 2026 Form 1040 amount from draft tables', () => {
+    const baseline = getTaxAccuracyGoldenScenario('FED-SC-0001')!;
+    const scenario: TaxScenario = {
+      ...baseline,
+      id: 'FED-2026-FORM-1040-TAX-TABLE-REVIEW',
+      taxYear: 2026,
+      input: { ...baseline.input, taxYear: 2026 },
+    };
+
+    const calculation = federalOrdinaryIncomeAccuracyEngine.calculate(scenario);
+    expect(calculation.status).toBe('unsupported');
+    expect(calculation.outputs).toEqual({});
+    expect(calculation.unsupportedReasons.join(' ')).toContain('draft 2026 Form 1040 tax-table materials');
   });
 
   it('handles cents, form rounding, threshold halves, negative values, and zero deterministically', () => {

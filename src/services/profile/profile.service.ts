@@ -5,6 +5,10 @@ import {
   PersonalProfile,
   FilingProfile,
   HouseholdMember,
+  QualifyingChildOtherClaimant,
+  QualifyingChildSection152eProfileFacts,
+  QualifyingChildTemporaryAbsencePeriod,
+  QualifyingChildKidnappingProfileFacts,
   IncomeSource,
   BusinessProfileEntry,
   AssetRecord,
@@ -22,6 +26,10 @@ import {
   filingProfileDraftSchema,
   householdProfileSchema,
   householdProfileDraftSchema,
+  qualifyingChildOtherClaimantsSchema,
+  qualifyingChildSection152eFactsSchema,
+  qualifyingChildTemporaryAbsencePeriodsSchema,
+  qualifyingChildKidnappingFactsSchema,
   incomeProfileSchema,
   incomeProfileDraftSchema,
   businessProfileSchema,
@@ -96,6 +104,8 @@ function mapPersonalDbToTs(row: PersonalProfileRow): PersonalProfile {
     suffix: row.suffix,
     dateOfBirth: row.date_of_birth,
     ssnLast4: row.ssn_last4,
+    taxCitizenshipStatus: row.tax_citizenship_status,
+    taxIsBlind: row.tax_is_blind,
     phone: row.phone,
     email: row.email,
     isBlind: row.is_blind,
@@ -121,6 +131,8 @@ function mapPersonalTsToDb(data: Partial<PersonalProfile>): DbPayload {
     suffix: data.suffix || null,
     date_of_birth: data.dateOfBirth || null,
     ssn_last4: data.ssnLast4 || null,
+    tax_citizenship_status: data.taxCitizenshipStatus ?? null,
+    tax_is_blind: data.taxIsBlind ?? null,
     phone: data.phone || null,
     email: data.email || null,
     is_blind: !!data.isBlind,
@@ -130,8 +142,9 @@ function mapPersonalTsToDb(data: Partial<PersonalProfile>): DbPayload {
     has_itin: !!data.hasItin,
     itin_last4: data.itinLast4 || null,
     can_be_claimed_as_dependent: data.canBeClaimedAsDependent,
-    has_valid_taxpayer_identification: data.hasValidTaxpayerIdentification,
-    has_valid_social_security_number: data.hasValidSocialSecurityNumber,
+    // User profile writes cannot assert that an identity document was verified.
+    has_valid_taxpayer_identification: null,
+    has_valid_social_security_number: null,
     metadata: toJson(data.metadata || {}),
   };
 }
@@ -190,7 +203,30 @@ function mapFilingTsToDb(data: Partial<FilingProfile>): DbPayload {
   };
 }
 
-function mapHouseholdMemberDbToTs(row: HouseholdMemberRow): HouseholdMember {
+/** Exported for profile contract tests; production reads use the owner-scoped profile service. */
+export function mapHouseholdMemberDbToTs(row: HouseholdMemberRow): HouseholdMember {
+  const otherClaimantsParse = row.qualifying_child_other_claimants === null
+    ? null
+    : qualifyingChildOtherClaimantsSchema.safeParse(row.qualifying_child_other_claimants);
+  const otherClaimants = otherClaimantsParse?.success ? otherClaimantsParse.data : null;
+  const section152eFactsParse = row.qualifying_child_section152e_facts === null
+    ? null
+    : qualifyingChildSection152eFactsSchema.safeParse(row.qualifying_child_section152e_facts);
+  const section152eFacts = section152eFactsParse?.success
+    ? section152eFactsParse.data as QualifyingChildSection152eProfileFacts
+    : row.qualifying_child_section152e_facts === null ? null : {};
+  const temporaryAbsencePeriodsParse = row.qualifying_child_temporary_absence_periods === null
+    ? null
+    : qualifyingChildTemporaryAbsencePeriodsSchema.safeParse(row.qualifying_child_temporary_absence_periods);
+  const temporaryAbsencePeriods = temporaryAbsencePeriodsParse?.success
+    ? temporaryAbsencePeriodsParse.data as QualifyingChildTemporaryAbsencePeriod[] | null
+    : row.qualifying_child_temporary_absence_periods === null ? null : [];
+  const kidnappingFactsParse = row.qualifying_child_kidnapping_facts === null
+    ? null
+    : qualifyingChildKidnappingFactsSchema.safeParse(row.qualifying_child_kidnapping_facts);
+  const kidnappingFacts = kidnappingFactsParse?.success
+    ? kidnappingFactsParse.data as QualifyingChildKidnappingProfileFacts | null
+    : row.qualifying_child_kidnapping_facts === null ? null : {};
   return {
     id: row.id,
     taxProfileId: row.tax_profile_id,
@@ -200,6 +236,29 @@ function mapHouseholdMemberDbToTs(row: HouseholdMemberRow): HouseholdMember {
     lastName: row.last_name,
     suffix: row.suffix,
     dateOfBirth: row.date_of_birth,
+    taxCitizenshipStatus: row.tax_citizenship_status,
+    taxIsBlind: row.tax_is_blind,
+    dateOfDeath: row.date_of_death,
+    wasAliveAtTaxYearEnd: row.was_alive_at_tax_year_end,
+    qualifyingChildResidencyException: row.qualifying_child_residency_exception,
+    qualifyingChildPlacementType: row.qualifying_child_placement_type,
+    qualifyingChildPlacementDate: row.qualifying_child_placement_date,
+    residencyNightsWithTaxpayerSincePlacement: row.residency_nights_since_placement,
+    qualifyingChildRequiredHospitalStay: row.qualifying_child_required_hospital_stay,
+    qualifyingChildHospitalFirstNight: row.qualifying_child_hospital_first_night,
+    qualifyingChildFirstNightHomeAfterHospital: row.qualifying_child_first_night_home_after_hospital,
+    qualifyingChildHospitalNightsWithTaxpayer: row.qualifying_child_hospital_nights_with_taxpayer,
+    qualifyingChildWouldHaveResidedWithTaxpayerButForHospitalization: row.qualifying_child_would_have_resided_but_for_hospitalization,
+    qualifyingChildTemporaryAbsencePeriods: temporaryAbsencePeriods,
+    qualifyingChildKidnappingFacts: kidnappingFacts,
+    qualifyingChildTiebreakerNightsWithTaxpayer: row.qualifying_child_tiebreaker_nights_with_taxpayer,
+    qualifyingChildOtherClaimantsInventoryComplete: otherClaimantsParse && !otherClaimantsParse.success
+      ? false
+      : row.qualifying_child_other_claimants_inventory_complete,
+    qualifyingChildOtherClaimants: otherClaimants as QualifyingChildOtherClaimant[] | null,
+    qualifyingChildSection152eFacts: section152eFacts,
+    isTaxpayerBiologicalOrAdoptiveParent: row.is_taxpayer_biological_or_adoptive_parent,
+    isSpouseBiologicalOrAdoptiveParent: row.is_spouse_biological_or_adoptive_parent,
     ssnLast4: row.ssn_last4,
     isDependent: row.is_dependent,
     isQualifyingChild: row.is_qualifying_child,
@@ -243,6 +302,27 @@ export function mapHouseholdMemberTsToDb(data: Partial<HouseholdMember>): DbPayl
     last_name: data.lastName,
     suffix: data.suffix || null,
     date_of_birth: data.dateOfBirth || null,
+    tax_citizenship_status: data.taxCitizenshipStatus ?? null,
+    tax_is_blind: data.taxIsBlind ?? null,
+    date_of_death: data.dateOfDeath || null,
+    was_alive_at_tax_year_end: data.wasAliveAtTaxYearEnd ?? null,
+    qualifying_child_residency_exception: data.qualifyingChildResidencyException ?? null,
+    qualifying_child_placement_type: data.qualifyingChildPlacementType ?? null,
+    qualifying_child_placement_date: data.qualifyingChildPlacementDate ?? null,
+    residency_nights_since_placement: data.residencyNightsWithTaxpayerSincePlacement ?? null,
+    qualifying_child_required_hospital_stay: data.qualifyingChildRequiredHospitalStay ?? null,
+    qualifying_child_hospital_first_night: data.qualifyingChildHospitalFirstNight ?? null,
+    qualifying_child_first_night_home_after_hospital: data.qualifyingChildFirstNightHomeAfterHospital ?? null,
+    qualifying_child_hospital_nights_with_taxpayer: data.qualifyingChildHospitalNightsWithTaxpayer ?? null,
+    qualifying_child_would_have_resided_but_for_hospitalization: data.qualifyingChildWouldHaveResidedWithTaxpayerButForHospitalization ?? null,
+    qualifying_child_temporary_absence_periods: toJson(data.qualifyingChildTemporaryAbsencePeriods ?? null),
+    qualifying_child_kidnapping_facts: toJson(data.qualifyingChildKidnappingFacts ?? null),
+    qualifying_child_tiebreaker_nights_with_taxpayer: data.qualifyingChildTiebreakerNightsWithTaxpayer ?? null,
+    qualifying_child_other_claimants_inventory_complete: data.qualifyingChildOtherClaimantsInventoryComplete ?? null,
+    qualifying_child_other_claimants: toJson(data.qualifyingChildOtherClaimants ?? null),
+    qualifying_child_section152e_facts: toJson(data.qualifyingChildSection152eFacts ?? null),
+    is_taxpayer_biological_or_adoptive_parent: data.isTaxpayerBiologicalOrAdoptiveParent ?? null,
+    is_spouse_biological_or_adoptive_parent: data.isSpouseBiologicalOrAdoptiveParent ?? null,
     ssn_last4: data.ssnLast4 || null,
     is_dependent: !!data.isDependent,
     is_qualifying_child: !!data.isQualifyingChild,
@@ -262,8 +342,9 @@ export function mapHouseholdMemberTsToDb(data: Partial<HouseholdMember>): DbPayl
     support_provided_by_member_cents: data.supportProvidedByMemberCents,
     filed_joint_return: data.filedJointReturn,
     joint_return_only_for_refund: data.jointReturnOnlyForRefund,
-    has_valid_taxpayer_identification: data.hasValidTaxpayerIdentification,
-    has_valid_social_security_number: data.hasValidSocialSecurityNumber,
+    // Identity validity is controlled by the separate evidence-review path.
+    has_valid_taxpayer_identification: null,
+    has_valid_social_security_number: null,
     relationship_valid_under_local_law: data.relationshipValidUnderLocalLaw,
     is_qualifying_child_of_another_taxpayer: data.isQualifyingChildOfAnotherTaxpayer,
     is_designated_claimant_under_multiple_support_agreement: data.isDesignatedClaimantUnderMultipleSupportAgreement,

@@ -225,12 +225,15 @@ export interface Database {
           file_type: string
           file_size: number
           storage_path: string
+          checksum_sha256: string | null
           status: 'uploaded' | 'processing' | 'processed' | 'failed'
           created_at: string
           updated_at: string
         }
-        Insert: Omit<Database['public']['Tables']['documents']['Row'], 'id' | 'created_at' | 'updated_at'> &
-          Partial<Pick<Database['public']['Tables']['documents']['Row'], 'id' | 'created_at' | 'updated_at'>>
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['documents']['Row'],
+          'id' | 'created_at' | 'updated_at' | 'checksum_sha256'
+        >
         Update: Partial<Database['public']['Tables']['documents']['Insert']>
         Relationships: []
       }
@@ -556,6 +559,8 @@ export interface Database {
           suffix: 'Jr' | 'Sr' | 'II' | 'III' | 'IV' | null
           date_of_birth: string | null
           ssn_last4: string | null
+          tax_citizenship_status: 'us_citizen' | 'us_national' | 'resident_alien' | 'nonresident_alien' | 'unknown' | null
+          tax_is_blind: boolean | null
           phone: string | null
           email: string | null
           is_blind: boolean
@@ -578,6 +583,8 @@ export interface Database {
           | 'suffix'
           | 'date_of_birth'
           | 'ssn_last4'
+          | 'tax_citizenship_status'
+          | 'tax_is_blind'
           | 'phone'
           | 'email'
           | 'is_blind'
@@ -600,7 +607,7 @@ export interface Database {
         Row: {
           id: string
           tax_profile_id: string
-          filing_status: 'single' | 'married_jointly' | 'married_separately' | 'head_of_household' | 'qualifying_surviving_spouse'
+          filing_status: 'single' | 'married_jointly' | 'married_separately' | 'head_of_household' | 'qualifying_surviving_spouse' | null
           efile_consent: boolean
           prior_year_agi_cents: number | null
           prior_year_pin: string | null
@@ -666,6 +673,27 @@ export interface Database {
           last_name: string
           suffix: 'Jr' | 'Sr' | 'II' | 'III' | 'IV' | null
           date_of_birth: string | null
+          tax_citizenship_status: 'us_citizen' | 'us_national' | 'resident_alien' | 'nonresident_alien' | 'unknown' | null
+          tax_is_blind: boolean | null
+          date_of_death: string | null
+          was_alive_at_tax_year_end: boolean | null
+          qualifying_child_residency_exception: 'none' | 'adoption_or_foster_placement' | 'required_birth_hospital_stay' | 'temporary_absence' | 'kidnapping' | 'divorced_or_separated_parents' | null
+          qualifying_child_placement_type: 'lawful_adoption' | 'eligible_foster' | null
+          qualifying_child_placement_date: string | null
+          residency_nights_since_placement: number | null
+          qualifying_child_required_hospital_stay: boolean | null
+          qualifying_child_hospital_first_night: string | null
+          qualifying_child_first_night_home_after_hospital: string | null
+          qualifying_child_hospital_nights_with_taxpayer: number | null
+          qualifying_child_would_have_resided_but_for_hospitalization: boolean | null
+          qualifying_child_temporary_absence_periods: Json | null
+          qualifying_child_kidnapping_facts: Json | null
+          qualifying_child_tiebreaker_nights_with_taxpayer: number | null
+          qualifying_child_other_claimants_inventory_complete: boolean | null
+          qualifying_child_other_claimants: Json | null
+          qualifying_child_section152e_facts: Json | null
+          is_taxpayer_biological_or_adoptive_parent: boolean | null
+          is_spouse_biological_or_adoptive_parent: boolean | null
           ssn_last4: string | null
           is_dependent: boolean
           is_qualifying_child: boolean
@@ -701,6 +729,27 @@ export interface Database {
           | 'middle_name'
           | 'suffix'
           | 'date_of_birth'
+          | 'tax_citizenship_status'
+          | 'tax_is_blind'
+          | 'date_of_death'
+          | 'was_alive_at_tax_year_end'
+          | 'qualifying_child_residency_exception'
+          | 'qualifying_child_placement_type'
+          | 'qualifying_child_placement_date'
+          | 'residency_nights_since_placement'
+          | 'qualifying_child_required_hospital_stay'
+          | 'qualifying_child_hospital_first_night'
+          | 'qualifying_child_first_night_home_after_hospital'
+          | 'qualifying_child_hospital_nights_with_taxpayer'
+          | 'qualifying_child_would_have_resided_but_for_hospitalization'
+          | 'qualifying_child_temporary_absence_periods'
+          | 'qualifying_child_kidnapping_facts'
+          | 'qualifying_child_tiebreaker_nights_with_taxpayer'
+          | 'qualifying_child_other_claimants_inventory_complete'
+          | 'qualifying_child_other_claimants'
+          | 'qualifying_child_section152e_facts'
+          | 'is_taxpayer_biological_or_adoptive_parent'
+          | 'is_spouse_biological_or_adoptive_parent'
           | 'ssn_last4'
           | 'is_dependent'
           | 'is_qualifying_child'
@@ -750,6 +799,9 @@ export interface Database {
           box5_medicare_wages_cents: number
           box6_medicare_tax_withheld_cents: number
           box7_social_security_tips_cents: number
+          box8_allocated_tips_cents: number | null
+          box14_rrta_compensation_cents: number | null
+          box14_additional_medicare_tax_withheld_cents: number | null
           compensation_lines: Json
           supplemental_withholding_method: 'aggregate' | 'flat_rate' | 'other' | null
           data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported'
@@ -769,6 +821,9 @@ export interface Database {
           | 'box5_medicare_wages_cents'
           | 'box6_medicare_tax_withheld_cents'
           | 'box7_social_security_tips_cents'
+          | 'box8_allocated_tips_cents'
+          | 'box14_rrta_compensation_cents'
+          | 'box14_additional_medicare_tax_withheld_cents'
           | 'compensation_lines'
           | 'supplemental_withholding_method'
           | 'data_source'
@@ -778,6 +833,62 @@ export interface Database {
           | 'updated_at'
         >
         Update: Partial<Database['public']['Tables']['tax_w2_records']['Insert']>
+        Relationships: []
+      }
+      tax_form_4137_recipient_facts: {
+        Row: {
+          tax_profile_id: string
+          recipient: 'primary' | 'spouse'
+          rrta_compensation_cents: number
+          employers: Json
+          data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported'
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_form_4137_recipient_facts']['Row'],
+          'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_form_4137_recipient_facts']['Insert']>
+        Relationships: []
+      }
+      tax_form_8919_recipient_facts: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          recipient: 'primary' | 'spouse'
+          filing_status: 'filed' | 'not_filed'
+          employers: Json
+          data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported'
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_form_8919_recipient_facts']['Row'],
+          'id' | 'tax_year' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_form_8919_recipient_facts']['Insert']>
+        Relationships: []
+      }
+      tax_federal_credit_claim_inventory: {
+        Row: {
+          id: string
+          claim_key: string
+          supersedes_id: string | null
+          tax_profile_id: string
+          tax_year: number
+          credit_family: 'dependent_credits' | 'earned_income_credit' | 'dependent_care' | 'education' | 'savers' | 'premium_tax_credit' | 'energy' | 'other'
+          reported_facts: Json
+          source_document_reference: string | null
+          fact_status: 'reported_needs_review'
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_federal_credit_claim_inventory']['Row'],
+          'id' | 'supersedes_id' | 'source_document_reference' | 'fact_status' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_federal_credit_claim_inventory']['Insert']>
         Relationships: []
       }
       tax_medical_expenses: {
@@ -1847,6 +1958,498 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['tax_document_links']['Insert']>
         Relationships: []
       }
+      tax_return_source_artifacts: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          document_id: string
+          source_record_table:
+            | 'personal_profiles'
+            | 'filing_profiles'
+            | 'household_members'
+            | 'income_sources'
+            | 'business_profiles'
+            | 'asset_records'
+            | 'investment_accounts'
+            | 'rental_properties'
+            | 'deduction_preferences'
+            | 'special_tax_situations'
+            | 'tax_w2_records'
+            | 'tax_businesses'
+            | 'tax_1099_forms'
+            | 'tax_business_receipts'
+            | 'tax_business_expenses'
+            | 'tax_business_vehicles'
+            | 'tax_business_home_offices'
+            | 'tax_business_assets'
+            | 'tax_ira_contributions'
+            | 'tax_hsa_contributions'
+            | 'tax_student_loan_interest'
+            | 'tax_self_employed_insurance'
+            | 'tax_self_employed_retirement'
+            | 'tax_educator_expenses'
+            | 'tax_other_adjustments'
+            | 'tax_medical_expenses'
+            | 'tax_salt_facts'
+            | 'tax_mortgage_interest'
+            | 'tax_charitable_contributions'
+            | 'tax_casualty_losses'
+            | 'tax_investment_interest'
+            | 'tax_other_itemized_deductions'
+            | 'tax_itemized_return_facts'
+            | 'tax_federal_credit_claim_inventory'
+            | 'tax_form_8919_recipient_facts'
+          source_record_id: string
+          source_kind: 'taxpayer_identity' | 'w2' | '1099' | 'schedule_c' | 'adjustment' | 'itemized_deduction' | 'federal_credit' | 'form_8919' | 'other'
+          page_locator: string | null
+          sha256_at_link: string
+          evidence_status: 'uploaded_needs_review'
+          created_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_return_source_artifacts']['Row'],
+          'id' | 'page_locator' | 'evidence_status' | 'created_by' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_return_source_artifacts']['Insert']>
+        Relationships: []
+      }
+      tax_phase3_fact_source_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          source_record_table:
+            | 'tax_businesses'
+            | 'tax_1099_forms'
+            | 'tax_business_receipts'
+            | 'tax_business_expenses'
+            | 'tax_business_vehicles'
+            | 'tax_business_home_offices'
+            | 'tax_business_assets'
+          source_record_id: string
+          source_artifact_id: string
+          source_field: string
+          fact_value_sha256: string
+          review_outcome:
+            | 'taxpayer_matches_source'
+            | 'taxpayer_conflicts_with_source'
+            | 'taxpayer_unable_to_reconcile'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase3_fact_source_reviews']['Row'],
+          'id' | 'review_sequence' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase3_fact_source_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_phase6_claim_source_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          claim_id: string
+          source_artifact_id: string
+          statement_record_key: string
+          source_field: string
+          month: number | null
+          reported_value_sha256: string
+          review_outcome: 'taxpayer_matches_source' | 'taxpayer_conflicts_with_source' | 'taxpayer_unable_to_reconcile'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase6_claim_source_reviews']['Row'],
+          'id' | 'review_sequence' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase6_claim_source_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_phase6_claim_independent_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          claim_id: string
+          source_artifact_id: string
+          statement_record_key: string
+          source_field: string
+          month: number | null
+          reported_value_sha256: string
+          observed_value_sha256: string | null
+          source_document_sha256: string
+          source_page: number | null
+          review_outcome: 'reviewer_matches_source' | 'reviewer_conflicts_with_source' | 'reviewer_unable_to_reconcile'
+          reviewer_role: 'tax-reviewer' | 'super-admin'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase6_claim_independent_reviews']['Row'],
+          'id' | 'review_sequence' | 'observed_value_sha256' | 'source_page' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase6_claim_independent_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_phase6_ptc_reviewer_adjudications: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          source_review_digest: string
+          adjudicated_facts: Json
+          adjudicated_facts_sha256: string
+          reviewer_role: 'tax-reviewer'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase6_ptc_reviewer_adjudications']['Row'],
+          'id' | 'review_sequence' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase6_ptc_reviewer_adjudications']['Insert']>
+        Relationships: []
+      }
+      tax_phase1_household_independent_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          household_member_id: string
+          source_artifact_id: string
+          source_field: string
+          reported_value_sha256: string
+          observed_value_sha256: string | null
+          source_document_sha256: string
+          source_page: number | null
+          review_outcome: 'reviewer_matches_source' | 'reviewer_conflicts_with_source' | 'reviewer_unable_to_reconcile'
+          reviewer_role: 'tax-reviewer'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase1_household_independent_reviews']['Row'],
+          'id' | 'review_sequence' | 'observed_value_sha256' | 'source_page' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase1_household_independent_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_phase1_kidnapping_status_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          household_member_id: string
+          source_artifact_id: string
+          status_kind: 'head_of_household' | 'qualifying_surviving_spouse'
+          finding: 'would_have_qualified' | 'would_not_have_qualified' | 'unable_to_determine'
+          kidnapping_facts_evidence_reviewed: boolean
+          facts_sha256: string
+          source_document_sha256: string
+          source_page: number | null
+          reviewer_role: 'tax-reviewer'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase1_kidnapping_status_reviews']['Row'],
+          'id' | 'review_sequence' | 'source_page' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase1_kidnapping_status_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_phase2_w2_independent_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          w2_record_id: string
+          source_artifact_id: string
+          source_field:
+            | 'box1_federal_taxable_wages_cents'
+            | 'box2_federal_income_tax_withheld_cents'
+            | 'box3_social_security_wages_cents'
+            | 'box4_social_security_tax_withheld_cents'
+            | 'box5_medicare_wages_cents'
+            | 'box6_medicare_tax_withheld_cents'
+            | 'box7_social_security_tips_cents'
+            | 'box8_allocated_tips_cents'
+            | 'box14_rrta_compensation_cents'
+            | 'box14_additional_medicare_tax_withheld_cents'
+          reported_value_sha256: string
+          observed_value_sha256: string | null
+          source_document_sha256: string
+          source_page: number | null
+          review_outcome: 'reviewer_matches_source' | 'reviewer_conflicts_with_source' | 'reviewer_unable_to_reconcile'
+          reviewer_role: 'tax-reviewer'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase2_w2_independent_reviews']['Row'],
+          'id' | 'review_sequence' | 'observed_value_sha256' | 'source_page' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase2_w2_independent_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_phase2_form8919_independent_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          recipient_fact_id: string
+          source_artifact_id: string
+          employer_page: number
+          employer_line: number
+          source_field:
+            | 'firm_name'
+            | 'federal_identification_number'
+            | 'reason_code'
+            | 'irs_correspondence_date'
+            | 'received_1099_misc_or_nec'
+            | 'form_ss8_filed_by_return_date'
+            | 'wages_without_fica_withholding_cents'
+          reported_value_sha256: string
+          observed_value_sha256: string | null
+          source_document_sha256: string
+          source_page: number | null
+          review_outcome: 'reviewer_matches_source' | 'reviewer_conflicts_with_source' | 'reviewer_unable_to_reconcile'
+          reviewer_role: 'tax-reviewer'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase2_form8919_independent_reviews']['Row'],
+          'id' | 'review_sequence' | 'observed_value_sha256' | 'source_page' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase2_form8919_independent_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_businesses: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          business_name: string
+          recipient: 'primary' | 'spouse' | null
+          entity_type: 'sole_proprietorship' | 'single_member_llc' | 'partnership_activity' | 'statutory_employee'
+          activity_type: 'freelance' | 'creator' | 'gig_economy' | 'contractor' | 'consulting' | 'retail' | 'service' | 'other'
+          principal_activity_code: string | null
+          accounting_method: 'cash' | 'accrual' | 'other'
+          tax_year: number
+          is_specified_service_trade_or_business: boolean
+          uses_agricultural_or_horticultural_cooperative: boolean
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_businesses']['Row'],
+          'id' | 'metadata' | 'created_at' | 'updated_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_businesses']['Insert']>
+        Relationships: []
+      }
+      tax_business_receipts: {
+        Row: {
+          id: string
+          business_id: string
+          tax_profile_id: string
+          gross_sales_or_receipts_cents: number
+          returns_and_allowances_cents: number
+          chargebacks_cents: number
+          unreported_cash_receipts_cents: number
+          payment_platform_gross_cents: number
+          payment_platform_fees_deducted_cents: number
+          nominee_distributions_cents: number
+          cost_of_goods_sold_cents: number
+          other_business_income_cents: number
+          cogs_workpaper_reported: boolean
+          inventory_valuation_method: 'cost' | 'lower_of_cost_or_market' | 'other' | null
+          other_inventory_valuation_method_explanation: string | null
+          quantities_costs_or_valuations_changed: boolean | null
+          quantities_costs_or_valuations_change_explanation: string | null
+          inventory_accounting_method_changed: boolean | null
+          beginning_inventory_cents: number | null
+          prior_year_ending_inventory_cents: number | null
+          prior_year_ending_inventory_not_applicable_reason: string | null
+          beginning_inventory_difference_explanation: string | null
+          purchases_cents: number | null
+          personal_use_withdrawals_cents: number | null
+          cost_of_labor_cents: number | null
+          labor_includes_taxpayer_services: boolean | null
+          materials_and_supplies_cents: number | null
+          other_costs_cents: number | null
+          ending_inventory_cents: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_business_receipts']['Row'],
+          | 'id'
+          | 'created_at'
+          | 'updated_at'
+          | 'cogs_workpaper_reported'
+          | 'inventory_valuation_method'
+          | 'other_inventory_valuation_method_explanation'
+          | 'quantities_costs_or_valuations_changed'
+          | 'quantities_costs_or_valuations_change_explanation'
+          | 'inventory_accounting_method_changed'
+          | 'beginning_inventory_cents'
+          | 'prior_year_ending_inventory_cents'
+          | 'prior_year_ending_inventory_not_applicable_reason'
+          | 'beginning_inventory_difference_explanation'
+          | 'purchases_cents'
+          | 'personal_use_withdrawals_cents'
+          | 'cost_of_labor_cents'
+          | 'labor_includes_taxpayer_services'
+          | 'materials_and_supplies_cents'
+          | 'other_costs_cents'
+          | 'ending_inventory_cents'
+        >
+        Update: Partial<Database['public']['Tables']['tax_business_receipts']['Insert']>
+        Relationships: []
+      }
+      tax_phase3_receipts_independent_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          receipt_record_id: string
+          source_artifact_id: string
+          source_field:
+            | 'gross_sales_or_receipts_cents'
+            | 'returns_and_allowances_cents'
+            | 'chargebacks_cents'
+            | 'unreported_cash_receipts_cents'
+            | 'payment_platform_gross_cents'
+            | 'payment_platform_fees_deducted_cents'
+            | 'nominee_distributions_cents'
+            | 'cost_of_goods_sold_cents'
+            | 'other_business_income_cents'
+            | 'inventory_valuation_method'
+            | 'other_inventory_valuation_method_explanation'
+            | 'quantities_costs_or_valuations_changed'
+            | 'quantities_costs_or_valuations_change_explanation'
+            | 'inventory_accounting_method_changed'
+            | 'beginning_inventory_cents'
+            | 'prior_year_ending_inventory_cents'
+            | 'prior_year_ending_inventory_not_applicable_reason'
+            | 'beginning_inventory_difference_explanation'
+            | 'purchases_cents'
+            | 'personal_use_withdrawals_cents'
+            | 'cost_of_labor_cents'
+            | 'labor_includes_taxpayer_services'
+            | 'materials_and_supplies_cents'
+            | 'other_costs_cents'
+            | 'ending_inventory_cents'
+          reported_value_sha256: string
+          observed_value_sha256: string | null
+          source_document_sha256: string
+          source_page: number | null
+          review_outcome: 'reviewer_matches_source' | 'reviewer_conflicts_with_source' | 'reviewer_unable_to_reconcile'
+          reviewer_role: 'tax-reviewer'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase3_receipts_independent_reviews']['Row'],
+          'id' | 'review_sequence' | 'observed_value_sha256' | 'source_page' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase3_receipts_independent_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_phase45_independent_reviews: {
+        Row: {
+          id: string
+          review_sequence: number
+          tax_profile_id: string
+          tax_year: number
+          source_record_table:
+            | 'tax_businesses'
+            | 'tax_ira_contributions'
+            | 'tax_hsa_contributions'
+            | 'tax_student_loan_interest'
+            | 'tax_self_employed_insurance'
+            | 'tax_self_employed_retirement'
+            | 'tax_educator_expenses'
+            | 'tax_other_adjustments'
+            | 'tax_medical_expenses'
+            | 'tax_salt_facts'
+            | 'tax_mortgage_interest'
+            | 'tax_charitable_contributions'
+            | 'tax_casualty_losses'
+            | 'tax_investment_interest'
+            | 'tax_other_itemized_deductions'
+            | 'tax_itemized_return_facts'
+          source_record_id: string
+          source_artifact_id: string
+          source_field: string
+          reported_value_sha256: string
+          observed_value_sha256: string | null
+          source_document_sha256: string
+          source_page: number | null
+          review_outcome: 'reviewer_matches_source' | 'reviewer_conflicts_with_source' | 'reviewer_unable_to_reconcile'
+          reviewer_role: 'tax-reviewer'
+          reviewed_by: string
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase45_independent_reviews']['Row'],
+          'id' | 'review_sequence' | 'observed_value_sha256' | 'source_page' | 'created_at'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase45_independent_reviews']['Insert']>
+        Relationships: []
+      }
+      tax_phase3_fact_intake_events: {
+        Row: {
+          id: string
+          tax_profile_id: string
+          tax_year: number
+          source_record_table:
+            | 'tax_businesses'
+            | 'tax_1099_forms'
+            | 'tax_business_receipts'
+            | 'tax_business_expenses'
+            | 'tax_business_vehicles'
+            | 'tax_business_home_offices'
+            | 'tax_business_assets'
+          source_record_id: string
+          supersedes_source_record_table:
+            | 'tax_businesses'
+            | 'tax_business_receipts'
+            | 'tax_business_expenses'
+            | 'tax_business_vehicles'
+            | 'tax_business_home_offices'
+            | 'tax_business_assets'
+            | null
+          supersedes_source_record_id: string | null
+          submitted_by: string
+          fact_status: 'reported_needs_review'
+          created_at: string
+        }
+        Insert: InsertWithDefaults<
+          Database['public']['Tables']['tax_phase3_fact_intake_events']['Row'],
+          | 'id'
+          | 'fact_status'
+          | 'created_at'
+          | 'supersedes_source_record_table'
+          | 'supersedes_source_record_id'
+        >
+        Update: Partial<Database['public']['Tables']['tax_phase3_fact_intake_events']['Insert']>
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {
@@ -1899,6 +2502,50 @@ export interface Database {
         Args: { profile_id: string }
         Returns: boolean
       }
+      insert_reported_phase3_fact: {
+        Args: {
+          p_source_record_table:
+            | 'tax_businesses'
+            | 'tax_1099_forms'
+            | 'tax_business_receipts'
+            | 'tax_business_expenses'
+            | 'tax_business_vehicles'
+            | 'tax_business_home_offices'
+            | 'tax_business_assets'
+          p_tax_profile_id: string
+          p_tax_year: number
+          p_submitted_by: string
+          p_fact: Json
+        }
+        Returns: string
+      }
+      insert_reported_phase3_receipt_fact: {
+        Args: {
+          p_tax_profile_id: string
+          p_tax_year: number
+          p_submitted_by: string
+          p_supersedes_source_record_id: string | null
+          p_fact: Json
+        }
+        Returns: string
+      }
+      insert_amended_reported_phase3_fact: {
+        Args: {
+          p_source_record_table:
+            | 'tax_businesses'
+            | 'tax_business_receipts'
+            | 'tax_business_expenses'
+            | 'tax_business_vehicles'
+            | 'tax_business_home_offices'
+            | 'tax_business_assets'
+          p_tax_profile_id: string
+          p_tax_year: number
+          p_submitted_by: string
+          p_supersedes_source_record_id: string
+          p_fact: Json
+        }
+        Returns: string
+      }
       save_planning_scenario_draft: {
         Args: {
           p_tax_profile_id: string
@@ -1932,6 +2579,72 @@ export interface Database {
           p_metadata?: Json
         }
         Returns: Database['public']['Tables']['tax_w2_records']['Row']
+      }
+      save_tax_w2_record_with_box8: {
+        Args: {
+          p_tax_profile_id: string
+          p_record_id: string | null
+          p_employer_id: string
+          p_employment_relationship_id: string
+          p_recipient: 'primary' | 'spouse'
+          p_reporting_status: 'original' | 'corrected_replacement'
+          p_corrects_w2_id: string | null
+          p_box1_federal_taxable_wages_cents: number
+          p_box2_federal_income_tax_withheld_cents: number
+          p_box3_social_security_wages_cents: number
+          p_box4_social_security_tax_withheld_cents: number
+          p_box5_medicare_wages_cents: number
+          p_box6_medicare_tax_withheld_cents: number
+          p_box7_social_security_tips_cents: number
+          p_box8_allocated_tips_cents: number | null
+          p_compensation_lines: Json
+          p_supplemental_withholding_method: 'aggregate' | 'flat_rate' | 'other' | null
+          p_data_source: 'user_entered' | 'document_extracted' | 'estimated' | 'imported'
+          p_source_document_reference: string | null
+          p_metadata?: Json
+        }
+        Returns: Database['public']['Tables']['tax_w2_records']['Row']
+      }
+      save_tax_w2_record_with_box8_and_rrta: {
+        Args: {
+          p_tax_profile_id: string
+          p_record_id: string | null
+          p_employer_id: string
+          p_employment_relationship_id: string
+          p_recipient: string
+          p_reporting_status: string
+          p_corrects_w2_id: string | null
+          p_box1_federal_taxable_wages_cents: number
+          p_box2_federal_income_tax_withheld_cents: number
+          p_box3_social_security_wages_cents: number
+          p_box4_social_security_tax_withheld_cents: number
+          p_box5_medicare_wages_cents: number
+          p_box6_medicare_tax_withheld_cents: number
+          p_box7_social_security_tips_cents: number
+          p_box8_allocated_tips_cents: number | null
+          p_box14_rrta_compensation_cents: number | null
+          p_box14_additional_medicare_tax_withheld_cents: number | null
+          p_compensation_lines: Json
+          p_supplemental_withholding_method: string | null
+          p_data_source: string
+          p_source_document_reference: string | null
+          p_metadata?: Json
+        }
+        Returns: Database['public']['Tables']['tax_w2_records']['Row']
+      }
+      save_tax_form_4137_recipient_facts: {
+        Args: {
+          p_tax_profile_id: string
+          p_records: Json
+        }
+        Returns: Database['public']['Tables']['tax_form_4137_recipient_facts']['Row'][]
+      }
+      save_tax_form_8919_recipient_facts: {
+        Args: {
+          p_tax_profile_id: string
+          p_records: Json
+        }
+        Returns: Database['public']['Tables']['tax_form_8919_recipient_facts']['Row'][]
       }
       can_access_business_entity: {
         Args: { entity_id: string }

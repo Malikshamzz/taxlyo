@@ -128,8 +128,14 @@ export function getTaxProfileFromIntelligenceProfile(
     profile.stateResidency.periods[0];
   const entity = profile.business.businesses[0];
   const incomeTypes = Array.from(new Set(persistedFacts.facts.incomeSources.map((source) => source.incomeType)));
+  const hasFederalIncomeWithholding = persistedFacts.facts.incomeSources.some(
+    (source) => (source.federalTaxWithheldCents ?? 0) > 0,
+  );
   const warnings = [
     `Persisted fact adapter ${persistedFacts.contractVersion} retained ${persistedFacts.facts.incomeSources.length} income record(s)${incomeTypes.length ? ` (${incomeTypes.join(", ")})` : ""} in cents and kept their classifications. The review-only facts were not sent to the legacy calculator.`,
+    ...(hasFederalIncomeWithholding
+      ? ['Income withholding facts are present in persisted data, but they were not applied as Form 1040 payments because the source forms have not been reconciled.']
+      : []),
     ...persistedFacts.releaseBlockers,
     ...(phase345Review
       ? [

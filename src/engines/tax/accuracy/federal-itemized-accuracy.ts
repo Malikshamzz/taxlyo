@@ -7,6 +7,15 @@ import type {
 import { createDeterministicFingerprint, deepFreeze } from './integrity';
 import { createTaxRuleSetFingerprint } from './rule-registry';
 import { attachRetainedFederal2025SourceSnapshot } from './federal-source-snapshots-2025';
+import {
+  calculateFederalForm4952_2025,
+  type FederalForm4952Input2025,
+  type FederalForm4952WorksheetTrace2025,
+} from './federal-form-4952';
+import {
+  calculateFederalForm1040Line16TaxCents,
+  createFederalForm1040Line16TaxRuleEvidence,
+} from './federal-ordinary-income-engine';
 import type {
   TaxAuthorityCitation,
   TaxCalculationSupportAssessment,
@@ -22,7 +31,7 @@ import type {
 // ─── Engine identity ──────────────────────────────────────────────────────────
 
 export const FEDERAL_ITEMIZED_ACCURACY_ENGINE_ID = 'federal-itemized-accuracy-v1';
-export const FEDERAL_ITEMIZED_ACCURACY_ENGINE_VERSION = '1.2.6';
+export const FEDERAL_ITEMIZED_ACCURACY_ENGINE_VERSION = '1.2.9';
 export const FEDERAL_ITEMIZED_ACCURACY_TAX_YEAR = 2025 as const;
 export const SUPPORTED_FEDERAL_ITEMIZED_TAX_YEARS = [2024, 2025, 2026] as const;
 export type SupportedFederalItemizedTaxYear = SupportedFederalAdjustmentsTaxYear;
@@ -35,6 +44,15 @@ export type SupportedFederalItemizedTaxYear = SupportedFederalAdjustmentsTaxYear
  * release.
  */
 export const FEDERAL_ITEMIZED_ACCURACY_RELEASE_STATUS = 'blocked' as const;
+
+const FORM_1040_LINE16_TAX_RULE_EVIDENCE = createFederalForm1040Line16TaxRuleEvidence(
+  FEDERAL_ITEMIZED_ACCURACY_TAX_YEAR,
+  'federal.2025.itemized.form-1040-line16-tax',
+  ['federal.2025.itemized.taxable-income-propagation'],
+);
+if (!FORM_1040_LINE16_TAX_RULE_EVIDENCE) {
+  throw new Error('The retained 2025 Form 1040 line 16 rule and source authority are required for Phase 5 tracing.');
+}
 
 // ─── Sub-input types ──────────────────────────────────────────────────────────
 
@@ -341,6 +359,8 @@ export interface FederalItemizedAccuracyInput extends FederalAdjustmentsAccuracy
    */
   readonly hasRequiredNoncashForm8283?: boolean;
   readonly casualtyLosses?: readonly CasualtyLossInput[];
+  /** Line-based 2025 Form 4952 facts; aggregate investment-interest facts are retained as a legacy research path. */
+  readonly form4952?: FederalForm4952Input2025;
   readonly investmentInterest?: InvestmentInterestInput;
   readonly otherItemizedDeductions?: readonly OtherItemizedDeductionInput[];
   /** Unused investment interest from prior years carried forward to this return. */
@@ -426,6 +446,7 @@ export interface FederalItemizedAccuracyOutputs {
   readonly totalGrossIncomeCents: number;
   readonly adjustedGrossIncomeCents: number;
   readonly itemizedBreakdown: ItemizedDeductionBreakdown;
+  readonly form4952Worksheet?: FederalForm4952WorksheetTrace2025;
   readonly deductionSelection: DeductionSelectionTrace;
   readonly selectedDeductionCents: number;
   readonly qualifiedBusinessIncomeCents: number;
@@ -442,13 +463,13 @@ export interface FederalItemizedAccuracyOutputs {
   readonly qbiDeductionCents: number;
   readonly taxableIncomeBeforeQbiCents: number;
   readonly taxableIncomeCents: number;
-  readonly regularIncomeTaxBeforeCreditsCents: number;
+  readonly regularIncomeTaxBeforeCreditsCents: number | null;
   readonly selfEmploymentTaxCents: number;
   /**
    * The Phase 4 research CTC amount intentionally excluded from the Phase 5
    * liability calculation until Form 8812 is independently reconciled.
    */
-  readonly excludedUnreconciledChildTaxCreditCents: number;
+  readonly excludedUnreconciledChildTaxCreditCents: number | null;
   /**
    * The Phase 4 research EITC amount intentionally excluded from the Phase 5
    * payment calculation until the EIC worksheet is independently reconciled.
@@ -462,15 +483,15 @@ export interface FederalItemizedAccuracyOutputs {
   readonly finalLiabilityExcludesUnreconciledCredits: boolean;
   readonly childTaxCreditCents: number;
   readonly earnedIncomeCreditCents: number;
-  readonly federalIncomeTaxAfterCreditsCents: number;
+  readonly federalIncomeTaxAfterCreditsCents: number | null;
   readonly additionalMedicareTaxCents: number;
   readonly netInvestmentIncomeTaxCents: number;
-  readonly returnTaxCents: number;
+  readonly returnTaxCents: number | null;
   readonly totalWithholdingCents: number;
   readonly totalEstimatedPaymentsCents: number;
   readonly totalPaymentsCents: number;
-  readonly balanceDueCents: number;
-  readonly refundCents: number;
+  readonly balanceDueCents: number | null;
+  readonly refundCents: number | null;
 }
 
 export interface FederalItemizedAccuracyCalculation {
@@ -760,7 +781,8 @@ function itemizedResearchAuthorities(
 ): readonly TaxAuthorityCitation[] {
   return deepFreeze(authorities.map((authority) => {
     if (UNVERIFIED_ITEMIZED_AUTHORITY_IDS.has(authority.id)) {
-      const { contentSha256: _unverifiedDigest, ...unverifiedAuthority } = authority;
+      const unverifiedAuthority = { ...authority };
+      delete (unverifiedAuthority as { contentSha256?: string }).contentSha256;
       return attachRetainedFederal2025SourceSnapshot({
         ...unverifiedAuthority,
         sourceEvidenceStatus: 'unverified' as const,
@@ -774,7 +796,7 @@ function itemizedResearchAuthorities(
   }));
 }
 
-export const FEDERAL_ITEMIZED_AUTHORITIES: readonly TaxAuthorityCitation[] = itemizedResearchAuthorities([
+const FEDERAL_ITEMIZED_SOURCE_AUTHORITIES: readonly TaxAuthorityCitation[] = itemizedResearchAuthorities([
   {
     id: 'usc.26.63.taxable-income-defined',
     authorityType: 'us_code',
@@ -980,6 +1002,11 @@ export const FEDERAL_ITEMIZED_AUTHORITIES: readonly TaxAuthorityCitation[] = ite
   },
 ]);
 
+export const FEDERAL_ITEMIZED_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
+  ...FEDERAL_ITEMIZED_SOURCE_AUTHORITIES,
+  FORM_1040_LINE16_TAX_RULE_EVIDENCE.authority,
+]);
+
 // ─── Rule definitions ─────────────────────────────────────────────────────────
 
 function itemizedRuleId(suffix: string): string {
@@ -998,7 +1025,7 @@ function itemizedRule(
     jurisdiction: FEDERAL_JURISDICTION,
     effectiveStart: '2025-01-01',
     expirationDate: '2025-12-31',
-    version: '2025.2.7-research',
+    version: '2025.2.9-research',
     status: 'under_review',
     authorityIds,
     dependencies,
@@ -1018,10 +1045,11 @@ export const FEDERAL_ITEMIZED_2025_RULES: readonly TaxRuleDefinition[] = deepFre
   itemizedRule('charitable-carryover',       ['usc.26.170.charitable-contributions',     'irs.schedule-a-instructions.2025', 'irs.pub.526.charitable-contributions.2025'], ['federal.2025.itemized.charitable-agi-limits'], 'charitable-carryover-v1'),
   itemizedRule('casualty-tcja-disaster-gate',['usc.26.165.casualty-losses',              'irs.schedule-a-instructions.2025', 'irs.pub.547.casualty-losses.2025'], [], 'casualty-disaster-gate-v1'),
   itemizedRule('casualty-10pct-agi-floor',   ['usc.26.165.casualty-losses',              'irs.schedule-a-instructions.2025', 'irs.pub.547.casualty-losses.2025'], ['federal.2025.itemized.casualty-tcja-disaster-gate'], 'casualty-agi-floor-v1'),
-  itemizedRule('investment-interest-nii-limit',['usc.26.163d.investment-interest',       'irs.schedule-a-instructions.2025', 'irs.form.4952.investment-interest.2025', 'irs.pub.550.investment-income.2025'], [], 'investment-interest-nii-v1'),
+  itemizedRule('investment-interest-nii-limit',['usc.26.163d.investment-interest',       'irs.schedule-a-instructions.2025', 'irs.form.4952.investment-interest.2025', 'irs.pub.550.investment-income.2025'], [], 'form-4952-lines-1-through-8-v1'),
   itemizedRule('other-itemized-deduction-gate',['irs.schedule-a-instructions.2025'], [], 'other-itemized-gate-v1'),
   itemizedRule('standard-vs-itemized-selector',['usc.26.63.taxable-income-defined',      'irs.schedule-a-instructions.2025', 'irs.pub.501.standard-deduction.2025'], ['federal.2025.itemized.medical-7pct5-agi-floor', 'federal.2025.itemized.salt-annual-cap', 'federal.2025.itemized.mortgage-interest-tcja-limit', 'federal.2025.itemized.charitable-agi-limits', 'federal.2025.itemized.casualty-10pct-agi-floor', 'federal.2025.itemized.investment-interest-nii-limit', 'federal.2025.itemized.other-itemized-deduction-gate'], 'standard-vs-itemized-v3-fail-closed-eligibility-facts'),
   itemizedRule('taxable-income-propagation', ['usc.26.63.taxable-income-defined'],       ['federal.2025.itemized.standard-vs-itemized-selector'], 'taxable-income-propagation-v1'),
+  FORM_1040_LINE16_TAX_RULE_EVIDENCE.rule,
 ]);
 
 export const FEDERAL_ITEMIZED_2025_RULE_IDS = FEDERAL_ITEMIZED_2025_RULES.map((r) => r.id);
@@ -1035,7 +1063,7 @@ const FEDERAL_ITEMIZED_2025_AUTHORITIES = deepFreeze(
 );
 
 const PHASE5_PRERELEASE_REASONS = [
-  'Phase 5 has no independently checked-in, source-backed golden output locks; expected values are generated by the engine under test.',
+  'Phase 5 has only three independently checked-in, source-backed locks for narrow 2025 worksheet slices; the full scenario matrix has not been independently reviewed.',
   'The medical-floor, SALT-cap, mortgage-allocation, charitable-limitation, casualty-disaster-gate, and investment-interest engines require independent worksheet reconciliation before taxpayer use.',
   'Other Schedule A itemized-deduction categories are recorded only as excluded inputs; their line-specific eligibility and worksheets are not implemented.',
   'The standard-vs-itemized selector is a prototype; its interaction with QBI, AMT, and phased-out itemized deductions (pre-TCJA Pease) is not modeled.',
@@ -1044,7 +1072,7 @@ const PHASE5_PRERELEASE_REASONS = [
 
 export const FEDERAL_ITEMIZED_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFreeze({
   id: 'federal-itemized-accuracy-2025',
-  version: '2025.2.7-pre-release',
+  version: '2025.2.9-pre-release',
   status: 'draft',
   jurisdiction: FEDERAL_JURISDICTION,
   taxYear: 2025,
@@ -1069,14 +1097,14 @@ export const FEDERAL_ITEMIZED_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFr
   implementation: {
     module: '@/engines/tax/accuracy/federal-itemized-accuracy',
     exportName: 'calculateFederalItemizedAccuracy',
-    calculationRevision: '2025.2.7-pre-release',
+    calculationRevision: '2025.2.9-pre-release',
     precisionPolicy: 'integer cents for preliminary replay only; not an approved form-rounding policy',
   },
   testEvidence: {
     unitTests: ['tests/tax-phase5-itemized-deductions-accuracy.test.ts'],
     officialExamples: [],
     officialExamplesUnavailableReason: 'No independently calculated official worksheet examples are checked in.',
-    goldenScenarios: [],
+    goldenScenarios: ['PH5-GOLD-FORM4952-LINES-1-8-001'],
     crossYearTests: ['2024, 2025, 2026 standard deductions, SALT caps, and all limitation parameters'],
     worksheetTests: ['Schedule A Lines 1–28', 'Form 4952 Net Investment Income', 'Form 1040 Line 12'],
   },
@@ -1216,27 +1244,6 @@ function findUnsafeItemizedAggregate(input: FederalItemizedAccuracyInput): strin
   return overflowSource === undefined
     ? undefined
     : `Phase 5 itemized monetary facts exceed the safe aggregate integer-cent range while adding ${overflowSource}; no research arithmetic was performed.`;
-}
-
-function progressiveTax(
-  taxableIncomeCents: number,
-  filingStatus: FederalAdjustmentsFilingStatus,
-  params: ItemizedAnnualParams,
-): number {
-  if (taxableIncomeCents <= 0) return 0;
-  let remaining = taxableIncomeCents;
-  let previousCeiling = 0;
-  let tax = 0;
-  for (const bracket of params.rateSchedules[filingStatus]) {
-    if (remaining <= 0) break;
-    const width = bracket.ceilingCents === null ? remaining : bracket.ceilingCents - previousCeiling;
-    const amount = Math.min(remaining, width);
-    tax += calcPercent(amount, bracket.rateNumerator, bracket.rateDenominator);
-    remaining -= amount;
-    if (bracket.ceilingCents === null) break;
-    previousCeiling = bracket.ceilingCents;
-  }
-  return tax;
 }
 
 // ─── Per-category limitation engines ─────────────────────────────────────────
@@ -2239,7 +2246,7 @@ export function calculateFederalItemizedAccuracy(
   const totalWithholdingCents = phase4.outputs.totalWithholdingCents;
   const totalEstimatedPaymentsCents = phase4.outputs.totalEstimatedPaymentsCents;
 
-  const phase4AmountsUsedByPhase5: readonly [string, number][] = [
+  const phase4AmountsUsedByPhase5: readonly [string, number | null][] = [
     ['adjusted gross income', agiCents],
     ['total gross income', totalGrossIncomeCents],
     ['qualified business income', qualifiedBusinessIncomeCents],
@@ -2251,7 +2258,7 @@ export function calculateFederalItemizedAccuracy(
     ['withholding', totalWithholdingCents],
     ['estimated payments', totalEstimatedPaymentsCents],
   ];
-  const unsafePhase4Amount = phase4AmountsUsedByPhase5.find(([, value]) => !isSafeNonNegativeCents(value));
+  const unsafePhase4Amount = phase4AmountsUsedByPhase5.find(([, value]) => value !== null && !isSafeNonNegativeCents(value));
   if (unsafePhase4Amount) {
     return {
       status: 'unsupported',
@@ -2299,7 +2306,7 @@ export function calculateFederalItemizedAccuracy(
       || (input.creditFacts.qualifyingChildrenForEitc ?? 0) > 0
     );
   const finalLiabilityExcludesUnreconciledCredits = creditFactsMayAffectReturn
-    || phase4ChildTaxCreditCents > 0
+    || (phase4ChildTaxCreditCents ?? 0) > 0
     || phase4EarnedIncomeCreditCents > 0;
   const excludedUnreconciledChildTaxCreditCents = finalLiabilityExcludesUnreconciledCredits
     ? phase4ChildTaxCreditCents
@@ -2338,12 +2345,57 @@ export function calculateFederalItemizedAccuracy(
   const casualtyResult = calculateCasualtyDeduction(input.casualtyLosses, agiCents, params, blockers, warnings);
 
   // 8. Investment interest (IRC §163(d))
-  const investmentInterestResult = calculateInvestmentInterestDeduction(
-    input.investmentInterest,
-    input.priorYearInvestmentInterestCarryforwardCents ?? 0,
-    blockers,
-    warnings,
-  );
+  const form4952Result = input.form4952
+    ? calculateFederalForm4952_2025(input.form4952)
+    : null;
+  let investmentInterestResult: InvestmentInterestResult;
+  if (input.form4952) {
+    if (!form4952Result?.calculation) {
+      blockers.push(...(form4952Result?.blockers ?? ['Form 4952 line facts are unavailable.']));
+      investmentInterestResult = {
+        investmentInterestPaidCents: 0,
+        investmentInterestPriorCarryforwardCents: 0,
+        investmentInterestNetInvestmentIncomeCents: 0,
+        deductibleInvestmentInterestCents: 0,
+        investmentInterestCarryforwardCents: 0,
+      };
+    } else {
+      const lineAmount = (line: FederalForm4952WorksheetTrace2025['lines'][number]['line']) =>
+        form4952Result.calculation!.lines.find((entry) => entry.line === line)?.amountCents ?? 0;
+      const conflictingAggregate = input.investmentInterest !== undefined
+        && (input.investmentInterest.interestPaidCents !== lineAmount('1')
+          || input.investmentInterest.netInvestmentIncomeCents !== lineAmount('6')
+          || input.investmentInterest.form4952ComputationVerified === false);
+      const conflictingCarryforward = input.priorYearInvestmentInterestCarryforwardCents !== undefined
+        && input.priorYearInvestmentInterestCarryforwardCents !== lineAmount('2');
+      if (conflictingAggregate || conflictingCarryforward) {
+        blockers.push('Separate aggregate investment-interest facts conflict with the reported Form 4952 line 1, line 2, or line 6 values; no Form 4952 deduction is propagated.');
+        investmentInterestResult = {
+          investmentInterestPaidCents: 0,
+          investmentInterestPriorCarryforwardCents: 0,
+          investmentInterestNetInvestmentIncomeCents: 0,
+          deductibleInvestmentInterestCents: 0,
+          investmentInterestCarryforwardCents: 0,
+        };
+      } else {
+        blockers.push('Form 4952 line arithmetic is calculated from reported subtotals only; investment-interest eligibility, source completeness, income and expense classification, election validity, and carryforward support remain unverified.');
+        investmentInterestResult = {
+          investmentInterestPaidCents: lineAmount('1'),
+          investmentInterestPriorCarryforwardCents: lineAmount('2'),
+          investmentInterestNetInvestmentIncomeCents: lineAmount('6'),
+          deductibleInvestmentInterestCents: lineAmount('8'),
+          investmentInterestCarryforwardCents: lineAmount('7'),
+        };
+      }
+    }
+  } else {
+    investmentInterestResult = calculateInvestmentInterestDeduction(
+      input.investmentInterest,
+      input.priorYearInvestmentInterestCarryforwardCents ?? 0,
+      blockers,
+      warnings,
+    );
+  }
 
   // 9. Other entered itemized deductions are tracked explicitly and excluded
   // until their own line-specific rule package and worksheet exist.
@@ -2563,17 +2615,31 @@ export function calculateFederalItemizedAccuracy(
 
   const taxableIncomeCents = Math.max(0, taxableIncomeBeforeQbiCents - qbiDeductionCents);
 
-  // 15. Regular income tax (recomputed with Phase 5 taxable income)
-  const regularIncomeTaxBeforeCreditsCents = progressiveTax(taxableIncomeCents, input.filingStatus, params);
+  // 15. Form 1040 line 16 (recomputed with Phase 5 taxable income). The
+  // preferential-income worksheet is explicitly blocked above; positive 2026
+  // taxable income remains unavailable until final instructions are issued.
+  const hasPreferentialIncome = (input.longTermCapitalGainCents ?? 0) > 0
+    || (input.qualifiedDividendCents ?? 0) > 0;
+  const line16TaxCents = hasPreferentialIncome
+    ? undefined
+    : calculateFederalForm1040Line16TaxCents(taxableIncomeCents, input.filingStatus, input.taxYear);
+  if (line16TaxCents === undefined && !hasPreferentialIncome) {
+    blockers.push('The IRS has published only draft 2026 Form 1040 tax-table materials; final 2026 instructions are required before calculating line 16 for positive taxable income.');
+  }
+  const regularIncomeTaxBeforeCreditsCents = line16TaxCents ?? null;
 
   // 16. Credits and liability (non-deduction-dependent values from Phase 4)
-  const federalIncomeTaxAfterCreditsCents = Math.max(0, regularIncomeTaxBeforeCreditsCents - childTaxCreditCents);
-  const returnTaxCents = federalIncomeTaxAfterCreditsCents + selfEmploymentTaxCents + additionalMedicareTaxCents + netInvestmentIncomeTaxCents;
+  const federalIncomeTaxAfterCreditsCents = regularIncomeTaxBeforeCreditsCents === null
+    ? null
+    : Math.max(0, regularIncomeTaxBeforeCreditsCents - childTaxCreditCents);
+  const returnTaxCents = federalIncomeTaxAfterCreditsCents === null
+    ? null
+    : federalIncomeTaxAfterCreditsCents + selfEmploymentTaxCents + additionalMedicareTaxCents + netInvestmentIncomeTaxCents;
 
   // 17. Payments, balance, refund
   const totalPaymentsCents = totalWithholdingCents + totalEstimatedPaymentsCents + earnedIncomeCreditCents;
-  const balanceDueCents = Math.max(0, returnTaxCents - totalPaymentsCents);
-  const refundCents = Math.max(0, totalPaymentsCents - returnTaxCents);
+  const balanceDueCents = returnTaxCents === null ? null : Math.max(0, returnTaxCents - totalPaymentsCents);
+  const refundCents = returnTaxCents === null ? null : Math.max(0, totalPaymentsCents - returnTaxCents);
 
   // ── Build output objects ──
 
@@ -2602,6 +2668,7 @@ export function calculateFederalItemizedAccuracy(
     totalGrossIncomeCents,
     adjustedGrossIncomeCents: agiCents,
     itemizedBreakdown,
+    ...(form4952Result?.calculation ? { form4952Worksheet: form4952Result.calculation } : {}),
     deductionSelection,
     selectedDeductionCents,
     qualifiedBusinessIncomeCents,
@@ -2650,6 +2717,10 @@ export function assessFederalItemizedAccuracySupport(
 
 // ─── Trace builder ────────────────────────────────────────────────────────────
 
+function optionalMoneyTrace(key: string, label: string, amountCents: number | null): readonly TaxTraceValue[] {
+  return amountCents === null ? [] : [{ key, label, amountCents }];
+}
+
 function createItemizedTrace(
   input: FederalItemizedAccuracyInput,
   outputs: FederalItemizedAccuracyOutputs,
@@ -2681,6 +2752,16 @@ function createItemizedTrace(
     { key: 'deductibleCharitable',      label: 'Schedule A Line 14 Charitable',       amountCents: outputs.itemizedBreakdown.deductibleCharitableCents },
     { key: 'charitableCarryover',       label: 'Schedule A Charitable Carryover',     amountCents: outputs.itemizedBreakdown.charitableCarryoverCents },
     { key: 'deductibleCasualty',        label: 'Schedule A Line 15 Casualty',         amountCents: outputs.itemizedBreakdown.deductibleCasualtyCents },
+    ...(outputs.form4952Worksheet?.lines.map(({ line, amountCents }) => ({
+      key: `form4952Line${line.replace(/[^a-zA-Z0-9]/g, '')}`,
+      label: `Form 4952 Line ${line}`,
+      amountCents,
+    })) ?? []),
+    ...(outputs.form4952Worksheet ? [{
+      key: 'form4952ScheduleDTaxWorksheetLine4',
+      label: 'Schedule D Tax Worksheet Line 4 from Form 4952 line 4e or dotted-line election',
+      amountCents: outputs.form4952Worksheet.scheduleDTaxWorksheetLine4Cents,
+    }] : []),
     { key: 'deductibleInvInterest',     label: 'Schedule A Line 9 Inv. Interest',     amountCents: outputs.itemizedBreakdown.deductibleInvestmentInterestCents },
     { key: 'excludedOtherItemized',     label: 'Excluded Other Itemized Amounts',     amountCents: outputs.itemizedBreakdown.excludedOtherItemizedCents },
     { key: 'totalAllowedItemized',      label: 'Schedule A Line 17 Total Itemized',   amountCents: outputs.itemizedBreakdown.totalAllowedItemizedCents },
@@ -2700,16 +2781,17 @@ function createItemizedTrace(
         : 'Form 1040 Line 15 Taxable Income',
       amountCents: outputs.taxableIncomeCents,
     },
-    { key: 'excludedUnreconciledCtc',   label: 'Excluded Unreconciled CTC Research Amount', amountCents: outputs.excludedUnreconciledChildTaxCreditCents },
+    ...optionalMoneyTrace('form1040Line16Tax', 'Form 1040 Line 16 Income Tax', outputs.regularIncomeTaxBeforeCreditsCents),
+    ...optionalMoneyTrace('excludedUnreconciledCtc', 'Excluded Unreconciled CTC Research Amount', outputs.excludedUnreconciledChildTaxCreditCents),
     { key: 'excludedUnreconciledEitc',  label: 'Excluded Unreconciled EITC Research Amount', amountCents: outputs.excludedUnreconciledEarnedIncomeCreditCents },
     { key: 'finalLiabilityIncomplete',  label: 'Final Liability Excludes Unreconciled Credits', displayValue: outputs.finalLiabilityExcludesUnreconciledCredits },
-    {
-      key: 'returnTax',
-      label: outputs.finalLiabilityExcludesUnreconciledCredits || outputs.taxableIncomeExcludesUnreconciledQbiDeduction
+    ...optionalMoneyTrace(
+      'returnTax',
+      outputs.finalLiabilityExcludesUnreconciledCredits || outputs.taxableIncomeExcludesUnreconciledQbiDeduction
         ? 'Research Return Tax Before Unreconciled QBI and/or Credits'
         : 'Form 1040 Line 24 Total Tax',
-      amountCents: outputs.returnTaxCents,
-    },
+      outputs.returnTaxCents,
+    ),
   ];
 
   return {
@@ -2737,7 +2819,7 @@ export const federalItemizedAccuracyScenarioEngine: TaxScenarioEngine = {
     const calc = calculateFederalItemizedAccuracy(input);
     // TaxScenarioEngine is a release-facing boundary.  Research arithmetic is
     // intentionally unavailable here while the package is unsupported.
-    if (calc.status !== 'supported') {
+    if (calc.status !== 'supported' || calc.outputs.returnTaxCents === null || calc.outputs.balanceDueCents === null || calc.outputs.refundCents === null) {
       return {
         status: 'unsupported',
         outputs: {},

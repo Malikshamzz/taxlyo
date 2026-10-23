@@ -54,6 +54,7 @@ export const adminNav: NavItem[] = [
   { title: 'Tax Engine', href: '/ms-admin/tax-engine', icon: Calculator },
   { title: 'Dataset Governance', href: '/ms-admin/datasets', icon: FileCode },
   { title: 'Tax Accuracy', href: '/ms-admin/accuracy', icon: ShieldCheck },
+  { title: 'Tax Source Reviews', href: '/ms-admin/tax-reviews', icon: ShieldCheck },
   { title: 'IRS Data', href: '/ms-admin/irs', icon: FileCode },
   { title: 'State Rules', href: '/ms-admin/states', icon: Map },
   { title: 'AI Governance', href: '/ms-admin/ai-governance', icon: Activity },

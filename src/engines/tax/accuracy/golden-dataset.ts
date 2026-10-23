@@ -43,6 +43,9 @@ function createFederalWageScenario(
     'usc.26.62.adjusted-gross-income',
     'usc.26.63.taxable-income',
     `irs.rev-proc.${taxYear}.inflation-adjustments`,
+    ...(taxYear === 2024 || taxYear === 2025
+      ? [`irs.form-1040-instructions.${taxYear}`]
+      : []),
   ] as const;
   const draft: FederalGoldenScenarioDraft = {
     id,
@@ -166,44 +169,23 @@ function createZeroIncomeScenario(fixtureFingerprint: string): FederalGoldenScen
 export const TAX_ACCURACY_GOLDEN_SCENARIOS: readonly FederalGoldenScenario[] = deepFreeze([
   createFederalWageScenario(
     'FED-SC-0001',
-    2026,
+    2025,
     {
-      standardDeduction: 16100,
-      taxableIncome: 58900,
-      federalIncomeTax: 7670,
+      standardDeduction: 15750,
+      taxableIncome: 59250,
+      federalIncomeTax: 7955,
     },
     {
       layer: 'unit',
       scenarioClass: 'normal',
       domain: 'federal-income-tax',
-      tags: ['w2', 'single', 'standard-deduction', 'phase-0-baseline'],
+      tags: ['w2', 'single', 'standard-deduction', 'phase-0-baseline', 'form-1040-tax-table'],
     },
     {
       dimension: 'ordinary income',
       relation: 'normal',
     },
-    'fnv1a-32:626390d1',
-  ),
-  createFederalWageScenario(
-    'FED-CY-0001-2025',
-    2025,
-    {
-      standardDeduction: 15750,
-      taxableIncome: 59250,
-      federalIncomeTax: 7949,
-    },
-    {
-      layer: 'engine',
-      scenarioClass: 'normal',
-      domain: 'federal-income-tax',
-      tags: ['cross-year', 'w2', 'single', 'standard-deduction'],
-    },
-    {
-      dimension: 'tax year',
-      relation: 'normal',
-      referenceValue: '2025',
-    },
-    'fnv1a-32:d42cf074',
+    'fnv1a-32:30c5ec17',
   ),
   createFederalWageScenario(
     'FED-CY-0001-2024',
@@ -211,7 +193,7 @@ export const TAX_ACCURACY_GOLDEN_SCENARIOS: readonly FederalGoldenScenario[] = d
     {
       standardDeduction: 14600,
       taxableIncome: 60400,
-      federalIncomeTax: 8341,
+      federalIncomeTax: 8347,
     },
     {
       layer: 'engine',
@@ -224,9 +206,9 @@ export const TAX_ACCURACY_GOLDEN_SCENARIOS: readonly FederalGoldenScenario[] = d
       relation: 'normal',
       referenceValue: '2024',
     },
-    'fnv1a-32:9f99971d',
+    'fnv1a-32:eb0ea30a',
   ),
-  createZeroIncomeScenario('fnv1a-32:800f2575'),
+  createZeroIncomeScenario('fnv1a-32:deaef760'),
 ]);
 
 /**

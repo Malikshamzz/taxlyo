@@ -1,0 +1,12 @@
+{
+  "canonicalSectionUrl": "https://uscode.house.gov/us/usc/119-121/t26/s2/",
+  "downloadUrl": "https://uscode.house.gov/download/releasepoints/us/pl/119/121/htm_usc26%40119-121.zip",
+  "releasePoint": "Public Law 119-121",
+  "currentThrough": "2026-10-09",
+  "retrievedAt": "2026-10-23",
+  "downloadSha256": "78fe5a9d12a979b0c7251ca9d0a224ece6714a94063a63618179ec5db927c0a6",
+  "titleHtmlEntry": "PRELIMusc26.htm",
+  "extraction": "Byte-exact section fragment from documentid 26_2 through its first field-end:notes marker",
+  "sectionSha256": "60634bdfbb11974312259f66b53c576746e413fd3e095cf5d2005991837f864d",
+  "sectionBytes": 17285
+}

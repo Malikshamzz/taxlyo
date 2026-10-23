@@ -1,0 +1,1187 @@
+import { deepFreeze } from '@/engines/tax/accuracy/integrity';
+import type { FederalScheduleCAccuracyInput } from '@/engines/tax/accuracy/federal-schedule-c-accuracy';
+import type { FederalScheduleCCogsWorksheet2025Input } from '@/engines/tax/accuracy/federal-schedule-c-cogs-worksheet-2025';
+import type { FederalAdjustmentsAccuracyInput } from '@/engines/tax/accuracy/federal-adjustments-accuracy';
+import type { FederalItemizedAccuracyInput } from '@/engines/tax/accuracy/federal-itemized-accuracy';
+
+const PRIMARY_ZERO_SCHEDULE_SE_COORDINATION = [{
+  recipient: 'primary' as const,
+  churchEmployeeIncomeCents: 0,
+  churchEmployeeIncomeReconciliationVerified: true,
+  form4137Filed: false,
+  form4137Line10SocialSecurityTipsCents: 0,
+  form8919Filed: false,
+  form8919Line10SocialSecurityWagesCents: 0,
+  railroadTier1CompensationCents: 0,
+  reconciliationVerified: true,
+}];
+
+const JOINT_ZERO_SCHEDULE_SE_COORDINATION = [
+  ...PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+  {
+    recipient: 'spouse' as const,
+    churchEmployeeIncomeCents: 0,
+    churchEmployeeIncomeReconciliationVerified: true,
+    form4137Filed: false,
+    form4137Line10SocialSecurityTipsCents: 0,
+    form8919Filed: false,
+    form8919Line10SocialSecurityWagesCents: 0,
+    railroadTier1CompensationCents: 0,
+    reconciliationVerified: true,
+  },
+];
+
+export const PHASE3_2025_SCHEDULE_C_PART_III_COGS_WORKSHEET_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-C-PART-III-COGS-001',
+  sourceAuthorities: [{
+    id: 'irs.schedule-c-form.2025',
+    sha256: 'ddf401dbe060467d39f90ad2abf645df1de31512821a150dc68a3882bbf19716',
+    locator: 'Schedule C Part III lines 35–42: line 36 purchases less personal-use withdrawals; line 40 adds lines 35–39; line 42 subtracts line 41.',
+  }, {
+    id: 'irs.schedule-c-instructions.2025',
+    sha256: 'b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6',
+    locator: '2025 Schedule C Part III lines 33–42 and line F instructions on inventory/accounting method scope.',
+  }],
+  derivation: 'Line 36 is $8,200 less $320 of personal-use withdrawals, or $7,880. Line 40 is $10,500 + $7,880 + $4,400 + $2,600 + $1,100 = $26,480. Line 42 is $26,480 less $13,000 ending inventory = $13,480. The result is only a reported-input worksheet candidate and remains review-only.',
+  input: {
+    taxYear: 2025,
+    returnForm: '1040',
+    inventoryValuationMethod: 'cost',
+    otherInventoryValuationMethodExplanation: null,
+    quantitiesCostsOrValuationsChanged: false,
+    quantitiesCostsOrValuationsChangeExplanation: null,
+    inventoryAccountingMethodChanged: false,
+    beginningInventoryCents: 1_050_000,
+    priorYearEndingInventoryCents: 1_050_000,
+    priorYearEndingInventoryNotApplicableReason: null,
+    beginningInventoryDifferenceExplanation: null,
+    purchasesCents: 820_000,
+    personalUseWithdrawalsCents: 32_000,
+    costOfLaborCents: 440_000,
+    laborIncludesTaxpayerServices: false,
+    materialsAndSuppliesCents: 260_000,
+    otherCostsCents: 110_000,
+    endingInventoryCents: 1_300_000,
+  } satisfies FederalScheduleCCogsWorksheet2025Input,
+  expected: {
+    candidateLine42Cents: 1_348_000,
+    lineValues: {
+      line35BeginningInventoryCents: 1_050_000,
+      line36PurchasesLessPersonalUseWithdrawalsCents: 788_000,
+      line37CostOfLaborCents: 440_000,
+      line38MaterialsAndSuppliesCents: 260_000,
+      line39OtherCostsCents: 110_000,
+      line40TotalCents: 2_648_000,
+      line41EndingInventoryCents: 1_300_000,
+      line42CostOfGoodsSoldCents: 1_348_000,
+    },
+  },
+});
+
+const w2 = {
+  id: 'golden-w2',
+  employerId: 'golden-employer',
+  recipient: 'primary' as const,
+  box1FederalTaxableWagesCents: 6_000_000,
+  box2FederalIncomeTaxWithheldCents: 600_000,
+  box3SocialSecurityWagesCents: 6_000_000,
+  box4SocialSecurityTaxWithheldCents: 372_000,
+  box5MedicareWagesCents: 6_000_000,
+  box6MedicareTaxWithheldCents: 87_000,
+  box7SocialSecurityTipsCents: 0,
+};
+
+export const PHASE3_2025_INDEPENDENT_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-C-1099NEC-001',
+  sourceAuthorities: [{
+    id: 'irs.schedule-c-instructions.2025',
+    sha256: 'b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6',
+    locator: '2025 Instructions for Schedule C, Part I line 1 and line 31',
+  }],
+  derivation: 'Form 1099-NEC box 1 reports $60,000 of business income. Schedule C line 1 includes the reported amount. With no returns, allowances, cost of goods sold, or business expenses, gross income and line 31 net profit are both $60,000.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    businesses: [{
+      businessId: 'golden-business',
+      businessName: 'Golden Sole Proprietor',
+      recipient: 'primary',
+      receiptsReconciliation: { costOfGoodsSoldCents: 0, costOfGoodsSoldReconciliationVerified: true, otherBusinessIncomeCents: 0, otherBusinessIncomeReconciliationVerified: true },
+      forms1099Nec: [{
+        id: 'golden-1099-nec',
+        payerName: 'Golden Client',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 6_000_000,
+      }],
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    totalGrossBusinessReceiptsCents: 6_000_000,
+    totalNetGrossIncomeCents: 6_000_000,
+    totalAllowedBusinessExpensesCents: 0,
+    netScheduleCIncomeCents: 6_000_000,
+  },
+});
+
+export const PHASE3_2025_CORRECTED_1099_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-CORRECTED-1099NEC-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.form-1099-misc-nec-instructions.2025',
+      sha256: '372a0f683aa10650889d4ddcbe96b33bc0998ab31fdbf6e36d2262e3f1542dce',
+      locator: 'Instructions for Forms 1099-MISC and 1099-NEC, corrections to previously filed forms',
+    },
+    {
+      id: 'irs.general-information-return-instructions.2025',
+      sha256: '2d7a099cc478c328bed26aa2fcd36854da4c4e8c8d869d0f01ab99def274af42',
+      locator: 'General Instructions, Part H — correction procedures for information returns',
+    },
+    {
+      id: 'irs.schedule-c-instructions.2025',
+      sha256: 'b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6',
+      locator: 'Schedule C line 1, gross receipts or sales',
+    },
+  ],
+  derivation: 'The payer’s corrected Form 1099-NEC replaces the original $60,000 Box 1 amount with $55,000. The corrected amount is included once on Schedule C line 1, and with no returns, allowances, COGS, or expenses, gross income and line 31 net profit are $55,000.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    businesses: [{
+      businessId: 'golden-business',
+      businessName: 'Golden Sole Proprietor',
+      recipient: 'primary',
+      receiptsReconciliation: { costOfGoodsSoldCents: 0, costOfGoodsSoldReconciliationVerified: true, otherBusinessIncomeCents: 0, otherBusinessIncomeReconciliationVerified: true },
+      forms1099Nec: [
+        {
+          id: 'golden-1099-nec-original',
+          payerName: 'Golden Client',
+          recipient: 'primary',
+          reportingStatus: 'original',
+          box1NonemployeeCompensationCents: 6_000_000,
+        },
+        {
+          id: 'golden-1099-nec-corrected',
+          payerName: 'Golden Client',
+          recipient: 'primary',
+          reportingStatus: 'corrected_replacement',
+          correctsFormId: 'golden-1099-nec-original',
+          box1NonemployeeCompensationCents: 5_500_000,
+        },
+      ],
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    totalGrossBusinessReceiptsCents: 5_500_000,
+    totalNetGrossIncomeCents: 5_500_000,
+    totalAllowedBusinessExpensesCents: 0,
+    netScheduleCIncomeCents: 5_500_000,
+  },
+});
+
+export const PHASE3_2025_RETURNS_ALLOWANCES_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-C-RETURNS-ALLOWANCES-001',
+  sourceAuthorities: [{
+    id: 'irs.schedule-c-instructions.2025',
+    sha256: 'b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6',
+    locator: 'Schedule C lines 1–3, 5, 7, and 31; line 2 sales returns and allowances are entered as a positive amount',
+  }],
+  derivation: 'The taxpayer ledger and Form 1099-NEC each report $50,000 gross sales. With $2,500 of customer returns and allowances, line 3 is $47,500. With no cost of goods sold, other business income, or expenses, Schedule C lines 5, 7, and 31 are each $47,500.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    businesses: [{
+      businessId: 'golden-returns-business',
+      businessName: 'Golden Returns Sole Proprietor',
+      recipient: 'primary',
+      forms1099Nec: [{
+        id: 'golden-returns-1099-nec',
+        payerName: 'Golden Customer',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 5_000_000,
+      }],
+      receiptsReconciliation: {
+        costOfGoodsSoldCents: 0,
+        costOfGoodsSoldReconciliationVerified: true,
+        otherBusinessIncomeCents: 0,
+        otherBusinessIncomeReconciliationVerified: true,
+        grossReceiptsPerTaxpayerLedgerCents: 5_000_000,
+        customerRefundsCents: 250_000,
+      },
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    totalGrossBusinessReceiptsCents: 5_000_000,
+    totalReturnsAndAllowancesCents: 250_000,
+    totalNetGrossIncomeCents: 4_750_000,
+    netScheduleCIncomeCents: 4_750_000,
+  },
+});
+
+export const PHASE3_2025_COGS_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-C-COST-OF-GOODS-SOLD-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-c-form.2025',
+      sha256: 'ddf401dbe060467d39f90ad2abf645df1de31512821a150dc68a3882bbf19716',
+      locator: 'Schedule C Part I lines 3–7; line 4 cost of goods sold from Part III line 42 is subtracted from line 3 to arrive at gross profit on line 5.',
+    },
+    {
+      id: 'irs.schedule-c-instructions.2025',
+      sha256: 'b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6',
+      locator: 'Schedule C Part III, line 42; cost of goods sold carries to Part I line 4.',
+    },
+  ],
+  derivation: 'The business reports $50,000 of gross receipts, $2,500 of returns and allowances, and a separately verified $12,500 Part III line 42 cost-of-goods-sold amount. Schedule C line 3 is $47,500; line 4 is $12,500; line 5 is $35,000. With no other business income on line 6 or expenses, line 7 gross income and line 31 net profit are each $35,000.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    businesses: [{
+      businessId: 'golden-cogs-business',
+      businessName: 'Golden Inventory Business',
+      recipient: 'primary',
+      forms1099Nec: [{
+        id: 'golden-cogs-1099-nec',
+        payerName: 'Golden Customer',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 5_000_000,
+      }],
+      receiptsReconciliation: {
+        grossReceiptsPerTaxpayerLedgerCents: 5_000_000,
+        customerRefundsCents: 250_000,
+        costOfGoodsSoldCents: 1_250_000,
+        costOfGoodsSoldReconciliationVerified: true,
+        otherBusinessIncomeCents: 0,
+        otherBusinessIncomeReconciliationVerified: true,
+      },
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    totalGrossBusinessReceiptsCents: 5_000_000,
+    totalReturnsAndAllowancesCents: 250_000,
+    totalNetSalesReceiptsCents: 4_750_000,
+    totalCostOfGoodsSoldCents: 1_250_000,
+    totalGrossProfitCents: 3_500_000,
+    totalNetGrossIncomeCents: 3_500_000,
+    totalScheduleCProfitCents: 3_500_000,
+    totalScheduleCLossCents: 0,
+    netScheduleCIncomeCents: 3_500_000,
+  },
+});
+
+export const PHASE3_2025_1099_MISC_LINE6_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-C-1099-MISC-BOX3-LINE6-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.form-1099-misc.2025',
+      sha256: 'a56d3bc3b224eb38ab4b85c793beed7eeafa4efa278a4833ac53918f746340be',
+      locator: '2025 Form 1099-MISC instructions to recipient for Box 3: if the amount is trade or business income, report it on Schedule C or F.',
+    },
+    {
+      id: 'irs.schedule-c-instructions.2025',
+      sha256: 'b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6',
+      locator: 'Schedule C Part I line 6: report business income not reported elsewhere in Part I; line 7 adds lines 5 and 6.',
+    },
+    {
+      id: 'irs.schedule-c-form.2025',
+      sha256: 'ddf401dbe060467d39f90ad2abf645df1de31512821a150dc68a3882bbf19716',
+      locator: 'Schedule C Part I lines 5–7; gross income on line 7 is lines 5 plus 6.',
+    },
+  ],
+  derivation: 'The taxpayer receives $2,500 in Form 1099-MISC box 3 and verified facts establish that it is trade or business income. There are no line 1 receipts, cost of goods sold, other line 6 amounts, or expenses. The box 3 amount belongs on Schedule C line 6; lines 5 and 7 are $0 and $2,500 respectively, and line 31 net profit is $2,500.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    businesses: [{
+      businessId: 'golden-misc-line6-business',
+      businessName: 'Golden Other Business Income Activity',
+      recipient: 'primary',
+      forms1099Misc: [{
+        id: 'golden-misc-line6-form',
+        payerName: 'Golden Publisher',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box3OtherIncomeCents: 250_000,
+        isBusinessTradeIncome: true,
+        businessIncomeClassificationVerified: true,
+      }],
+      receiptsReconciliation: {
+        grossReceiptsPerTaxpayerLedgerCents: 0,
+        costOfGoodsSoldCents: 0,
+        costOfGoodsSoldReconciliationVerified: true,
+        otherBusinessIncomeCents: 0,
+        otherBusinessIncomeReconciliationVerified: true,
+      },
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    totalGrossBusinessReceiptsCents: 0,
+    totalReturnsAndAllowancesCents: 0,
+    totalNetSalesReceiptsCents: 0,
+    totalCostOfGoodsSoldCents: 0,
+    totalGrossProfitCents: 0,
+    totalOtherBusinessIncomeCents: 250_000,
+    totalNetGrossIncomeCents: 250_000,
+    totalScheduleCProfitCents: 250_000,
+    totalScheduleCLossCents: 0,
+    netScheduleCIncomeCents: 250_000,
+  },
+});
+
+export const PHASE3_2025_COGS_EXCEEDS_NET_SALES_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-C-COGS-EXCEEDS-NET-SALES-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-c-form.2025',
+      sha256: 'ddf401dbe060467d39f90ad2abf645df1de31512821a150dc68a3882bbf19716',
+      locator: 'Schedule C Part I lines 3–5: line 5 subtracts line 4 cost of goods sold from line 3 and carries the resulting gross profit or loss.',
+    },
+    {
+      id: 'irs.schedule-c-instructions.2025',
+      sha256: 'b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6',
+      locator: 'Schedule C Part I, line 5 gross profit computation and line 7 gross income carry-forward.',
+    },
+  ],
+  derivation: 'The business reports $1,000 gross receipts, no returns, and a separately verified $1,500 Part III line 42 cost-of-goods-sold amount. Line 3 is $1,000; line 4 is $1,500; line 5 is a $500 gross loss. With no other business income or expenses, lines 7 and 31 are also a $500 loss.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    businesses: [{
+      businessId: 'golden-cogs-loss-business',
+      businessName: 'Golden Inventory Loss Business',
+      recipient: 'primary',
+      forms1099Nec: [{
+        id: 'golden-cogs-loss-1099-nec',
+        payerName: 'Golden Customer',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 100_000,
+      }],
+      receiptsReconciliation: {
+        grossReceiptsPerTaxpayerLedgerCents: 100_000,
+        costOfGoodsSoldCents: 150_000,
+        costOfGoodsSoldReconciliationVerified: true,
+        otherBusinessIncomeCents: 0,
+        otherBusinessIncomeReconciliationVerified: true,
+      },
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    totalGrossBusinessReceiptsCents: 100_000,
+    totalNetSalesReceiptsCents: 100_000,
+    totalCostOfGoodsSoldCents: 150_000,
+    totalGrossProfitCents: -50_000,
+    totalNetGrossIncomeCents: -50_000,
+    totalScheduleCProfitCents: 0,
+    totalScheduleCLossCents: 50_000,
+    netScheduleCIncomeCents: -50_000,
+  },
+});
+
+export const PHASE3_2025_SCHEDULE_SE_WAGE_BASE_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-SE-W2-WAGE-BASE-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-se-form.2025',
+      sha256: '05bc2b3e1dfca65d8c6fc6d652af4fa3736e953c6575d6e9f82590484677d347',
+      locator: 'Schedule SE lines 6 through 13, including the $176,100 wage base and W-2 wage coordination',
+    },
+    {
+      id: 'irs.schedule-se-instructions.2025',
+      sha256: 'ea9e3120706f9d5e21ce1c6cbec256b5e2e2bf02c44759773d9236462cf4d800',
+      locator: '2025 Instructions for Schedule SE, maximum income subject to Social Security tax and Schedule SE line instructions',
+    },
+  ],
+  derivation: 'A $50,000 Schedule C line 31 profit gives $46,175 net earnings at 92.35%. With $150,000 of Form W-2 box 3 wages, $26,100 of the 2025 Social Security wage base remains: OASDI is $3,236.40, Medicare is $1,339.08 at cent precision, total SE tax is $4,575.48, and the half-tax deduction is $2,287.74. This checks the cent-precision intermediate arithmetic only; whole-dollar form-line rounding and complete Form 1040 reconciliation remain unreleased.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    w2Records: [{
+      id: 'golden-w2-wage-base',
+      employerId: 'golden-w2-employer',
+      recipient: 'primary',
+      box1FederalTaxableWagesCents: 15_000_000,
+      box2FederalIncomeTaxWithheldCents: 1_500_000,
+      box3SocialSecurityWagesCents: 15_000_000,
+      box4SocialSecurityTaxWithheldCents: 930_000,
+      box5MedicareWagesCents: 15_000_000,
+      box6MedicareTaxWithheldCents: 217_500,
+      box7SocialSecurityTipsCents: 0,
+    }],
+    businesses: [{
+      businessId: 'golden-wage-base-business',
+      businessName: 'Golden Wage Base Sole Proprietor',
+      recipient: 'primary',
+      receiptsReconciliation: { costOfGoodsSoldCents: 0, costOfGoodsSoldReconciliationVerified: true, otherBusinessIncomeCents: 0, otherBusinessIncomeReconciliationVerified: true },
+      forms1099Nec: [{
+        id: 'golden-wage-base-1099-nec',
+        payerName: 'Golden Client',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 5_000_000,
+      }],
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    netScheduleCIncomeCents: 5_000_000,
+    selfEmploymentNetEarningsCents: 4_617_500,
+    selfEmploymentOasdiTaxCents: 323_640,
+    selfEmploymentMedicareTaxCents: 133_908,
+    totalSelfEmploymentTaxCents: 457_548,
+    deductibleHalfSelfEmploymentTaxCents: 228_774,
+  },
+});
+
+export const PHASE3_2025_SPOUSE_SE_WAGE_BASE_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-SE-SPOUSE-WAGE-BASE-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-se-form.2025',
+      sha256: '05bc2b3e1dfca65d8c6fc6d652af4fa3736e953c6575d6e9f82590484677d347',
+      locator: 'Schedule SE lines 2, 4a, and 7–13, including line 8a W-2 wage coordination',
+    },
+    {
+      id: 'irs.schedule-se-instructions.2025',
+      sha256: 'ea9e3120706f9d5e21ce1c6cbec256b5e2e2bf02c44759773d9236462cf4d800',
+      locator: '2025 Instructions for Schedule SE, Joint Returns: each spouse with self-employment income files a separate Schedule SE',
+    },
+    {
+      id: 'irs.w2-w3-instructions.2025',
+      sha256: 'bfecbc99720cc8fbedb50f6e698ac1f6fa758dbfa5df775715446b7cc30bae2b',
+      locator: '2025 General Instructions for Forms W-2 and W-3, Form W-2 box 3 Social Security wages',
+    },
+  ],
+  derivation: 'The primary spouse has $176,100 in Form W-2 box 3 wages, exhausting that spouse’s 2025 Social Security wage base. The other spouse has $50,000 of Schedule C line 31 profit and no W-2 Social Security wages. That spouse separately computes line 4a net earnings of $46,175, line 9 remaining wage base of $176,100, line 10 OASDI tax of $5,725.70, line 11 Medicare tax of $1,339.08, line 12 total SE tax of $7,064.78, and line 13 half-tax deduction of $3,532.39. The primary spouse’s wages do not consume the self-employed spouse’s wage base. These are cent-precision intermediate results; complete form rounding and return reconciliation remain unreleased.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: JOINT_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'married_jointly',
+    primaryHasValidEmploymentSsn: true,
+    spouseHasValidEmploymentSsn: true,
+    w2Records: [{
+      id: 'golden-primary-w2-full-wage-base',
+      employerId: 'golden-primary-employer',
+      recipient: 'primary',
+      box1FederalTaxableWagesCents: 17_610_000,
+      box2FederalIncomeTaxWithheldCents: 1_500_000,
+      box3SocialSecurityWagesCents: 17_610_000,
+      box4SocialSecurityTaxWithheldCents: 1_091_820,
+      box5MedicareWagesCents: 17_610_000,
+      box6MedicareTaxWithheldCents: 2_553_450,
+      box7SocialSecurityTipsCents: 0,
+    }],
+    businesses: [{
+      businessId: 'golden-spouse-wage-base-business',
+      businessName: 'Golden Spouse Sole Proprietor',
+      recipient: 'spouse',
+      receiptsReconciliation: { costOfGoodsSoldCents: 0, costOfGoodsSoldReconciliationVerified: true, otherBusinessIncomeCents: 0, otherBusinessIncomeReconciliationVerified: true },
+      forms1099Nec: [{
+        id: 'golden-spouse-wage-base-1099-nec',
+        payerName: 'Golden Spouse Client',
+        recipient: 'spouse',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 5_000_000,
+      }],
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    netScheduleCIncomeCents: 5_000_000,
+    selfEmploymentNetEarningsCents: 4_617_500,
+    selfEmploymentOasdiTaxCents: 572_570,
+    selfEmploymentMedicareTaxCents: 133_908,
+    totalSelfEmploymentTaxCents: 706_478,
+    deductibleHalfSelfEmploymentTaxCents: 353_239,
+    selfEmploymentByRecipient: [
+      {
+        recipient: 'primary',
+        scheduleCProfitOrLossCents: 0,
+        socialSecurityWagesCents: 17_610_000,
+        netEarningsCents: 0,
+        netEarningsSubjectToSelfEmploymentTaxCents: 0,
+        remainingSocialSecurityWageBaseCents: 0,
+        oasdiTaxCents: 0,
+        medicareTaxCents: 0,
+        totalSelfEmploymentTaxCents: 0,
+        deductibleHalfSelfEmploymentTaxCents: 0,
+      },
+      {
+        recipient: 'spouse',
+        scheduleCProfitOrLossCents: 5_000_000,
+        socialSecurityWagesCents: 0,
+        netEarningsCents: 4_617_500,
+        netEarningsSubjectToSelfEmploymentTaxCents: 4_617_500,
+        remainingSocialSecurityWageBaseCents: 17_610_000,
+        oasdiTaxCents: 572_570,
+        medicareTaxCents: 133_908,
+        totalSelfEmploymentTaxCents: 706_478,
+        deductibleHalfSelfEmploymentTaxCents: 353_239,
+      },
+    ],
+  },
+});
+
+export const PHASE3_2025_SCHEDULE_SE_BOX7_TIPS_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-SE-W2-BOX7-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-se-form.2025',
+      sha256: '05bc2b3e1dfca65d8c6fc6d652af4fa3736e953c6575d6e9f82590484677d347',
+      locator: 'Schedule SE lines 8a–13: add W-2 box 3 wages and box 7 Social Security tips before applying the remaining wage base',
+    },
+    {
+      id: 'irs.schedule-se-instructions.2025',
+      sha256: 'ea9e3120706f9d5e21ce1c6cbec256b5e2e2bf02c44759773d9236462cf4d800',
+      locator: '2025 Instructions for Schedule SE, lines 8a–10 and 2025 Social Security wage-base coordination',
+    },
+    {
+      id: 'irs.w2-w3-instructions.2025',
+      sha256: 'bfecbc99720cc8fbedb50f6e698ac1f6fa758dbfa5df775715446b7cc30bae2b',
+      locator: 'Form W-2 boxes 3 and 7: Social Security wages and separately reported Social Security tips',
+    },
+  ],
+  derivation: 'The worker has $150,000 of Form W-2 box 3 wages and $10,000 of separately reported box 7 Social Security tips. Schedule SE line 8a is $160,000, leaving $16,100 of the $176,100 2025 wage base. A separate $50,000 Schedule C profit produces $46,175 line 6 net earnings, $1,996.40 line 10 OASDI tax, $1,339.08 line 11 Medicare tax, $3,335.48 line 12 total SE tax, and a $1,667.74 line 13 half-tax deduction. Values retain cents as permitted by the 2025 Form 1040 instructions; full return reconciliation remains incomplete.',
+  input: {
+    taxYear: 2025,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    w2Records: [{
+      id: 'golden-box7-w2',
+      employerId: 'golden-box7-employer',
+      recipient: 'primary',
+      box1FederalTaxableWagesCents: 16_000_000,
+      box2FederalIncomeTaxWithheldCents: 1_500_000,
+      box3SocialSecurityWagesCents: 15_000_000,
+      box4SocialSecurityTaxWithheldCents: 992_000,
+      box5MedicareWagesCents: 16_000_000,
+      box6MedicareTaxWithheldCents: 232_000,
+      box7SocialSecurityTipsCents: 1_000_000,
+    }],
+    businesses: [{
+      businessId: 'golden-box7-business',
+      businessName: 'Golden Box 7 Sole Proprietor',
+      recipient: 'primary',
+      receiptsReconciliation: { costOfGoodsSoldCents: 0, costOfGoodsSoldReconciliationVerified: true, otherBusinessIncomeCents: 0, otherBusinessIncomeReconciliationVerified: true },
+      forms1099Nec: [{
+        id: 'golden-box7-1099-nec',
+        payerName: 'Golden Box 7 Client',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 5_000_000,
+      }],
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    selfEmploymentNetEarningsCents: 4_617_500,
+    selfEmploymentOasdiTaxCents: 199_640,
+    selfEmploymentMedicareTaxCents: 133_908,
+    totalSelfEmploymentTaxCents: 333_548,
+    deductibleHalfSelfEmploymentTaxCents: 166_774,
+  },
+});
+
+export const PHASE3_2025_SCHEDULE_SE_FORM4137_FORM8919_RRTA_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-SE-FORM4137-FORM8919-RRTA-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-se-form.2025',
+      sha256: '05bc2b3e1dfca65d8c6fc6d652af4fa3736e953c6575d6e9f82590484677d347',
+      locator: 'Schedule SE lines 7–13: line 8a W-2 box 3/7 and RRTA Tier 1 compensation, lines 8b–8c Form 4137/8919 line 10, line 8d sum, and line 9 remaining wage base',
+    },
+    {
+      id: 'irs.form-4137.2025',
+      sha256: 'f2f7a8220e10c98e1aa0fee4bdb83a8ece8c2c97449208b2a8f9be0189bcb438',
+      locator: 'Form 4137 lines 7–10: 2025 Social Security wage base, W-2 box 3/7 and RRTA compensation on line 8, remaining wage base on line 9, and line 10 as the smaller amount',
+    },
+    {
+      id: 'irs.form-8919.2025',
+      sha256: '84102b12172602529533516ffe3b557794fb1b7453e97f9427a4d3e557f4003e',
+      locator: 'Form 8919 lines 7–10: W-2 box 3/7, RRTA compensation, and Form 4137 line 10 feed line 8; line 10 is the smaller of Form 8919 line 6 wages or remaining line 9 wage base',
+    },
+    {
+      id: 'irs.w2-w3-instructions.2025',
+      sha256: 'bfecbc99720cc8fbedb50f6e698ac1f6fa758dbfa5df775715446b7cc30bae2b',
+      locator: '2025 General Instructions for Forms W-2 and W-3, railroad employers: W-2 box 14 reports RRTA compensation separately from FICA boxes 3–7',
+    },
+  ],
+  derivation: 'A single taxpayer has $140,000 of W-2 Social Security wages, $16,100 of verified railroad Tier 1 compensation, $10,000 from completed Form 4137 line 10, and $10,000 from completed Form 8919 line 10. Schedule SE line 8a is $156,100, line 8b is $10,000, line 8c is $10,000, and line 8d is exactly $176,100, leaving $0 on line 9. A $50,000 Schedule C profit produces $46,175 of line 6 net earnings, $0 line 10 OASDI, $1,339.08 line 11 Medicare tax, $1,339.08 total SE tax, and $669.54 half-tax deduction. The wage-base amount is source-line reconciled; Form 4137/8919 income and tax and other Form 8959 effects remain outside this lock.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    w2Records: [{
+      id: 'golden-nonw2-wage-coordination-w2',
+      employerId: 'golden-nonw2-wage-coordination-employer',
+      recipient: 'primary',
+      box1FederalTaxableWagesCents: 14_000_000,
+      box2FederalIncomeTaxWithheldCents: 1_400_000,
+      box3SocialSecurityWagesCents: 14_000_000,
+      box4SocialSecurityTaxWithheldCents: 868_000,
+      box5MedicareWagesCents: 14_000_000,
+      box6MedicareTaxWithheldCents: 203_000,
+      box7SocialSecurityTipsCents: 0,
+    }],
+    scheduleSeWageCoordinationByRecipient: [{
+      recipient: 'primary',
+      churchEmployeeIncomeCents: 0,
+      churchEmployeeIncomeReconciliationVerified: true,
+      form4137Filed: true,
+      form4137Line10SocialSecurityTipsCents: 1_000_000,
+      form8919Filed: true,
+      form8919Line10SocialSecurityWagesCents: 1_000_000,
+      railroadTier1CompensationCents: 1_610_000,
+      reconciliationVerified: true,
+    }],
+    businesses: [{
+      businessId: 'golden-nonw2-wage-coordination-business',
+      businessName: 'Golden Wage Coordination Sole Proprietor',
+      recipient: 'primary',
+      receiptsReconciliation: {
+        costOfGoodsSoldCents: 0,
+        costOfGoodsSoldReconciliationVerified: true,
+        otherBusinessIncomeCents: 0,
+        otherBusinessIncomeReconciliationVerified: true,
+      },
+      forms1099Nec: [{
+        id: 'golden-nonw2-wage-coordination-1099-nec',
+        payerName: 'Golden Wage Coordination Client',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 5_000_000,
+      }],
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    selfEmploymentNetEarningsCents: 4_617_500,
+    selfEmploymentOasdiTaxCents: 0,
+    selfEmploymentMedicareTaxCents: 133_908,
+    totalSelfEmploymentTaxCents: 133_908,
+    deductibleHalfSelfEmploymentTaxCents: 66_954,
+    selfEmploymentByRecipient: [{
+      recipient: 'primary',
+      scheduleCProfitOrLossCents: 5_000_000,
+      socialSecurityWagesCents: 14_000_000,
+      railroadTier1CompensationCents: 1_610_000,
+      scheduleSeLine8aCents: 15_610_000,
+      form4137Line10SocialSecurityTipsCents: 1_000_000,
+      form8919Line10SocialSecurityWagesCents: 1_000_000,
+      scheduleSeLine8dCents: 17_610_000,
+      netEarningsCents: 4_617_500,
+      netEarningsSubjectToSelfEmploymentTaxCents: 4_617_500,
+      remainingSocialSecurityWageBaseCents: 0,
+      oasdiTaxCents: 0,
+      medicareTaxCents: 133_908,
+      totalSelfEmploymentTaxCents: 133_908,
+      deductibleHalfSelfEmploymentTaxCents: 66_954,
+    }],
+  },
+});
+
+export const PHASE3_2025_SCHEDULE_SE_NONFARM_OPTIONAL_METHOD_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-SE-NONFARM-OPTIONAL-METHOD-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-se-form.2025',
+      sha256: '05bc2b3e1dfca65d8c6fc6d652af4fa3736e953c6575d6e9f82590484677d347',
+      locator: 'Schedule SE lines 2, 4a–4c, 6, and Part II lines 14–17',
+    },
+    {
+      id: 'irs.schedule-se-instructions.2025',
+      sha256: 'ea9e3120706f9d5e21ce1c6cbec256b5e2e2bf02c44759773d9236462cf4d800',
+      locator: 'Schedule SE instructions, optional method eligibility, prior-year earnings test, and five-use limit',
+    },
+  ],
+  derivation: 'The taxpayer elects the 2025 nonfarm optional method with $10,000 Schedule C line 7 gross nonfarm income and $6,000 line 31 net nonfarm profit. Net profit is less than $7,840 and less than 72.189% of gross income ($7,218.90). Verified actual self-employment earnings were at least $400 in two of the prior three tax years, and four prior nonfarm optional-method uses leave a fifth use. Schedule SE skips line 2, so lines 3 and 4a are $0; line 16 is $7,240; line 17 is two-thirds of $10,000 rounded to $6,666.67; line 4c and line 6 are $6,666.67. With no W-2 or other Social Security wages, line 10 is $826.67, line 11 is $193.33, line 12 is $1,020, and line 13 is $510.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    scheduleSeOptionalMethodElections: [{
+      recipient: 'primary',
+      method: 'nonfarm',
+      electionReconciliationVerified: true,
+      scheduleCOnlyIncomeScopeVerified: true,
+      priorThreeTaxYearsEarnings: [
+        { taxYear: 2022, actualNetEarningsCents: 40_000, reconciliationVerified: true },
+        { taxYear: 2023, actualNetEarningsCents: 45_000, reconciliationVerified: true },
+        { taxYear: 2024, actualNetEarningsCents: 39_999, reconciliationVerified: true },
+      ],
+      priorNonfarmOptionalMethodYearsUsed: 4,
+      usageHistoryVerified: true,
+    }],
+    businesses: [{
+      businessId: 'golden-nonfarm-optional-business',
+      businessName: 'Golden Nonfarm Optional Method Sole Proprietor',
+      recipient: 'primary',
+      receiptsReconciliation: {
+        costOfGoodsSoldCents: 0,
+        costOfGoodsSoldReconciliationVerified: true,
+        otherBusinessIncomeCents: 0,
+        otherBusinessIncomeReconciliationVerified: true,
+      },
+      forms1099Nec: [{
+        id: 'golden-nonfarm-optional-1099-nec',
+        payerName: 'Golden Nonfarm Optional Method Client',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 1_000_000,
+      }],
+      expenses: [{
+        id: 'golden-nonfarm-optional-expense',
+        category: 'software_subscription',
+        grossAmountCents: 400_000,
+        businessUsePercent: 100,
+        documentationVerified: true,
+      }],
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    netScheduleCIncomeCents: 600_000,
+    selfEmploymentNetEarningsCents: 666_667,
+    selfEmploymentOasdiTaxCents: 82_667,
+    selfEmploymentMedicareTaxCents: 19_333,
+    totalSelfEmploymentTaxCents: 102_000,
+    deductibleHalfSelfEmploymentTaxCents: 51_000,
+    selfEmploymentByRecipient: [{
+      recipient: 'primary',
+      scheduleCProfitOrLossCents: 600_000,
+      scheduleSeLine2Cents: 0,
+      netEarningsCents: 0,
+      optionalMethodNetEarningsCents: 666_667,
+      scheduleSeLine4cCents: 666_667,
+      scheduleSeOptionalMethodLine16Cents: 724_000,
+      scheduleSeOptionalMethodLine17Cents: 666_667,
+      netEarningsSubjectToSelfEmploymentTaxCents: 666_667,
+      oasdiTaxCents: 82_667,
+      medicareTaxCents: 19_333,
+      totalSelfEmploymentTaxCents: 102_000,
+      deductibleHalfSelfEmploymentTaxCents: 51_000,
+    }],
+  },
+});
+
+export const PHASE3_2025_SCHEDULE_SE_CHURCH_EMPLOYEE_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-SE-CHURCH-EMPLOYEE-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-se-form.2025',
+      sha256: '05bc2b3e1dfca65d8c6fc6d652af4fa3736e953c6575d6e9f82590484677d347',
+      locator: 'Schedule SE lines 4c–6: church-employee exception below $400, line 5a W-2 income, line 5b 92.35%/$100 floor, and line 6 sum',
+    },
+    {
+      id: 'irs.schedule-se-instructions.2025',
+      sha256: 'ea9e3120706f9d5e21ce1c6cbec256b5e2e2bf02c44759773d9236462cf4d800',
+      locator: 'Who Must File, Employees of Churches, and the only-church-employee-income Schedule SE instructions',
+    },
+  ],
+  derivation: 'A reviewed 2025 Form W-2 has $20,000 of church-employee income in box 1 and no Social Security wages or Medicare wages because the church employer has an exemption certificate. With no other self-employment income, Schedule SE line 4c is zero; the church-employee exception allows continuing to line 5a. Line 5a is $20,000, line 5b is 92.35% ($18,470), line 6 is $18,470, line 10 OASDI is $2,290.28, line 11 Medicare is $535.63, line 12 SE tax is $2,825.91, and line 13 half-tax deduction is $1,412.96. Form/W-2 classification, withholding, Form 8959, and downstream return reconciliation remain outside this lock.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    scheduleSeWageCoordinationByRecipient: [{
+      recipient: 'primary',
+      churchEmployeeIncomeCents: 2_000_000,
+      churchEmployeeIncomeReconciliationVerified: true,
+      form4137Filed: false,
+      form4137Line10SocialSecurityTipsCents: 0,
+      form8919Filed: false,
+      form8919Line10SocialSecurityWagesCents: 0,
+      railroadTier1CompensationCents: 0,
+      reconciliationVerified: true,
+    }],
+    w2Records: [{
+      id: 'golden-church-employee-w2',
+      employerId: 'golden-church-employer',
+      recipient: 'primary',
+      box1FederalTaxableWagesCents: 2_000_000,
+      box2FederalIncomeTaxWithheldCents: 0,
+      box3SocialSecurityWagesCents: 0,
+      box4SocialSecurityTaxWithheldCents: 0,
+      box5MedicareWagesCents: 0,
+      box6MedicareTaxWithheldCents: 0,
+      box7SocialSecurityTipsCents: 0,
+    }],
+    businesses: [],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    selfEmploymentNetEarningsCents: 1_847_000,
+    selfEmploymentOasdiTaxCents: 229_028,
+    selfEmploymentMedicareTaxCents: 53_563,
+    totalSelfEmploymentTaxCents: 282_591,
+    deductibleHalfSelfEmploymentTaxCents: 141_296,
+    selfEmploymentByRecipient: [{
+      recipient: 'primary',
+      scheduleSeLine2Cents: 0,
+      scheduleSeLine4cCents: 0,
+      scheduleSeLine5aCents: 2_000_000,
+      scheduleSeLine5bCents: 1_847_000,
+      scheduleSeLine6Cents: 1_847_000,
+      scheduleSeLine8aCents: 0,
+      remainingSocialSecurityWageBaseCents: 17_610_000,
+      oasdiTaxCents: 229_028,
+      medicareTaxCents: 53_563,
+      totalSelfEmploymentTaxCents: 282_591,
+      deductibleHalfSelfEmploymentTaxCents: 141_296,
+    }],
+  },
+});
+
+export const PHASE3_2025_SCHEDULE_SE_FARM_OPTIONAL_METHOD_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-SE-FARM-OPTIONAL-METHOD-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-se-form.2025',
+      sha256: '05bc2b3e1dfca65d8c6fc6d652af4fa3736e953c6575d6e9f82590484677d347',
+      locator: 'Schedule SE lines 1a–1b skip instruction; lines 4b–4c and farm optional-method lines 14–15',
+    },
+    {
+      id: 'irs.schedule-se-instructions.2025',
+      sha256: 'ea9e3120706f9d5e21ce1c6cbec256b5e2e2bf02c44759773d9236462cf4d800',
+      locator: 'Farm optional-method gross-income/net-profit eligibility, line 1b adjustment, and two-thirds calculation capped at $7,240',
+    },
+    {
+      id: 'irs.schedule-f-form.2025',
+      sha256: 'c6f7f19e1a4f5729515b2ac4604a06e0c2215043fdf94ad0f914f76396d7ec09',
+      locator: 'Schedule F lines 9 and 34 as Schedule SE farm optional-method inputs',
+    },
+    {
+      id: 'irs.schedule-f-instructions.2025',
+      sha256: '857bfefc9895a944b2f0094f229a59ab49e8a7395b9fad18ce85387a2e65ece2',
+      locator: '2025 Schedule F line 9 gross farm income and line 34 net farm profit sources',
+    },
+  ],
+  derivation: 'Reviewed 2025 Schedule F line 9 gross farm income is $10,860 and line 34 net profit is $5,000; there are no Conservation Reserve Program payments reported on Schedule SE line 1b. The first farm-method eligibility test is met because gross farm income is not more than $10,860. Schedule SE line 15 is two-thirds of $10,860, or $7,240, and line 4b carries $7,240. The farm optional method skips lines 1a and 1b; with no Schedule C line 2 income, line 4a is zero, line 4c/line 6 are $7,240, OASDI is $897.76, Medicare is $209.96, SE tax is $1,107.72, and the half-tax deduction is $553.86. Schedule F income and its effect on Form 1040/QBI/credits remain outside this calculation lock.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    scheduleSeOptionalMethodElections: [{
+      recipient: 'primary',
+      method: 'farm',
+      electionReconciliationVerified: true,
+      farmOptionalMethodFacts: {
+        scheduleFLine9GrossIncomeCents: 1_086_000,
+        scheduleFLine34NetProfitCents: 500_000,
+        scheduleSeLine1bConservationReservePaymentsCents: 0,
+        scheduleFLineReconciliationVerified: true,
+        scheduleFOnlyFarmIncomeScopeVerified: true,
+      },
+    }],
+    businesses: [],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    selfEmploymentNetEarningsCents: 724_000,
+    selfEmploymentOasdiTaxCents: 89_776,
+    selfEmploymentMedicareTaxCents: 20_996,
+    totalSelfEmploymentTaxCents: 110_772,
+    deductibleHalfSelfEmploymentTaxCents: 55_386,
+    selfEmploymentByRecipient: [{
+      recipient: 'primary',
+      scheduleSeLine1aCents: 0,
+      scheduleSeLine1bCents: 0,
+      scheduleSeLine2Cents: 0,
+      netEarningsCents: 0,
+      optionalMethodNetEarningsCents: 724_000,
+      scheduleSeLine4cCents: 724_000,
+      scheduleSeOptionalMethodLine15Cents: 724_000,
+      scheduleSeOptionalMethodLine16Cents: 0,
+      scheduleSeOptionalMethodLine17Cents: 0,
+      scheduleSeLine6Cents: 724_000,
+      oasdiTaxCents: 89_776,
+      medicareTaxCents: 20_996,
+      totalSelfEmploymentTaxCents: 110_772,
+      deductibleHalfSelfEmploymentTaxCents: 55_386,
+    }],
+  },
+});
+
+export const PHASE3_2025_SCHEDULE_SE_COMBINED_OPTIONAL_METHOD_GOLDEN = deepFreeze({
+  id: 'PH3-GOLD-SCHEDULE-SE-FARM-NONFARM-OPTIONAL-METHOD-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-se-form.2025',
+      sha256: '05bc2b3e1dfca65d8c6fc6d652af4fa3736e953c6575d6e9f82590484677d347',
+      locator: 'Schedule SE lines 1a–1b and 2 skip instructions; lines 4b–4c and optional-method lines 14–17',
+    },
+    {
+      id: 'irs.schedule-se-instructions.2025',
+      sha256: 'ea9e3120706f9d5e21ce1c6cbec256b5e2e2bf02c44759773d9236462cf4d800',
+      locator: 'Farm and nonfarm optional-method eligibility, two-thirds calculations, shared $7,240 cap, and actual nonfarm earnings minimum',
+    },
+    {
+      id: 'irs.schedule-f-form.2025',
+      sha256: 'c6f7f19e1a4f5729515b2ac4604a06e0c2215043fdf94ad0f914f76396d7ec09',
+      locator: 'Schedule F lines 9 and 34 as Schedule SE farm optional-method inputs',
+    },
+    {
+      id: 'irs.schedule-f-instructions.2025',
+      sha256: '857bfefc9895a944b2f0094f229a59ab49e8a7395b9fad18ce85387a2e65ece2',
+      locator: '2025 Schedule F line 9 gross farm income and line 34 net farm profit sources',
+    },
+    {
+      id: 'irs.schedule-c-form.2025',
+      sha256: 'ddf401dbe060467d39f90ad2abf645df1de31512821a150dc68a3882bbf19716',
+      locator: 'Schedule C lines 7 and 31 as nonfarm optional-method gross-income and net-profit inputs',
+    },
+    {
+      id: 'irs.schedule-c-instructions.2025',
+      sha256: 'b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6',
+      locator: 'Schedule C line 7 gross nonfarm income and line 31 net profit definitions for Schedule SE lines 16–17',
+    },
+  ],
+  derivation: 'Reviewed Schedule F line 9 gross farm income of $3,000 and line 34 net profit of $2,000 qualify for the farm optional method because gross farm income is at or below $10,860. Schedule SE line 15 is two-thirds of $3,000, or $2,000. Schedule C line 7 gross nonfarm income of $10,000 and line 31 net profit of $5,000 meet the nonfarm tests; actual nonfarm net earnings are $4,617.50. Line 16 is the remaining shared limit, $7,240 less line 15 $2,000 = $5,240. Two-thirds of $10,000 is more than $5,240, so line 17 is $5,240, which remains at least actual nonfarm earnings. The method skips lines 1a, 1b, and 2; line 4b is lines 15 + 17 ($7,240), line 4c/6 are $7,240, line 10 is $897.76, line 11 is $209.96, line 12 is $1,107.72, and line 13 is $553.86. Schedule F/1040 income and its QBI/credit effects remain outside this lock.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    scheduleSeWageCoordinationByRecipient: PRIMARY_ZERO_SCHEDULE_SE_COORDINATION,
+    scheduleSeOptionalMethodElections: [{
+      recipient: 'primary',
+      method: 'both',
+      electionReconciliationVerified: true,
+      scheduleCOnlyIncomeScopeVerified: true,
+      farmOptionalMethodFacts: {
+        scheduleFLine9GrossIncomeCents: 300_000,
+        scheduleFLine34NetProfitCents: 200_000,
+        scheduleSeLine1bConservationReservePaymentsCents: 0,
+        scheduleFLineReconciliationVerified: true,
+        scheduleFOnlyFarmIncomeScopeVerified: true,
+      },
+      priorThreeTaxYearsEarnings: [
+        { taxYear: 2022, actualNetEarningsCents: 40_000, reconciliationVerified: true },
+        { taxYear: 2023, actualNetEarningsCents: 0, reconciliationVerified: true },
+        { taxYear: 2024, actualNetEarningsCents: 40_000, reconciliationVerified: true },
+      ],
+      priorNonfarmOptionalMethodYearsUsed: 0,
+      usageHistoryVerified: true,
+    }],
+    businesses: [{
+      businessId: 'golden-combined-optional-method-business',
+      businessName: 'Golden Combined Optional Method Sole Proprietor',
+      recipient: 'primary',
+      receiptsReconciliation: {
+        costOfGoodsSoldCents: 0,
+        costOfGoodsSoldReconciliationVerified: true,
+        otherBusinessIncomeCents: 0,
+        otherBusinessIncomeReconciliationVerified: true,
+      },
+      forms1099Nec: [{
+        id: 'golden-combined-optional-method-1099-nec',
+        payerName: 'Golden Combined Optional Method Client',
+        recipient: 'primary',
+        reportingStatus: 'original',
+        box1NonemployeeCompensationCents: 1_000_000,
+      }],
+      expenses: [{
+        id: 'golden-combined-optional-method-expense',
+        category: 'software_subscription',
+        grossAmountCents: 500_000,
+        businessUsePercent: 100,
+        documentationVerified: true,
+      }],
+    }],
+  } satisfies FederalScheduleCAccuracyInput,
+  expected: {
+    netScheduleCIncomeCents: 500_000,
+    selfEmploymentNetEarningsCents: 724_000,
+    selfEmploymentOasdiTaxCents: 89_776,
+    selfEmploymentMedicareTaxCents: 20_996,
+    totalSelfEmploymentTaxCents: 110_772,
+    deductibleHalfSelfEmploymentTaxCents: 55_386,
+    selfEmploymentByRecipient: [{
+      recipient: 'primary',
+      scheduleSeLine1aCents: 0,
+      scheduleSeLine1bCents: 0,
+      scheduleSeLine2Cents: 0,
+      netEarningsCents: 0,
+      optionalMethodNetEarningsCents: 724_000,
+      scheduleSeLine4cCents: 724_000,
+      scheduleSeOptionalMethodLine15Cents: 200_000,
+      scheduleSeOptionalMethodLine16Cents: 524_000,
+      scheduleSeOptionalMethodLine17Cents: 524_000,
+      scheduleSeLine6Cents: 724_000,
+      farmOptionalMethodFacts: {
+        scheduleFLine9GrossIncomeCents: 300_000,
+        scheduleFLine34NetProfitCents: 200_000,
+        scheduleSeLine1bConservationReservePaymentsCents: 0,
+        scheduleFLineReconciliationVerified: true,
+        scheduleFOnlyFarmIncomeScopeVerified: true,
+      },
+      oasdiTaxCents: 89_776,
+      medicareTaxCents: 20_996,
+      totalSelfEmploymentTaxCents: 110_772,
+      deductibleHalfSelfEmploymentTaxCents: 55_386,
+    }],
+  },
+});
+
+export const PHASE4_2025_INDEPENDENT_GOLDEN = deepFreeze({
+  id: 'PH4-GOLD-EDUCATOR-ADJUSTMENT-001',
+  sourceAuthorities: [{
+    id: 'irs.form-1040-instructions.2025',
+    sha256: '482e9c487c608f1bbeaceef35bc3c0933e8b35443cfff447e4279d590468364a',
+    locator: '2025 Instructions for Form 1040, Schedule 1, Part II, line 11 — Educator Expenses',
+  }],
+  derivation: 'An eligible single educator has $500 of verified qualified, unreimbursed classroom expenses and meets the 900-hour test. The 2025 Schedule 1 line 11 deduction is capped at $300, reducing $60,000 wages and gross income by $300 to $59,700 AGI.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    w2Records: [w2],
+    educatorExpenses: [{
+      id: 'golden-educator-expense',
+      recipient: 'primary',
+      qualifiedExpensesCents: 50_000,
+      meetsK12HoursRequirement: true,
+    }],
+  } satisfies FederalAdjustmentsAccuracyInput,
+  expected: {
+    totalGrossIncomeCents: 6_000_000,
+    deductibleEducatorExpensesCents: 30_000,
+    totalAdjustmentsCents: 30_000,
+    adjustedGrossIncomeCents: 5_970_000,
+  },
+});
+
+export const PHASE4_2025_HSA_GOLDEN = deepFreeze({
+  id: 'PH4-GOLD-HSA-SELF-ONLY-CAP-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.form-8889-instructions.2025',
+      sha256: 'da6f2f588b06f3f44cc7177883ce6496dc1bb247d84bc068a79277822410cb0f',
+      locator: 'Form 8889 Part I lines 2–13; self-only annual limit, employer contribution offset, and deductible line 13 amount',
+    },
+    {
+      id: 'irs.rev-proc.2024-40.2025-adjustments',
+      sha256: 'fdf2fd0c5cdc2ac067bb3cf2de99c7f637e10e6db7c84f157479b02ceac4f304',
+      locator: 'Rev. Proc. 2024-40 section 3.20(1), 2025 self-only HSA contribution limit',
+    },
+    {
+      id: 'irs.form-1040-instructions.2025',
+      sha256: '482e9c487c608f1bbeaceef35bc3c0933e8b35443cfff447e4279d590468364a',
+      locator: 'Schedule 1, Part II line 13, HSA deduction propagation to AGI',
+    },
+  ],
+  derivation: 'A single taxpayer under 55 with full-year self-only eligible HDHP coverage has a $4,300 2025 contribution limit. From $5,000 self-funded contributions and no employer funding, Form 8889 line 13 allows the smaller $4,300 amount. Schedule 1 deduction and AGI decrease are therefore $4,300.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    w2Records: [w2],
+    hsaContributions: [{
+      id: 'golden-hsa',
+      recipient: 'primary',
+      coverageType: 'individual',
+      selfFundedContributionCents: 500_000,
+      employerContributionCents: 0,
+      ageAtYearEnd: 35,
+      eligibleMonthsCount: 12,
+      isEnrolledInMedicare: false,
+      hasDisqualifyingNonHdhpCoverage: false,
+    }],
+  } satisfies FederalAdjustmentsAccuracyInput,
+  expected: {
+    totalGrossIncomeCents: 6_000_000,
+    deductibleHsaContributionCents: 430_000,
+    totalAdjustmentsCents: 430_000,
+    adjustedGrossIncomeCents: 5_570_000,
+  },
+});
+
+export const PHASE5_2025_INDEPENDENT_GOLDEN = deepFreeze({
+  id: 'PH5-GOLD-SALT-STANDARD-DEDUCTION-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-a-instructions.2025',
+      sha256: 'b0999b12d9dc4b13868501a9c1879011c00d2fc035f13a1391251d355a6242c8',
+      locator: '2025 Instructions for Schedule A, line 5e — State and local taxes',
+    },
+    {
+      id: 'irs.pub.501.standard-deduction.2025',
+      sha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6',
+      locator: 'Publication 501 (2025), Standard Deduction Worksheet, single filer amount',
+    },
+  ],
+  derivation: 'Verified state income tax of $3,000 plus real property tax of $3,000 gives $6,000 on Schedule A line 5e, below the applicable limitation. For a single taxpayer in 2025, the standard deduction is $15,750, so the standard deduction is selected.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    w2Records: [w2],
+    standardDeductionEligibilityVerified: true,
+    canBeClaimedAsDependent: false,
+    saltFacts: {
+      stateIncomeTaxCents: 300_000,
+      localIncomeTaxCents: 0,
+      realPropertyTaxCents: 300_000,
+      personalPropertyTaxCents: 0,
+      itemizedEligibilityVerified: true,
+      usingSalesTaxElection: false,
+      stateAndLocalSalesTaxCents: 0,
+    },
+  } satisfies FederalItemizedAccuracyInput,
+  expected: {
+    deductibleSaltCents: 600_000,
+    totalAllowedItemizedCents: 600_000,
+    selectedDeductionCents: 1_575_000,
+    selectedDeductionType: 'standard' as const,
+  },
+});
+
+export const PHASE5_2025_MEDICAL_FLOOR_GOLDEN = deepFreeze({
+  id: 'PH5-GOLD-MEDICAL-7PCT5-AGI-FLOOR-001',
+  sourceAuthorities: [
+    {
+      id: 'irs.schedule-a-instructions.2025',
+      sha256: 'b0999b12d9dc4b13868501a9c1879011c00d2fc035f13a1391251d355a6242c8',
+      locator: 'Schedule A line 1, qualifying medical and dental expenses, and line 2, 7.5% AGI floor',
+    },
+    {
+      id: 'irs.pub.502.medical-expenses.2025',
+      sha256: '11801353ab959ee04dcadc1f799b6c0b87e1879680fe6f8511af3fa113690d25',
+      locator: 'How Much of the Expenses Can You Deduct? — deduction limited to qualified expenses above 7.5% of AGI',
+    },
+  ],
+  derivation: 'With $60,000 Form 1040 AGI, the Schedule A floor is 7.5% × $60,000 = $4,500. $10,000 qualified, unreimbursed medical expenses paid for the taxpayer therefore yield $5,500 on the deductible medical line after the floor.',
+  input: {
+    taxYear: 2025,
+    filingStatus: 'single',
+    primaryHasValidEmploymentSsn: true,
+    w2Records: [w2],
+    medicalExpenses: [{
+      id: 'golden-medical-expense',
+      qualifiedExpensesCents: 1_000_000,
+      reimbursementsCents: 0,
+      recipient: 'primary',
+      isQualifiedExpense: true,
+      recipientEligibilityVerified: true,
+      paymentAndReimbursementTimingVerified: true,
+    }],
+    standardDeductionEligibilityVerified: true,
+    canBeClaimedAsDependent: false,
+  } satisfies FederalItemizedAccuracyInput,
+  expected: {
+    agiCents: 6_000_000,
+    floorCents: 450_000,
+    deductibleMedicalCents: 550_000,
+  },
+});

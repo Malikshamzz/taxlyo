@@ -12,11 +12,13 @@ import type {
   StateResidencyPeriod,
   TaxIntelligenceProfile,
 } from '@/types/profile.types';
+import { determineAgeForTaxYear } from '@/engines/tax/accuracy/family-status';
 
 type FederalInputFacts = {
   profileStatus: TaxIntelligenceProfile['profileStatus'];
   personal: Pick<
     PersonalProfile,
+    | 'id'
     | 'isBlind'
     | 'isDisabled'
     | 'isUsCitizen'
@@ -28,6 +30,7 @@ type FederalInputFacts = {
   > & { ageAtTaxYearEnd: number | null } | null;
   filing: Pick<
     FilingProfile,
+    | 'id'
     | 'filingStatus'
     | 'maritalStatusAtYearEnd'
     | 'spouseDeathDate'
@@ -45,7 +48,24 @@ type FederalInputFacts = {
   household: Array<
     Pick<
       HouseholdMember,
+      | 'id'
       | 'relationship'
+      | 'dateOfDeath'
+      | 'wasAliveAtTaxYearEnd'
+      | 'qualifyingChildResidencyException'
+      | 'qualifyingChildPlacementType'
+      | 'qualifyingChildPlacementDate'
+      | 'residencyNightsWithTaxpayerSincePlacement'
+      | 'qualifyingChildRequiredHospitalStay'
+      | 'qualifyingChildHospitalFirstNight'
+      | 'qualifyingChildFirstNightHomeAfterHospital'
+      | 'qualifyingChildHospitalNightsWithTaxpayer'
+      | 'qualifyingChildWouldHaveResidedWithTaxpayerButForHospitalization'
+      | 'qualifyingChildTiebreakerNightsWithTaxpayer'
+      | 'qualifyingChildOtherClaimantsInventoryComplete'
+      | 'qualifyingChildOtherClaimants'
+      | 'isTaxpayerBiologicalOrAdoptiveParent'
+      | 'isSpouseBiologicalOrAdoptiveParent'
       | 'isDependent'
       | 'isQualifyingChild'
       | 'isQualifyingRelative'
@@ -185,6 +205,7 @@ type FederalInputFacts = {
   stateResidency: Array<
     Pick<
       StateResidencyPeriod,
+      | 'id'
       | 'stateCode'
       | 'locality'
       | 'residencyType'
@@ -203,6 +224,7 @@ type FederalInputFacts = {
   >;
   deductions: Pick<
     DeductionPreferences,
+    | 'id'
     | 'deductionMethodPreference'
     | 'mortgageInterestCents'
     | 'stateLocalTaxesCents'
@@ -225,6 +247,7 @@ type FederalInputFacts = {
   > | null;
   specialSituations: Pick<
     SpecialTaxSituation,
+    | 'id'
     | 'hasForeignAccounts'
     | 'hasFbarRequirement'
     | 'hasFatcaRequirement'
@@ -270,12 +293,9 @@ export interface PersistedFederalInputAssessment {
 }
 
 function getAgeAtTaxYearEnd(dateOfBirth: string | null | undefined, taxYear: number): number | null {
-  if (!dateOfBirth || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return null;
-  const parsed = new Date(`${dateOfBirth}T00:00:00.000Z`);
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dateOfBirth) return null;
-
-  const birthYear = parsed.getUTCFullYear();
-  return birthYear <= taxYear ? taxYear - birthYear : null;
+  if (!dateOfBirth) return null;
+  const age = determineAgeForTaxYear(dateOfBirth, taxYear);
+  return age.status === 'known' ? age.taxAgeAtYearEnd ?? null : null;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -305,6 +325,7 @@ function copyFederalInputFacts(profile: TaxIntelligenceProfile): FederalInputFac
     profileStatus: profile.profileStatus,
     personal: profile.personal
       ? {
+          id: profile.personal.id,
           ageAtTaxYearEnd: getAgeAtTaxYearEnd(profile.personal.dateOfBirth, profile.taxYear),
           isBlind: profile.personal.isBlind,
           isDisabled: profile.personal.isDisabled,
@@ -318,6 +339,7 @@ function copyFederalInputFacts(profile: TaxIntelligenceProfile): FederalInputFac
       : null,
     filing: profile.filing
       ? {
+          id: profile.filing.id,
           filingStatus: profile.filing.filingStatus,
           maritalStatusAtYearEnd: profile.filing.maritalStatusAtYearEnd ?? null,
           spouseDeathDate: profile.filing.spouseDeathDate ?? null,
@@ -334,8 +356,33 @@ function copyFederalInputFacts(profile: TaxIntelligenceProfile): FederalInputFac
         }
       : null,
     household: profile.household.members.map((member) => ({
+      id: member.id,
       ageAtTaxYearEnd: getAgeAtTaxYearEnd(member.dateOfBirth, profile.taxYear),
       relationship: member.relationship,
+      dateOfDeath: member.dateOfDeath ?? null,
+      wasAliveAtTaxYearEnd: member.wasAliveAtTaxYearEnd ?? null,
+      qualifyingChildResidencyException: member.qualifyingChildResidencyException ?? null,
+      qualifyingChildPlacementType: member.qualifyingChildPlacementType ?? null,
+      qualifyingChildPlacementDate: member.qualifyingChildPlacementDate ?? null,
+      residencyNightsWithTaxpayerSincePlacement: member.residencyNightsWithTaxpayerSincePlacement ?? null,
+      qualifyingChildRequiredHospitalStay: member.qualifyingChildRequiredHospitalStay ?? null,
+      qualifyingChildHospitalFirstNight: member.qualifyingChildHospitalFirstNight ?? null,
+      qualifyingChildFirstNightHomeAfterHospital: member.qualifyingChildFirstNightHomeAfterHospital ?? null,
+      qualifyingChildHospitalNightsWithTaxpayer: member.qualifyingChildHospitalNightsWithTaxpayer ?? null,
+      qualifyingChildWouldHaveResidedWithTaxpayerButForHospitalization: member.qualifyingChildWouldHaveResidedWithTaxpayerButForHospitalization ?? null,
+      qualifyingChildTiebreakerNightsWithTaxpayer: member.qualifyingChildTiebreakerNightsWithTaxpayer ?? null,
+      qualifyingChildOtherClaimantsInventoryComplete: member.qualifyingChildOtherClaimantsInventoryComplete ?? null,
+      qualifyingChildOtherClaimants: member.qualifyingChildOtherClaimants?.map((claimant) => ({
+        claimantId: claimant.claimantId,
+        qualifiesAsQualifyingChild: claimant.qualifiesAsQualifyingChild,
+        biologicalOrAdoptiveParentCount: claimant.biologicalOrAdoptiveParentCount,
+        jointReturnOfBothParents: claimant.jointReturnOfBothParents,
+        claimsChild: claimant.claimsChild,
+        adjustedGrossIncomeDollars: claimant.adjustedGrossIncomeDollars,
+        nightsWithChild: claimant.nightsWithChild,
+      })) ?? null,
+      isTaxpayerBiologicalOrAdoptiveParent: member.isTaxpayerBiologicalOrAdoptiveParent ?? null,
+      isSpouseBiologicalOrAdoptiveParent: member.isSpouseBiologicalOrAdoptiveParent ?? null,
       isDependent: member.isDependent,
       isQualifyingChild: member.isQualifyingChild,
       isQualifyingRelative: member.isQualifyingRelative,
@@ -457,6 +504,7 @@ function copyFederalInputFacts(profile: TaxIntelligenceProfile): FederalInputFac
       isActive: rental.isActive,
     })),
     stateResidency: profile.stateResidency.periods.map((period) => ({
+      id: period.id,
       stateCode: period.stateCode,
       locality: period.locality,
       residencyType: period.residencyType,
@@ -474,6 +522,7 @@ function copyFederalInputFacts(profile: TaxIntelligenceProfile): FederalInputFac
     })),
     deductions: profile.deductions
       ? {
+          id: profile.deductions.preferences.id,
           deductionMethodPreference: profile.deductions.preferences.deductionMethodPreference,
           mortgageInterestCents: profile.deductions.preferences.mortgageInterestCents,
           stateLocalTaxesCents: profile.deductions.preferences.stateLocalTaxesCents,
@@ -497,6 +546,7 @@ function copyFederalInputFacts(profile: TaxIntelligenceProfile): FederalInputFac
       : null,
     specialSituations: profile.specialSituations
       ? {
+          id: profile.specialSituations.situation.id,
           hasForeignAccounts: profile.specialSituations.situation.hasForeignAccounts,
           hasFbarRequirement: profile.specialSituations.situation.hasFbarRequirement,
           hasFatcaRequirement: profile.specialSituations.situation.hasFatcaRequirement,
@@ -547,7 +597,14 @@ export function adaptPersistedFederalInputFacts(
     (source) => source.taxYearEarned !== null && source.taxYearEarned !== profile.taxYear,
   );
   const missingIncomeYears = facts.incomeSources.filter((source) => source.taxYearEarned === null);
-  const nonUsdIncomeSources = facts.incomeSources.filter((source) => source.currency.toUpperCase() !== 'USD');
+  const missingIncomeCurrencies = facts.incomeSources.filter(
+    (source) => typeof source.currency !== 'string' || source.currency.trim().length === 0,
+  );
+  const nonUsdIncomeSources = facts.incomeSources.filter(
+    (source) => typeof source.currency === 'string'
+      && source.currency.trim().length > 0
+      && source.currency.trim().toUpperCase() !== 'USD',
+  );
   const businessIds = new Set(facts.businesses.map((business) => business.id));
   const unlinkedBusinessIncome = facts.incomeSources.filter(
     (source) => source.businessProfileId !== null && !businessIds.has(source.businessProfileId),
@@ -561,6 +618,9 @@ export function adaptPersistedFederalInputFacts(
       : []),
     ...(missingIncomeYears.length > 0
       ? [`${missingIncomeYears.length} income record(s) do not establish the tax year earned.`]
+      : []),
+    ...(missingIncomeCurrencies.length > 0
+      ? [`${missingIncomeCurrencies.length} income record(s) do not establish a currency; dollar conversion and federal form treatment require review.`]
       : []),
     ...(nonUsdIncomeSources.length > 0
       ? [`${nonUsdIncomeSources.length} income record(s) use a currency other than USD and require an approved conversion policy.`]

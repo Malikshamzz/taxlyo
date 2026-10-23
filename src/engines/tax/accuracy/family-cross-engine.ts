@@ -1,6 +1,6 @@
-import { calculateFederalIncomeTax } from '@/features/tax-engine/calculators/federal';
 import { createDeterministicFingerprint, deepFreeze } from './integrity';
 import { centsToDollars, dollarsToCents } from './money';
+import { calculateFederalForm1040Line16Tax } from './federal-ordinary-income-engine';
 import {
   calculateFederalEnhancedSeniorDeduction,
   propagateFederalFamilyStatus,
@@ -30,25 +30,19 @@ export interface FederalFamilyWageTaxInput {
 
 export interface FederalFamilyWageTaxCalculation {
   status: 'supported' | 'needs_review' | 'unsupported';
-  outputs: Readonly<Record<
+  outputs: Readonly<Partial<Record<
     'adjustedGrossIncomeCents'
     | 'standardDeductionCents'
     | 'enhancedSeniorDeductionCents'
     | 'taxableIncomeCents'
     | 'federalIncomeTaxCents',
     number
-  >>;
+  >>>;
   blockers: readonly string[];
   trace?: TaxCalculationTraceV1;
 }
 
-const EMPTY_OUTPUTS: FederalFamilyWageTaxCalculation['outputs'] = deepFreeze({
-  adjustedGrossIncomeCents: 0,
-  standardDeductionCents: 0,
-  enhancedSeniorDeductionCents: 0,
-  taxableIncomeCents: 0,
-  federalIncomeTaxCents: 0,
-});
+const EMPTY_OUTPUTS: FederalFamilyWageTaxCalculation['outputs'] = deepFreeze({});
 
 function validCents(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
@@ -77,12 +71,12 @@ function crossEngineTrace(
   return {
     schemaVersion: '1.0',
     engineId: 'federal-family-wage-tax-v1',
-    engineVersion: '1.0.0',
+    engineVersion: '1.1.0',
     taxYear: input.facts.taxYear,
     jurisdiction: { country: 'US' },
     inputFingerprint: createDeterministicFingerprint(input),
     ruleSetFingerprint: createTaxRuleSetFingerprint(rules),
-    precisionPolicy: 'integer cents; Schedule 1-A senior MAGI path requires whole-dollar input unless an explicit form-rounding policy is supplied',
+    precisionPolicy: 'integer cents through taxable income; Form 1040 line 16 uses the year-specific IRS Tax Table or Tax Computation Worksheet and whole-dollar output',
     evaluatedRules,
     intermediateValues: values,
     authorityIds: [...new Set(evaluatedRules.flatMap((rule) => rule.authorityIds))],
@@ -99,7 +93,7 @@ function unableToCalculate(
 
 /**
  * Cross-engine proof that established family facts control the deduction,
- * taxable income, and rate-schedule selection.  The raw profile's selected
+ * taxable income, and Form 1040 line 16 tax computation. The raw profile's selected
  * filing status is never used as a substitute for the legal resolver.
  */
 export function calculateFederalFamilyWageTax(
@@ -141,14 +135,17 @@ export function calculateFederalFamilyWageTax(
     0,
     adjustedGrossIncomeCents - standardDeductionCents - enhancedSeniorDeductionCents,
   );
-  const federalIncomeTaxCents = dollarsToCents(
-    calculateFederalIncomeTax(
-      centsToDollars(taxableIncomeCents),
-      propagation.engineFilingStatus,
-      input.facts.taxYear,
-    ).grossTax,
-    'Federal income tax',
+  const federalIncomeTax = calculateFederalForm1040Line16Tax(
+    centsToDollars(taxableIncomeCents),
+    propagation.engineFilingStatus,
+    input.facts.taxYear,
   );
+  if (federalIncomeTax === undefined) {
+    return unableToCalculate('needs_review', [
+      'The IRS has published only draft 2026 Form 1040 tax-table materials; final 2026 instructions are required before calculating line 16 for positive taxable income.',
+    ]);
+  }
+  const federalIncomeTaxCents = dollarsToCents(federalIncomeTax, 'Federal income tax');
   const outputs = deepFreeze({
     adjustedGrossIncomeCents,
     standardDeductionCents,

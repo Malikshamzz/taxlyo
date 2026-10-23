@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Shield, ShieldCheck, Users, Check, ShieldAlert, Award, Star, Settings, UserCheck, type LucideIcon } from 'lucide-react';
+import { Shield, ShieldCheck, Users, Check, ShieldAlert, Award, Star, Settings, UserCheck, ClipboardCheck, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -33,21 +33,23 @@ const roleBadges: Record<string, { label: string; style: string; icon: LucideIco
   'marketing-admin': { label: 'Marketing Admin', style: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20', icon: Award },
   'developer-admin': { label: 'Developer Admin', style: 'bg-sky-500/10 text-sky-500 border-sky-500/20', icon: Settings },
   'support-admin': { label: 'Support Admin', style: 'bg-amber-500/10 text-amber-500 border-amber-500/20', icon: UserCheck },
+  'tax-reviewer': { label: 'Tax Reviewer', style: 'bg-fuchsia-500/10 text-fuchsia-500 border-fuchsia-500/20', icon: ClipboardCheck },
 };
 
 const permissionMatrix = [
-  { domain: 'Access & RBAC Center', super: true, marketing: false, developer: false, support: false },
-  { domain: 'Revenue Ops', super: true, marketing: false, developer: false, support: false },
-  { domain: 'Audit Logs & Vault', super: true, marketing: false, developer: false, support: false },
-  { domain: 'SEO Operations', super: true, marketing: true, developer: false, support: false },
-  { domain: 'Marketing Analytics', super: true, marketing: true, developer: true, support: false },
-  { domain: 'Tax Engine & Datasets', super: true, marketing: false, developer: true, support: false },
-  { domain: 'System & Feature Flags', super: true, marketing: false, developer: true, support: false },
-  { domain: 'Observability & Jobs', super: true, marketing: false, developer: true, support: false },
-  { domain: 'User Management', super: true, marketing: false, developer: false, support: true },
-  { domain: 'Customer Success', super: true, marketing: false, developer: false, support: true },
-  { domain: 'Billing & Invoicing', super: true, marketing: false, developer: true, support: true },
-  { domain: 'System Notifications', super: true, marketing: true, developer: false, support: true },
+  { domain: 'Access & RBAC Center', super: true, marketing: false, developer: false, support: false, taxReviewer: false },
+  { domain: 'Revenue Ops', super: true, marketing: false, developer: false, support: false, taxReviewer: false },
+  { domain: 'Audit Logs & Vault', super: true, marketing: false, developer: false, support: false, taxReviewer: false },
+  { domain: 'SEO Operations', super: true, marketing: true, developer: false, support: false, taxReviewer: false },
+  { domain: 'Marketing Analytics', super: true, marketing: true, developer: true, support: false, taxReviewer: false },
+  { domain: 'Tax Engine & Datasets', super: true, marketing: false, developer: true, support: false, taxReviewer: false },
+  { domain: 'Tax Source Review', super: true, marketing: false, developer: false, support: false, taxReviewer: true },
+  { domain: 'System & Feature Flags', super: true, marketing: false, developer: true, support: false, taxReviewer: false },
+  { domain: 'Observability & Jobs', super: true, marketing: false, developer: true, support: false, taxReviewer: false },
+  { domain: 'User Management', super: true, marketing: false, developer: false, support: true, taxReviewer: false },
+  { domain: 'Customer Success', super: true, marketing: false, developer: false, support: true, taxReviewer: false },
+  { domain: 'Billing & Invoicing', super: true, marketing: false, developer: true, support: true, taxReviewer: false },
+  { domain: 'System Notifications', super: true, marketing: true, developer: false, support: true, taxReviewer: false },
 ];
 
 export function AccessPanel({ initialUsers, currentUserEmail }: AccessPanelProps) {
@@ -270,6 +272,7 @@ export function AccessPanel({ initialUsers, currentUserEmail }: AccessPanelProps
                         <option value="marketing-admin">Marketing Admin (SEO & Content)</option>
                         <option value="developer-admin">Developer Admin (System & Engines)</option>
                         <option value="support-admin">Support Admin (Users & Tickets)</option>
+                        <option value="tax-reviewer">Tax Reviewer (Independent source review)</option>
                       </select>
                     </div>
 
@@ -309,6 +312,7 @@ export function AccessPanel({ initialUsers, currentUserEmail }: AccessPanelProps
                       <th className="px-2 py-2.5 font-semibold text-center">Mktg</th>
                       <th className="px-2 py-2.5 font-semibold text-center">Dev</th>
                       <th className="px-2 py-2.5 font-semibold text-center">Supp</th>
+                      <th className="px-2 py-2.5 font-semibold text-center">Tax</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -326,6 +330,9 @@ export function AccessPanel({ initialUsers, currentUserEmail }: AccessPanelProps
                         </td>
                         <td className="px-2 py-2.5 text-center">
                           {row.support ? <Check className="size-3.5 text-amber-500 mx-auto" /> : '-'}
+                        </td>
+                        <td className="px-2 py-2.5 text-center">
+                          {row.taxReviewer ? <Check className="size-3.5 text-fuchsia-500 mx-auto" /> : '-'}
                         </td>
                       </tr>
                     ))}

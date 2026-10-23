@@ -34,10 +34,10 @@ function buildExpected(input: FederalAdjustmentsAccuracyInput): TaxScenarioExpec
   const calc = calculateFederalAdjustmentsAccuracy(input);
   return {
     outputs: {
-      returnTaxCents: { amountCents: calc.outputs.returnTaxCents, rounding: 'cents' },
+      ...(calc.outputs.returnTaxCents === null ? {} : { returnTaxCents: { amountCents: calc.outputs.returnTaxCents, rounding: 'cents' as const } }),
       totalPaymentsCents: { amountCents: calc.outputs.totalPaymentsCents, rounding: 'cents' },
-      balanceDueCents: { amountCents: calc.outputs.balanceDueCents, rounding: 'cents' },
-      refundCents: { amountCents: calc.outputs.refundCents, rounding: 'cents' },
+      ...(calc.outputs.balanceDueCents === null ? {} : { balanceDueCents: { amountCents: calc.outputs.balanceDueCents, rounding: 'cents' as const } }),
+      ...(calc.outputs.refundCents === null ? {} : { refundCents: { amountCents: calc.outputs.refundCents, rounding: 'cents' as const } }),
       adjustedGrossIncomeCents: { amountCents: calc.outputs.adjustedGrossIncomeCents, rounding: 'cents' },
       totalAdjustmentsCents: { amountCents: calc.outputs.adjustments.totalAdjustmentsCents, rounding: 'cents' },
       taxableIncomeCents: { amountCents: calc.outputs.taxableIncomeCents, rounding: 'cents' },

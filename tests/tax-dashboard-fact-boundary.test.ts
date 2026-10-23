@@ -94,8 +94,9 @@ describe("dashboard tax fact boundary", () => {
     const report = buildEnterpriseReportBundle(profile);
 
     expect(profile.incomeSources).toEqual([]);
-    expect(profile.unreconciledTaxFacts?.join(" ")).toContain("Owner-scoped profile contains 1 income record(s) (w2)");
+    expect(profile.unreconciledTaxFacts?.join(" ")).toContain("retained 1 income record(s) (w2)");
     expect(profile.unreconciledTaxFacts?.join(" ")).toContain("Income withholding facts are present");
+    expect(profile.unreconciledTaxFacts?.join(" ")).toContain("do not establish a currency");
     expect(report.baseReport.summary).toMatchObject({
       state: "not_determined",
       numericPlanningResultAvailable: false,

@@ -6,7 +6,6 @@ import type {
 import type {
   TaxScenarioBoundaryMetadata,
   TaxScenarioClass,
-  TaxScenarioClassification,
   TaxScenarioLayer,
 } from './types';
 
@@ -24,11 +23,19 @@ function singleBiz(
   bizId: string,
   overrides: Partial<FederalScheduleCBusinessInput>,
 ): FederalScheduleCBusinessInput {
+  const { receiptsReconciliation, ...businessOverrides } = overrides;
   return {
     businessId: bizId,
     businessName: `${bizId} Consulting`,
     recipient: 'primary',
-    ...overrides,
+    ...businessOverrides,
+    receiptsReconciliation: {
+      costOfGoodsSoldCents: 0,
+      costOfGoodsSoldReconciliationVerified: true,
+      otherBusinessIncomeCents: 0,
+      otherBusinessIncomeReconciliationVerified: true,
+      ...receiptsReconciliation,
+    },
   };
 }
 
@@ -36,12 +43,37 @@ function baseInput(
   businesses: FederalScheduleCBusinessInput[],
   overrides: Partial<FederalScheduleCAccuracyInput> = {},
 ): FederalScheduleCAccuracyInput {
+  const filingStatus = overrides.filingStatus ?? 'single';
   return {
     taxYear: 2025,
-    filingStatus: 'single',
+    filingStatus,
     primaryHasValidEmploymentSsn: true,
     businesses,
     ...overrides,
+    scheduleSeWageCoordinationByRecipient: overrides.scheduleSeWageCoordinationByRecipient ?? [
+      {
+        recipient: 'primary',
+        churchEmployeeIncomeCents: 0,
+        churchEmployeeIncomeReconciliationVerified: true,
+        form4137Filed: false,
+        form4137Line10SocialSecurityTipsCents: 0,
+        form8919Filed: false,
+        form8919Line10SocialSecurityWagesCents: 0,
+        railroadTier1CompensationCents: 0,
+        reconciliationVerified: true,
+      },
+      ...(filingStatus === 'married_jointly' ? [{
+        recipient: 'spouse' as const,
+        churchEmployeeIncomeCents: 0,
+        churchEmployeeIncomeReconciliationVerified: true,
+        form4137Filed: false,
+        form4137Line10SocialSecurityTipsCents: 0,
+        form8919Filed: false,
+        form8919Line10SocialSecurityWagesCents: 0,
+        railroadTier1CompensationCents: 0,
+        reconciliationVerified: true,
+      }] : []),
+    ],
   };
 }
 
@@ -139,7 +171,7 @@ const BASE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
     boundary: { dimension: 'gross income', relation: 'normal' },
     input: baseInput([
       singleBiz('biz-1', {
-        forms1099Misc: [{ id: 'misc-1', payerName: 'Publishing Partner', recipient: 'primary', reportingStatus: 'original', box3OtherIncomeCents: 2_500_000, isBusinessTradeIncome: true }],
+        forms1099Misc: [{ id: 'misc-1', payerName: 'Publishing Partner', recipient: 'primary', reportingStatus: 'original', box3OtherIncomeCents: 2_500_000, isBusinessTradeIncome: true, businessIncomeClassificationVerified: true }],
       }),
     ]),
   },
@@ -159,7 +191,7 @@ const BASE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'DayJob Inc', recipient: 'primary',
           box1FederalTaxableWagesCents: 6_500_000, box2FederalIncomeTaxWithheldCents: 700_000,
           box3SocialSecurityWagesCents: 6_500_000, box4SocialSecurityTaxWithheldCents: 403_000,
-          box5MedicareWagesCents: 6_500_000, box6MedicareTaxWithheldCents: 94_250,
+          box5MedicareWagesCents: 6_500_000, box6MedicareTaxWithheldCents: 94_250, box7SocialSecurityTipsCents: 0
         }],
       },
     ),
@@ -180,7 +212,7 @@ const BASE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'Tech Corp', recipient: 'primary',
           box1FederalTaxableWagesCents: 8_000_000, box2FederalIncomeTaxWithheldCents: 950_000,
           box3SocialSecurityWagesCents: 8_000_000, box4SocialSecurityTaxWithheldCents: 496_000,
-          box5MedicareWagesCents: 8_000_000, box6MedicareTaxWithheldCents: 116_000,
+          box5MedicareWagesCents: 8_000_000, box6MedicareTaxWithheldCents: 116_000, box7SocialSecurityTipsCents: 0
         }],
       },
     ),
@@ -202,7 +234,7 @@ const BASE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'Primary Employer', recipient: 'primary',
           box1FederalTaxableWagesCents: 5_000_000, box2FederalIncomeTaxWithheldCents: 500_000,
           box3SocialSecurityWagesCents: 5_000_000, box4SocialSecurityTaxWithheldCents: 310_000,
-          box5MedicareWagesCents: 5_000_000, box6MedicareTaxWithheldCents: 72_500,
+          box5MedicareWagesCents: 5_000_000, box6MedicareTaxWithheldCents: 72_500, box7SocialSecurityTipsCents: 0
         }],
       },
     ),
@@ -463,7 +495,7 @@ const BASE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'Fulltime Co', recipient: 'primary',
           box1FederalTaxableWagesCents: 7_000_000, box2FederalIncomeTaxWithheldCents: 800_000,
           box3SocialSecurityWagesCents: 7_000_000, box4SocialSecurityTaxWithheldCents: 434_000,
-          box5MedicareWagesCents: 7_000_000, box6MedicareTaxWithheldCents: 101_500,
+          box5MedicareWagesCents: 7_000_000, box6MedicareTaxWithheldCents: 101_500, box7SocialSecurityTipsCents: 0
         }],
       },
     ),
@@ -485,7 +517,7 @@ const BASE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'Primary Job', recipient: 'primary',
           box1FederalTaxableWagesCents: 8_000_000, box2FederalIncomeTaxWithheldCents: 900_000,
           box3SocialSecurityWagesCents: 8_000_000, box4SocialSecurityTaxWithheldCents: 496_000,
-          box5MedicareWagesCents: 8_000_000, box6MedicareTaxWithheldCents: 116_000,
+          box5MedicareWagesCents: 8_000_000, box6MedicareTaxWithheldCents: 116_000, box7SocialSecurityTipsCents: 0
         }],
       },
     ),
@@ -1283,7 +1315,7 @@ const CROSS_ENGINE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'PartTime Job', recipient: 'primary',
           box1FederalTaxableWagesCents: 2_000_000, box2FederalIncomeTaxWithheldCents: 100_000,
           box3SocialSecurityWagesCents: 2_000_000, box4SocialSecurityTaxWithheldCents: 124_000,
-          box5MedicareWagesCents: 2_000_000, box6MedicareTaxWithheldCents: 29_000,
+          box5MedicareWagesCents: 2_000_000, box6MedicareTaxWithheldCents: 29_000, box7SocialSecurityTipsCents: 0
         }],
         creditFacts: { eitcEligibilityVerified: true, qualifyingChildrenForEitc: 2 },
       },
@@ -1346,7 +1378,7 @@ const CROSS_ENGINE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'Corporate Job', recipient: 'primary',
           box1FederalTaxableWagesCents: 9_500_000, box2FederalIncomeTaxWithheldCents: 1_200_000,
           box3SocialSecurityWagesCents: 9_500_000, box4SocialSecurityTaxWithheldCents: 589_000,
-          box5MedicareWagesCents: 9_500_000, box6MedicareTaxWithheldCents: 137_750,
+          box5MedicareWagesCents: 9_500_000, box6MedicareTaxWithheldCents: 137_750, box7SocialSecurityTipsCents: 0
         }],
         creditFacts: { ctcEligibilityVerified: true, qualifyingChildrenForCtc: 1 },
       },
@@ -1381,7 +1413,7 @@ const CROSS_ENGINE_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'High Pay Corp', recipient: 'primary',
           box1FederalTaxableWagesCents: 15_000_000, box2FederalIncomeTaxWithheldCents: 2_500_000,
           box3SocialSecurityWagesCents: 15_000_000, box4SocialSecurityTaxWithheldCents: 930_000,
-          box5MedicareWagesCents: 15_000_000, box6MedicareTaxWithheldCents: 217_500,
+          box5MedicareWagesCents: 15_000_000, box6MedicareTaxWithheldCents: 217_500, box7SocialSecurityTipsCents: 0
         }],
       },
     ),
@@ -1532,7 +1564,7 @@ const BOUNDARY_SCENARIOS: readonly FederalScheduleCScenarioDraft[] = [
           id: 'w2-1', employerId: 'Tech Corp', recipient: 'primary',
           box1FederalTaxableWagesCents: 17_610_000, box2FederalIncomeTaxWithheldCents: 3_000_000,
           box3SocialSecurityWagesCents: 17_610_000, box4SocialSecurityTaxWithheldCents: 1_091_820,
-          box5MedicareWagesCents: 17_610_000, box6MedicareTaxWithheldCents: 255_345,
+          box5MedicareWagesCents: 17_610_000, box6MedicareTaxWithheldCents: 255_345, box7SocialSecurityTipsCents: 0
         }],
       },
     ),

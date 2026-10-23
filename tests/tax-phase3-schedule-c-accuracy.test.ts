@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { expectRetainedTaxAuthorityMatchesSnapshot } from './helpers/expect-retained-tax-authority';
+import {
+  FEDERAL_SCHEDULE_C_COGS_WORKSHEET_2025_RULE,
+  FEDERAL_SCHEDULE_C_COGS_WORKSHEET_2025_RULE_PACKAGE,
+} from '@/engines/tax/accuracy/federal-schedule-c-cogs-worksheet-2025';
 import {
   assessFederalScheduleCAccuracySupport,
   assessTaxRulePackageRelease,
-  calculateFederalScheduleCAccuracy,
+  calculateFederalScheduleCAccuracy as calculateFederalScheduleCAccuracyRaw,
   FEDERAL_SCHEDULE_C_ACCURACY_RELEASE_STATUS,
   FEDERAL_SCHEDULE_C_2025_AUTHORITIES,
   FEDERAL_SCHEDULE_C_2025_RULE_PACKAGE,
+  FEDERAL_SCHEDULE_C_2025_RULES,
   FEDERAL_SCHEDULE_C_PHASE3_BASE_SCENARIO_COUNT,
   FEDERAL_SCHEDULE_C_PHASE3_BOUNDARY_SCENARIO_COUNT,
   FEDERAL_SCHEDULE_C_PHASE3_CROSS_ENGINE_SCENARIO_COUNT,
@@ -15,6 +21,25 @@ import {
   runFederalScheduleCPhase3GoldenSuite,
   validateFederalScheduleCPhase3GoldenScenarios,
 } from '@/engines/tax/accuracy';
+import type { FederalScheduleCAccuracyInput } from '@/engines/tax/accuracy/federal-schedule-c-accuracy';
+
+function calculateFederalScheduleCAccuracy(input: FederalScheduleCAccuracyInput) {
+  const recipients = input.filingStatus === 'married_jointly' ? ['primary', 'spouse'] as const : ['primary'] as const;
+  return calculateFederalScheduleCAccuracyRaw({
+    ...input,
+    scheduleSeWageCoordinationByRecipient: input.scheduleSeWageCoordinationByRecipient ?? recipients.map((recipient) => ({
+      recipient,
+      churchEmployeeIncomeCents: 0,
+      churchEmployeeIncomeReconciliationVerified: true,
+      form4137Filed: false,
+      form4137Line10SocialSecurityTipsCents: 0,
+      form8919Filed: false,
+      form8919Line10SocialSecurityWagesCents: 0,
+      railroadTier1CompensationCents: 0,
+      reconciliationVerified: true,
+    })),
+  });
+}
 
 function getScenario(id: string) {
   const scenario = FEDERAL_SCHEDULE_C_PHASE3_GOLDEN_SCENARIOS.find((s) => s.id === id);
@@ -56,6 +81,14 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
     const trace = calculateFederalScheduleCAccuracy(getScenario('FED-SC-001').input).trace;
     expect(trace?.evaluatedRules).not.toHaveLength(0);
     expect(trace?.evaluatedRules.every((rule) => rule.outcome === 'blocked')).toBe(true);
+    expect(trace?.evaluatedRules).toContainEqual(expect.objectContaining({
+      ruleId: 'federal.2025.schedule-c.form-1040-line16-tax',
+      ruleVersion: '2025.2.0',
+      formulaId: 'form-1040-source-tax-table-under-100000-tax-computation-worksheet-at-or-above-v2',
+      authorityIds: ['irs.form-1040-instructions.2025'],
+      outcome: 'blocked',
+    }));
+    expect(trace?.intermediateValues).toContainEqual(expect.objectContaining({ key: 'form1040Line16Tax' }));
 
     const packageAssessment = assessTaxRulePackageRelease(FEDERAL_SCHEDULE_C_2025_RULE_PACKAGE);
     expect(packageAssessment.decision).toBe('blocked');
@@ -251,12 +284,204 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
     );
   });
 
-  it('does not turn unreplayed research citations into source-hash evidence', () => {
+  it('marks only retained primary-source bytes as verified snapshot evidence', () => {
     for (const authority of FEDERAL_SCHEDULE_C_2025_AUTHORITIES) {
-      expect(authority.sourceEvidenceStatus, authority.id).toBe('unverified');
-      expect(authority.contentSha256, authority.id).toBeUndefined();
-      expect(authority.immutableSnapshotRef, authority.id).toBeUndefined();
+      if (authority.immutableSnapshotRef) {
+        expectRetainedTaxAuthorityMatchesSnapshot(authority);
+      } else {
+        expect(authority.sourceEvidenceStatus, authority.id).not.toBe('verified_snapshot');
+        expect(authority.contentSha256, authority.id).toBeUndefined();
+      }
     }
+  });
+
+  it('binds 1099 correction-graph validation to retained IRS information-return instructions', () => {
+    const correctionRule = FEDERAL_SCHEDULE_C_2025_RULES.find(
+      (rule) => rule.id === 'federal.2025.schedule-c.1099-correction-resolution',
+    );
+
+    expect(correctionRule?.authorityIds).toEqual([
+      'irs.form-1099-misc-nec-instructions.2025',
+      'irs.general-information-return-instructions.2025',
+    ]);
+    for (const authorityId of correctionRule?.authorityIds ?? []) {
+      expect(FEDERAL_SCHEDULE_C_2025_AUTHORITIES.find((authority) => authority.id === authorityId))
+        .toMatchObject({ sourceEvidenceStatus: 'verified_snapshot' });
+    }
+    expect(FEDERAL_SCHEDULE_C_2025_RULE_PACKAGE.status).toBe('draft');
+  });
+
+  it('binds 2025 asset depreciation treatment to the retained Form 4562 instructions', () => {
+    const depreciationRule = FEDERAL_SCHEDULE_C_2025_RULES.find(
+      (rule) => rule.id === 'federal.2025.schedule-c.capital-assets-and-depreciation',
+    );
+
+    expect(depreciationRule?.authorityIds).toContain('irs.form-4562-instructions.2025');
+    expect(FEDERAL_SCHEDULE_C_2025_AUTHORITIES.find((authority) => authority.id === 'irs.form-4562-instructions.2025'))
+      .toMatchObject({ sourceEvidenceStatus: 'verified_snapshot' });
+    expect(FEDERAL_SCHEDULE_C_2025_RULE_PACKAGE.version).toBe('2025.1.19-pre-release');
+  });
+
+  it('binds Schedule C gross-receipts and COGS arithmetic to the retained 2025 form and instructions', () => {
+    const grossReceiptsRule = FEDERAL_SCHEDULE_C_2025_RULES.find(
+      (rule) => rule.id === 'federal.2025.schedule-c.gross-receipts-reconciliation',
+    );
+
+    expect(grossReceiptsRule?.authorityIds).toEqual([
+      'irs.schedule-c-form.2025',
+      'irs.schedule-c-instructions.2025',
+      'irs.form-1099-misc.2025',
+    ]);
+    for (const authorityId of grossReceiptsRule?.authorityIds ?? []) {
+      expect(FEDERAL_SCHEDULE_C_2025_AUTHORITIES.find((authority) => authority.id === authorityId))
+        .toMatchObject({ sourceEvidenceStatus: 'verified_snapshot' });
+    }
+
+    expect(FEDERAL_SCHEDULE_C_COGS_WORKSHEET_2025_RULE).toMatchObject({
+      taxYear: 2025,
+      status: 'under_review',
+      authorityIds: ['irs.schedule-c-form.2025', 'irs.schedule-c-instructions.2025'],
+      implementation: {
+        module: '@/engines/tax/accuracy/federal-schedule-c-cogs-worksheet-2025',
+        formulaId: 'schedule-c-part-iii-lines-35-42-reported-arithmetic-review-only-v1',
+      },
+    });
+    expect(FEDERAL_SCHEDULE_C_COGS_WORKSHEET_2025_RULE_PACKAGE.status).toBe('draft');
+    expect(assessTaxRulePackageRelease(FEDERAL_SCHEDULE_C_COGS_WORKSHEET_2025_RULE_PACKAGE).decision).toBe('blocked');
+  });
+
+  it('excludes Form 1099-MISC Box 3 until its Schedule C trade classification is verified', () => {
+    const result = calculateFederalScheduleCAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      businesses: [{
+        businessId: 'unverified-misc-business',
+        businessName: 'Unverified MISC Business',
+        recipient: 'primary',
+        forms1099Misc: [{
+          id: 'unverified-misc-form',
+          payerName: 'Payer',
+          recipient: 'primary',
+          reportingStatus: 'original',
+          box3OtherIncomeCents: 250_000,
+          isBusinessTradeIncome: true,
+        }],
+        receiptsReconciliation: {
+          grossReceiptsPerTaxpayerLedgerCents: 0,
+          costOfGoodsSoldCents: 0,
+          costOfGoodsSoldReconciliationVerified: true,
+          otherBusinessIncomeCents: 0,
+          otherBusinessIncomeReconciliationVerified: true,
+        },
+      }],
+    });
+
+    expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(0);
+    expect(result.outputs.totalOtherBusinessIncomeCents).toBe(0);
+    expect(result.blockers).toContain(
+      'Form 1099-MISC unverified-misc-form: Schedule C business-versus-nonbusiness classification must be verified; Boxes 1–3 income was excluded from Schedule C.',
+    );
+    expect(result.status).not.toBe('supported');
+  });
+
+  it('blocks positive Form 1099-MISC income when the trade classification is missing', () => {
+    const result = calculateFederalScheduleCAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      businesses: [{
+        businessId: 'missing-misc-classification-business',
+        businessName: 'Missing MISC Classification Business',
+        recipient: 'primary',
+        forms1099Misc: [{
+          id: 'missing-misc-classification-form',
+          payerName: 'Payer',
+          recipient: 'primary',
+          reportingStatus: 'original',
+          box3OtherIncomeCents: 250_000,
+          businessIncomeClassificationVerified: true,
+        }],
+        receiptsReconciliation: {
+          grossReceiptsPerTaxpayerLedgerCents: 0,
+          costOfGoodsSoldCents: 0,
+          costOfGoodsSoldReconciliationVerified: true,
+          otherBusinessIncomeCents: 0,
+          otherBusinessIncomeReconciliationVerified: true,
+        },
+      }],
+    });
+
+    expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(0);
+    expect(result.outputs.totalOtherBusinessIncomeCents).toBe(0);
+    expect(result.blockers).toContain(
+      'Form 1099-MISC missing-misc-classification-form: business-versus-nonbusiness classification must be explicitly provided; Boxes 1–3 income was excluded from Schedule C.',
+    );
+    expect(result.status).not.toBe('supported');
+  });
+
+  it('excludes unreconciled additional Schedule C line 6 income', () => {
+    const result = calculateFederalScheduleCAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      businesses: [{
+        businessId: 'unverified-line6-business',
+        businessName: 'Unverified Line 6 Business',
+        recipient: 'primary',
+        forms1099Nec: [{
+          id: 'unverified-line6-nec',
+          payerName: 'Customer',
+          recipient: 'primary',
+          reportingStatus: 'original',
+          box1NonemployeeCompensationCents: 1_000_000,
+        }],
+        receiptsReconciliation: {
+          costOfGoodsSoldCents: 0,
+          costOfGoodsSoldReconciliationVerified: true,
+          otherBusinessIncomeCents: 100_000,
+          otherBusinessIncomeReconciliationVerified: false,
+        },
+      }],
+    });
+
+    expect(result.outputs.totalOtherBusinessIncomeCents).toBe(0);
+    expect(result.outputs.totalNetGrossIncomeCents).toBe(1_000_000);
+    expect(result.blockers).toContain(
+      'Receipts reconciliation for unverified-line6-business: additional line 6 business income must be reconciled to business records and source forms; the reported amount is excluded.',
+    );
+    expect(result.status).not.toBe('supported');
+  });
+
+  it('excludes unverified cost of goods sold and blocks the research output', () => {
+    const result = calculateFederalScheduleCAccuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      businesses: [{
+        businessId: 'unverified-cogs-business',
+        businessName: 'Unverified COGS Business',
+        recipient: 'primary',
+        forms1099Nec: [{
+          id: 'unverified-cogs-1099-nec',
+          payerName: 'Customer',
+          recipient: 'primary',
+          reportingStatus: 'original',
+          box1NonemployeeCompensationCents: 5_000_000,
+        }],
+        receiptsReconciliation: {
+          costOfGoodsSoldCents: 1_250_000,
+          costOfGoodsSoldReconciliationVerified: false,
+        },
+      }],
+    });
+
+    expect(result.outputs.totalCostOfGoodsSoldCents).toBe(0);
+    expect(result.outputs.totalNetGrossIncomeCents).toBe(5_000_000);
+    expect(result.blockers).toContain(
+      'Receipts reconciliation for unverified-cogs-business: cost of goods sold must be reconciled to Schedule C Part III and source records; the reported amount is excluded.',
+    );
+    expect(result.status).not.toBe('supported');
   });
 
   it('includes a verified Form 8959 line 24 amount exactly once as a return payment', () => {
@@ -279,7 +504,7 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
         box4SocialSecurityTaxWithheldCents: 186_000,
         box5MedicareWagesCents: 3_000_000,
         // $435 regular Medicare withholding plus $90 of Additional Medicare Tax withholding.
-        box6MedicareTaxWithheldCents: 52_500,
+        box6MedicareTaxWithheldCents: 52_500, box7SocialSecurityTipsCents: 0
       }],
       form8959Withholding: {
         additionalMedicareTaxWithholdingCents: 9_000,
@@ -315,7 +540,7 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
         box3SocialSecurityWagesCents: 3_000_000,
         box4SocialSecurityTaxWithheldCents: 186_000,
         box5MedicareWagesCents: 3_000_000,
-        box6MedicareTaxWithheldCents: 52_500,
+        box6MedicareTaxWithheldCents: 52_500, box7SocialSecurityTipsCents: 0
       }],
     });
 
@@ -349,7 +574,7 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
           box3SocialSecurityWagesCents: 1_000_000,
           box4SocialSecurityTaxWithheldCents: 62_000,
           box5MedicareWagesCents: 1_000_000,
-          box6MedicareTaxWithheldCents: 14_500,
+          box6MedicareTaxWithheldCents: 14_500, box7SocialSecurityTipsCents: 0
         },
         {
           id: 'w2-duplicate',
@@ -360,7 +585,7 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
           box3SocialSecurityWagesCents: 9_000_000,
           box4SocialSecurityTaxWithheldCents: 558_000,
           box5MedicareWagesCents: 9_000_000,
-          box6MedicareTaxWithheldCents: 130_500,
+          box6MedicareTaxWithheldCents: 130_500, box7SocialSecurityTipsCents: 0
         },
       ],
     });
@@ -468,7 +693,9 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
 
     it('FED-SC-007: freelancer with business income reported on 1099-MISC Box 3 ($25,000)', () => {
       const { result } = calculateScenario('FED-SC-007');
-      expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(2_500_000);
+      expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(0);
+      expect(result.outputs.totalOtherBusinessIncomeCents).toBe(2_500_000);
+      expect(result.outputs.totalNetGrossIncomeCents).toBe(2_500_000);
     });
 
     it('FED-SC-008: freelancer with W-2 ($65,000) + 1099-NEC ($35,000)', () => {
@@ -529,6 +756,12 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
           businessId: 'misc-correction-business',
           businessName: 'Correction Test',
           recipient: 'primary',
+          receiptsReconciliation: {
+            costOfGoodsSoldCents: 0,
+            costOfGoodsSoldReconciliationVerified: true,
+            otherBusinessIncomeCents: 0,
+            otherBusinessIncomeReconciliationVerified: true,
+          },
           forms1099Misc: [
             {
               id: 'misc-original',
@@ -536,6 +769,8 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
               recipient: 'primary',
               reportingStatus: 'original',
               box3OtherIncomeCents: 500_000,
+              isBusinessTradeIncome: true,
+              businessIncomeClassificationVerified: true,
             },
             {
               id: 'misc-correction',
@@ -544,14 +779,129 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
               reportingStatus: 'corrected_replacement',
               correctsFormId: 'misc-original',
               box3OtherIncomeCents: 450_000,
+              isBusinessTradeIncome: true,
+              businessIncomeClassificationVerified: true,
             },
           ],
         }],
       });
 
       expect(result.status).toBe('unsupported');
-      expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(450_000);
+      expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(0);
+      expect(result.outputs.totalOtherBusinessIncomeCents).toBe(450_000);
+      expect(result.outputs.totalNetGrossIncomeCents).toBe(450_000);
       expect(result.outputs.netScheduleCIncomeCents).toBe(450_000);
+    });
+
+    it('fails closed when a 1099 correction target is missing, ambiguous, disputed, cross-recipient, or cyclic', () => {
+      const original = {
+        id: 'nec-original',
+        payerName: 'Client',
+        recipient: 'primary' as const,
+        reportingStatus: 'original' as const,
+        box1NonemployeeCompensationCents: 500_000,
+      };
+      const correction = (id: string, correctsFormId: string, recipient: 'primary' | 'spouse' = 'primary') => ({
+        id,
+        payerName: 'Client',
+        recipient,
+        reportingStatus: 'corrected_replacement' as const,
+        correctsFormId,
+        box1NonemployeeCompensationCents: 450_000,
+      });
+      const invalidCases = [
+        {
+          forms: [original, correction('nec-correction', 'missing-form')],
+          blocker: 'is absent from this business and form-type record set',
+        },
+        {
+          forms: [original, correction('nec-correction-a', 'nec-original'), correction('nec-correction-b', 'nec-original')],
+          blocker: 'has multiple corrected replacements',
+        },
+        {
+          forms: [original, correction('nec-correction', 'nec-original', 'spouse')],
+          blocker: 'have different return recipients',
+        },
+        {
+          forms: [
+            correction('nec-correction-a', 'nec-correction-b'),
+            correction('nec-correction-b', 'nec-correction-a'),
+          ],
+          blocker: 'correction records contain a cycle',
+        },
+        {
+          forms: [
+            { ...original, reportingStatus: 'duplicate_disputed' as const },
+            correction('nec-correction', 'nec-original'),
+          ],
+          blocker: 'cannot replace nec-original while the target is marked duplicate/disputed',
+        },
+      ];
+
+      for (const invalidCase of invalidCases) {
+        const result = calculateFederalScheduleCAccuracy({
+          taxYear: 2025,
+          filingStatus: 'single',
+          primaryHasValidEmploymentSsn: true,
+          businesses: [{
+            businessId: 'correction-integrity-business',
+            businessName: 'Correction Integrity Test',
+            recipient: 'primary',
+            forms1099Nec: invalidCase.forms,
+          }],
+        });
+
+        expect(result.status).toBe('unsupported');
+        expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(0);
+        expect(result.blockers.some((blocker) => blocker.includes(invalidCase.blocker))).toBe(true);
+      }
+    });
+
+    it('follows a valid chain of corrected 1099 replacements to the last form', () => {
+      const result = calculateFederalScheduleCAccuracy({
+        taxYear: 2025,
+        filingStatus: 'single',
+        primaryHasValidEmploymentSsn: true,
+        businesses: [{
+          businessId: 'correction-chain-business',
+          businessName: 'Correction Chain Test',
+          recipient: 'primary',
+          receiptsReconciliation: {
+            costOfGoodsSoldCents: 0,
+            costOfGoodsSoldReconciliationVerified: true,
+            otherBusinessIncomeCents: 0,
+            otherBusinessIncomeReconciliationVerified: true,
+          },
+          forms1099Nec: [
+            {
+              id: 'nec-original',
+              payerName: 'Client',
+              recipient: 'primary',
+              reportingStatus: 'original',
+              box1NonemployeeCompensationCents: 500_000,
+            },
+            {
+              id: 'nec-correction-one',
+              payerName: 'Client',
+              recipient: 'primary',
+              reportingStatus: 'corrected_replacement',
+              correctsFormId: 'nec-original',
+              box1NonemployeeCompensationCents: 480_000,
+            },
+            {
+              id: 'nec-correction-two',
+              payerName: 'Client',
+              recipient: 'primary',
+              reportingStatus: 'corrected_replacement',
+              correctsFormId: 'nec-correction-one',
+              box1NonemployeeCompensationCents: 450_000,
+            },
+          ],
+        }],
+      });
+
+      expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(450_000);
+      expect(result.blockers.some((blocker) => blocker.includes('correction'))).toBe(false);
     });
 
     it('uses reconciled 1099 NEC, K, and MISC withholding exactly once as a return payment', () => {
@@ -605,12 +955,22 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
             reportingStatus: 'original',
             box3OtherIncomeCents: 300_000,
             box4FederalIncomeTaxWithheldCents: 15_000,
+            isBusinessTradeIncome: true,
+            businessIncomeClassificationVerified: true,
           }],
+          receiptsReconciliation: {
+            costOfGoodsSoldCents: 0,
+            costOfGoodsSoldReconciliationVerified: true,
+            otherBusinessIncomeCents: 0,
+            otherBusinessIncomeReconciliationVerified: true,
+          },
         }],
       });
 
       expect(result.status).toBe('unsupported');
-      expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(1_400_000);
+      expect(result.outputs.totalGrossBusinessReceiptsCents).toBe(1_100_000);
+      expect(result.outputs.totalOtherBusinessIncomeCents).toBe(300_000);
+      expect(result.outputs.totalNetGrossIncomeCents).toBe(1_400_000);
       expect(result.outputs.businessBreakdown[0]?.federalIncomeTaxWithheldCents).toBe(61_000);
       expect(result.outputs.totalWithholdingCents).toBe(61_000);
       expect(result.outputs.totalPaymentsCents).toBe(61_000);
@@ -1048,10 +1408,47 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
       expect(result.outputs.netScheduleCIncomeCents).toBe(5_600_000);
     });
 
-    it('FED-SC-072: mid-year placed in service MACRS 5-year half-year (20% of $10,000 = $2,000)', () => {
+    it('FED-SC-072: blocks regular MACRS when 2025 bonus-depreciation treatment is unverified', () => {
       const { result } = calculateScenario('FED-SC-072');
+      expect(result.outputs.totalDepreciationDeductionCents).toBe(0);
+      expect(result.outputs.netScheduleCIncomeCents).toBe(8_000_000);
+      expect(result.blockers.some((reason) => reason.includes('bonus-depreciation applicability and election treatment must be verified'))).toBe(true);
+    });
+
+    it('allows 2025 regular MACRS only after no-bonus treatment is explicitly verified', () => {
+      const result = calculateFederalScheduleCAccuracy({
+        taxYear: 2025,
+        filingStatus: 'single',
+        primaryHasValidEmploymentSsn: true,
+        businesses: [{
+          businessId: 'verified-no-bonus-business',
+          businessName: 'Verified No-Bonus Business',
+          recipient: 'primary',
+          forms1099Nec: [{
+            id: 'verified-no-bonus-nec',
+            payerName: 'Client',
+            recipient: 'primary',
+            reportingStatus: 'original',
+            box1NonemployeeCompensationCents: 8_000_000,
+          }],
+          capitalAssets: [{
+            id: 'verified-no-bonus-asset',
+            description: 'Server System',
+            assetType: 'computer',
+            costBasisCents: 1_000_000,
+            placedInServiceDate: '2025-06-01',
+            businessUsePercent: 100,
+            recoveryPeriodYears: 5,
+            claimBonusDepreciation: false,
+            bonusDepreciationTreatmentVerified: true,
+          }],
+        }],
+      });
+
       expect(result.outputs.totalDepreciationDeductionCents).toBe(200_000);
       expect(result.outputs.netScheduleCIncomeCents).toBe(7_800_000);
+      expect(result.blockers.some((reason) => reason.includes('bonus-depreciation applicability and election treatment must be verified'))).toBe(false);
+      expect(result.status).not.toBe('supported');
     });
 
     it('FED-SC-073: asset disposition creates §1245 depreciation recapture ($1,000 recapture ordinary gain)', () => {
@@ -1073,19 +1470,20 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
       expect(result.outputs.netScheduleCIncomeCents).toBe(8_000_000);
     });
 
-    it('FED-SC-076: does not infer a 2025 bonus-depreciation rate without acquisition and election facts', () => {
+    it('FED-SC-076: does not fall back to regular MACRS when a claimed 2025 bonus rate is unresolved', () => {
       const { result } = calculateScenario('FED-SC-076');
       expect(result.outputs.totalBonusDepreciationDeductionCents).toBe(0);
-      expect(result.outputs.totalDepreciationDeductionCents).toBe(200_000);
-      expect(result.outputs.totalAllowedBusinessExpensesCents).toBe(200_000);
-      expect(result.outputs.netScheduleCIncomeCents).toBe(7_800_000);
-      expect(result.blockers.some((reason) => reason.includes('bonus depreciation requires acquisition-date'))).toBe(true);
+      expect(result.outputs.totalDepreciationDeductionCents).toBe(0);
+      expect(result.outputs.totalAllowedBusinessExpensesCents).toBe(0);
+      expect(result.outputs.netScheduleCIncomeCents).toBe(8_000_000);
+      expect(result.blockers.some((reason) => reason.includes('bonus-depreciation applicability and election treatment must be verified'))).toBe(true);
     });
 
-    it('FED-SC-077: asset adjusted basis used for depreciation (20% of $4,000 basis = $800)', () => {
+    it('FED-SC-077: blocks depreciation on converted property until the 2025 treatment is verified', () => {
       const { result } = calculateScenario('FED-SC-077');
-      expect(result.outputs.totalDepreciationDeductionCents).toBe(80_000);
-      expect(result.outputs.netScheduleCIncomeCents).toBe(4_920_000);
+      expect(result.outputs.totalDepreciationDeductionCents).toBe(0);
+      expect(result.outputs.netScheduleCIncomeCents).toBe(5_000_000);
+      expect(result.blockers.some((reason) => reason.includes('bonus-depreciation applicability and election treatment must be verified'))).toBe(true);
     });
 
     it('FED-SC-078: Section 1245 depreciation recapture upon disposition ($3,000 ordinary gain)', () => {
@@ -1114,6 +1512,163 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
       expect(result.outputs.totalSelfEmploymentTaxCents).toBe(0);
       expect(result.outputs.deductibleHalfSelfEmploymentTaxCents).toBe(0);
       expect(result.outputs.qbiDeductionCents).toBe(0);
+    });
+
+    it('keeps one spouse\'s Schedule C loss from reducing the other spouse\'s Schedule SE earnings', () => {
+      const result = calculateFederalScheduleCAccuracy({
+        taxYear: 2025,
+        filingStatus: 'married_jointly',
+        primaryHasValidEmploymentSsn: true,
+        spouseHasValidEmploymentSsn: true,
+        businesses: [
+          {
+            businessId: 'primary-profit-business',
+            businessName: 'Primary profit business',
+            recipient: 'primary',
+            receiptsReconciliation: {
+              costOfGoodsSoldCents: 0,
+              costOfGoodsSoldReconciliationVerified: true,
+              otherBusinessIncomeCents: 0,
+              otherBusinessIncomeReconciliationVerified: true,
+            },
+            forms1099Nec: [{
+              id: 'primary-profit-1099-nec',
+              payerName: 'Primary client',
+              recipient: 'primary',
+              reportingStatus: 'original',
+              box1NonemployeeCompensationCents: 5_000_000,
+            }],
+          },
+          {
+            businessId: 'spouse-loss-business',
+            businessName: 'Spouse loss business',
+            recipient: 'spouse',
+            receiptsReconciliation: {
+              costOfGoodsSoldCents: 2_000_000,
+              costOfGoodsSoldReconciliationVerified: true,
+              otherBusinessIncomeCents: 0,
+              otherBusinessIncomeReconciliationVerified: true,
+            },
+          },
+        ],
+      });
+
+      expect(result.outputs.netScheduleCIncomeCents).toBe(3_000_000);
+      expect(result.outputs.selfEmploymentByRecipient).toMatchObject([
+        {
+          recipient: 'primary',
+          scheduleCProfitOrLossCents: 5_000_000,
+          netEarningsCents: 4_617_500,
+          netEarningsSubjectToSelfEmploymentTaxCents: 4_617_500,
+          totalSelfEmploymentTaxCents: 706_478,
+        },
+        {
+          recipient: 'spouse',
+          scheduleCProfitOrLossCents: -2_000_000,
+          netEarningsCents: -2_000_000,
+          netEarningsSubjectToSelfEmploymentTaxCents: 0,
+          totalSelfEmploymentTaxCents: 0,
+        },
+      ]);
+      expect(result.outputs.selfEmploymentNetEarningsCents).toBe(4_617_500);
+      expect(result.outputs.totalSelfEmploymentTaxCents).toBe(706_478);
+      expect(result.status).not.toBe('supported');
+    });
+
+    it('applies the Schedule SE church-employee $100 floor at the exact cent boundary', () => {
+      const inputFor = (churchEmployeeIncomeCents: number) => calculateFederalScheduleCAccuracy({
+        taxYear: 2025,
+        filingStatus: 'single',
+        primaryHasValidEmploymentSsn: true,
+        businesses: [],
+        scheduleSeWageCoordinationByRecipient: [{
+          recipient: 'primary',
+          churchEmployeeIncomeCents,
+          churchEmployeeIncomeReconciliationVerified: true,
+          form4137Filed: false,
+          form4137Line10SocialSecurityTipsCents: 0,
+          form8919Filed: false,
+          form8919Line10SocialSecurityWagesCents: 0,
+          railroadTier1CompensationCents: 0,
+          reconciliationVerified: true,
+        }],
+      }).outputs.selfEmploymentByRecipient[0]!;
+
+      expect(inputFor(10_827)).toMatchObject({ scheduleSeLine5bCents: 0, scheduleSeLine6Cents: 0 });
+      expect(inputFor(10_828)).toMatchObject({ scheduleSeLine5bCents: 10_000, scheduleSeLine6Cents: 10_000 });
+    });
+
+    it('enters zero on line 4c under the church-employee exception and keeps line 5b on line 6', () => {
+      const result = calculateFederalScheduleCAccuracy({
+        taxYear: 2025,
+        filingStatus: 'single',
+        primaryHasValidEmploymentSsn: true,
+        scheduleSeWageCoordinationByRecipient: [{
+          recipient: 'primary',
+          churchEmployeeIncomeCents: 2_000_000,
+          churchEmployeeIncomeReconciliationVerified: true,
+          form4137Filed: false,
+          form4137Line10SocialSecurityTipsCents: 0,
+          form8919Filed: false,
+          form8919Line10SocialSecurityWagesCents: 0,
+          railroadTier1CompensationCents: 0,
+          reconciliationVerified: true,
+        }],
+        businesses: [{
+          businessId: 'church-exception-small-schedule-c',
+          businessName: 'Small Schedule C with church-employee income',
+          recipient: 'primary',
+          receiptsReconciliation: {
+            grossReceiptsPerTaxpayerLedgerCents: 30_000,
+            costOfGoodsSoldCents: 0,
+            costOfGoodsSoldReconciliationVerified: true,
+            otherBusinessIncomeCents: 0,
+            otherBusinessIncomeReconciliationVerified: true,
+          },
+          forms1099Nec: [{
+            id: 'church-exception-small-schedule-c-1099',
+            payerName: 'Small client',
+            recipient: 'primary',
+            reportingStatus: 'original',
+            box1NonemployeeCompensationCents: 30_000,
+          }],
+        }],
+      });
+
+      expect(result.outputs.selfEmploymentByRecipient[0]).toMatchObject({
+        scheduleCProfitOrLossCents: 30_000,
+        netEarningsCents: 27_705,
+        scheduleSeLine4cCents: 0,
+        scheduleSeLine5bCents: 1_847_000,
+        scheduleSeLine6Cents: 1_847_000,
+      });
+      expect(result.status).not.toBe('supported');
+    });
+
+    it('blocks nonzero church-employee line 5a facts outside the reviewed 2025 package', () => {
+      const result = calculateFederalScheduleCAccuracy({
+        taxYear: 2024,
+        filingStatus: 'single',
+        primaryHasValidEmploymentSsn: true,
+        businesses: [],
+        scheduleSeWageCoordinationByRecipient: [{
+          recipient: 'primary',
+          churchEmployeeIncomeCents: 2_000_000,
+          churchEmployeeIncomeReconciliationVerified: true,
+          form4137Filed: false,
+          form4137Line10SocialSecurityTipsCents: 0,
+          form8919Filed: false,
+          form8919Line10SocialSecurityWagesCents: 0,
+          railroadTier1CompensationCents: 0,
+          reconciliationVerified: true,
+        }],
+      });
+
+      expect(result.status).toBe('unsupported');
+      expect(result.outputs.selfEmploymentByRecipient).toHaveLength(0);
+      expect(result.blockers).toContain(
+        'Schedule SE church-employee income is modeled only for tax year 2025; 2024 line 5 rules and thresholds are not verified, so no return arithmetic was performed.',
+      );
     });
   });
 
@@ -1245,14 +1800,21 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
           - calc.outputs.totalAllowedBusinessExpensesCents;
         expect(calc.outputs.netScheduleCIncomeCents).toBe(calculatedNet);
 
-        // Invariant 5: SE Tax derives from net earnings (92.35%), not gross receipts
-        if (calc.outputs.netScheduleCIncomeCents <= 0) {
-          expect(calc.outputs.totalSelfEmploymentTaxCents).toBe(0);
-        } else if (calc.outputs.selfEmploymentNetEarningsCents >= 40_000) {
-          expect(calc.outputs.selfEmploymentNetEarningsCents).toBe(
-            Math.round((calc.outputs.netScheduleCIncomeCents * 9235) / 10000),
-          );
+        // Invariant 5: Each person's Schedule SE is based on that person's
+        // combined businesses; a spouse's profit/loss cannot offset the other.
+        let expectedCombinedNetEarningsSubjectToTaxCents = 0;
+        for (const recipientOutput of calc.outputs.selfEmploymentByRecipient) {
+          const expectedNetEarningsCents = recipientOutput.scheduleCProfitOrLossCents > 0
+            ? Math.round((recipientOutput.scheduleCProfitOrLossCents * 9235) / 10000)
+            : recipientOutput.scheduleCProfitOrLossCents;
+          expect(recipientOutput.netEarningsCents).toBe(expectedNetEarningsCents);
+          const expectedSubjectEarningsCents = expectedNetEarningsCents >= 40_000
+            ? expectedNetEarningsCents
+            : 0;
+          expect(recipientOutput.netEarningsSubjectToSelfEmploymentTaxCents).toBe(expectedSubjectEarningsCents);
+          expectedCombinedNetEarningsSubjectToTaxCents += expectedSubjectEarningsCents;
         }
+        expect(calc.outputs.selfEmploymentNetEarningsCents).toBe(expectedCombinedNetEarningsSubjectToTaxCents);
 
         // Invariant 8: Deductible half SE tax is exactly 50% of SE tax before Additional Medicare
         expect(calc.outputs.deductibleHalfSelfEmploymentTaxCents).toBe(
@@ -1293,13 +1855,13 @@ describe('Phase 3 Schedule C, 1099, Freelance & Gig Economy Accuracy Suite', () 
       expect(res2026.outputs.totalVehicleDeductionCents).toBe(725_000);
       expect(res2026.blockers.some((reason) => reason.includes('multiple IRS rate periods'))).toBe(true);
 
-      // A 2025/2026 rate cannot be inferred from tax year alone. The result is
-      // blocked rather than applying the obsolete 40%/20% defaults.
+      // 2025/2026 bonus applicability and elections cannot be inferred from
+      // tax year alone, so neither bonus nor regular MACRS is exposed.
       expect(res2024.outputs.totalBonusDepreciationDeductionCents).toBe(600_000);
       expect(res2025.outputs.totalBonusDepreciationDeductionCents).toBe(0);
       expect(res2026.outputs.totalBonusDepreciationDeductionCents).toBe(0);
-      expect(res2025.blockers.some((reason) => reason.includes('bonus depreciation requires acquisition-date'))).toBe(true);
-      expect(res2026.blockers.some((reason) => reason.includes('bonus depreciation requires acquisition-date'))).toBe(true);
+      expect(res2025.blockers.some((reason) => reason.includes('bonus-depreciation applicability and election treatment must be verified'))).toBe(true);
+      expect(res2026.blockers.some((reason) => reason.includes('bonus-depreciation applicability and election treatment must be verified'))).toBe(true);
     });
   });
 

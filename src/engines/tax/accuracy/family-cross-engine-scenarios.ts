@@ -19,6 +19,7 @@ export interface FederalFamilyWageGoldenScenario {
   title: string;
   facts: FederalFamilyFacts;
   w2IncomeCents: number;
+  expectedStatus: 'supported' | 'needs_review';
   expected: FederalFamilyWageTaxCalculation['outputs'];
   requiredRuleIds: readonly string[];
   authorityIds: readonly string[];
@@ -46,14 +47,17 @@ function authoritiesFor(ruleIds: readonly string[]): readonly string[] {
   return [...new Set(ruleIds.flatMap((id) => getTaxAccuracyRule(id)?.authorityIds ?? []))];
 }
 
-type CrossEngineDraft = Omit<FederalFamilyWageGoldenScenario, 'schemaVersion' | 'revision' | 'requiredRuleIds' | 'authorityIds' | 'fixtureFingerprint'>;
+type CrossEngineDraft = Omit<FederalFamilyWageGoldenScenario, 'schemaVersion' | 'revision' | 'requiredRuleIds' | 'authorityIds' | 'fixtureFingerprint' | 'expectedStatus'> & {
+  expectedStatus?: FederalFamilyWageGoldenScenario['expectedStatus'];
+};
 
 function makeScenario(draft: CrossEngineDraft): FederalFamilyWageGoldenScenario {
   const ruleIds = requiredRules(draft.facts);
   const scenario = {
     ...draft,
     schemaVersion: '1.0' as const,
-    revision: 1,
+    revision: draft.facts.taxYear === 2026 ? 2 : 1,
+    expectedStatus: draft.expectedStatus ?? 'supported',
     requiredRuleIds: ruleIds,
     authorityIds: authoritiesFor(ruleIds),
   };
@@ -90,7 +94,7 @@ export const FEDERAL_FAMILY_WAGE_GOLDEN_SCENARIOS: readonly FederalFamilyWageGol
       standardDeductionCents: 1_460_000,
       enhancedSeniorDeductionCents: 0,
       taxableIncomeCents: 6_040_000,
-      federalIncomeTaxCents: 834_100,
+      federalIncomeTaxCents: 834_700,
     },
   }),
   makeScenario({
@@ -108,7 +112,7 @@ export const FEDERAL_FAMILY_WAGE_GOLDEN_SCENARIOS: readonly FederalFamilyWageGol
       standardDeductionCents: 3_310_000,
       enhancedSeniorDeductionCents: 600_000,
       taxableIncomeCents: 3_590_000,
-      federalIncomeTaxCents: 383_100,
+      federalIncomeTaxCents: 383_400,
     },
   }),
   makeScenario({
@@ -117,13 +121,8 @@ export const FEDERAL_FAMILY_WAGE_GOLDEN_SCENARIOS: readonly FederalFamilyWageGol
     title: '2026 single W-2 cross-engine calculation',
     facts: single2026.facts,
     w2IncomeCents: 7_500_000,
-    expected: {
-      adjustedGrossIncomeCents: 7_500_000,
-      standardDeductionCents: 1_610_000,
-      enhancedSeniorDeductionCents: 0,
-      taxableIncomeCents: 5_890_000,
-      federalIncomeTaxCents: 767_000,
-    },
+    expectedStatus: 'needs_review',
+    expected: {},
   }),
   makeScenario({
     id: 'FED-FAM-XENG-2026-MFJ-SENIOR',
@@ -131,13 +130,8 @@ export const FEDERAL_FAMILY_WAGE_GOLDEN_SCENARIOS: readonly FederalFamilyWageGol
     title: '2026 joint W-2 cross-engine calculation with one qualifying senior',
     facts: seniorJoint2026.facts,
     w2IncomeCents: 7_500_000,
-    expected: {
-      adjustedGrossIncomeCents: 7_500_000,
-      standardDeductionCents: 3_385_000,
-      enhancedSeniorDeductionCents: 600_000,
-      taxableIncomeCents: 3_515_000,
-      federalIncomeTaxCents: 372_200,
-    },
+    expectedStatus: 'needs_review',
+    expected: {},
   }),
   makeScenario({
     id: 'FED-FAM-XENG-2026-MFS',
@@ -145,13 +139,8 @@ export const FEDERAL_FAMILY_WAGE_GOLDEN_SCENARIOS: readonly FederalFamilyWageGol
     title: '2026 separate-return W-2 cross-engine calculation',
     facts: mfs2026.facts,
     w2IncomeCents: 7_500_000,
-    expected: {
-      adjustedGrossIncomeCents: 7_500_000,
-      standardDeductionCents: 1_610_000,
-      enhancedSeniorDeductionCents: 0,
-      taxableIncomeCents: 5_890_000,
-      federalIncomeTaxCents: 767_000,
-    },
+    expectedStatus: 'needs_review',
+    expected: {},
   }),
   makeScenario({
     id: 'FED-FAM-XENG-2026-HOH',
@@ -159,13 +148,8 @@ export const FEDERAL_FAMILY_WAGE_GOLDEN_SCENARIOS: readonly FederalFamilyWageGol
     title: '2026 head-of-household W-2 cross-engine calculation',
     facts: hoh2026.facts,
     w2IncomeCents: 7_500_000,
-    expected: {
-      adjustedGrossIncomeCents: 7_500_000,
-      standardDeductionCents: 2_415_000,
-      enhancedSeniorDeductionCents: 0,
-      taxableIncomeCents: 5_085_000,
-      federalIncomeTaxCents: 574_800,
-    },
+    expectedStatus: 'needs_review',
+    expected: {},
   }),
   makeScenario({
     id: 'FED-FAM-XENG-2026-QSS',
@@ -173,13 +157,8 @@ export const FEDERAL_FAMILY_WAGE_GOLDEN_SCENARIOS: readonly FederalFamilyWageGol
     title: '2026 qualifying-surviving-spouse W-2 cross-engine calculation',
     facts: qss2026.facts,
     w2IncomeCents: 7_500_000,
-    expected: {
-      adjustedGrossIncomeCents: 7_500_000,
-      standardDeductionCents: 3_220_000,
-      enhancedSeniorDeductionCents: 0,
-      taxableIncomeCents: 4_280_000,
-      federalIncomeTaxCents: 464_000,
-    },
+    expectedStatus: 'needs_review',
+    expected: {},
   }),
 ]);
 
@@ -195,8 +174,11 @@ export function validateFederalFamilyWageGoldenScenarios(): readonly string[] {
     const fixtureBody = Object.fromEntries(
       Object.entries(scenario).filter(([key]) => key !== 'fixtureFingerprint'),
     );
-    if (scenario.fixtureFingerprint !== createDeterministicFingerprint(fixtureBody)) {
-      errors.push(`Family cross-engine scenario ${scenario.id} fingerprint does not match its immutable contents.`);
+    const actualFingerprint = createDeterministicFingerprint(fixtureBody);
+    if (scenario.fixtureFingerprint !== actualFingerprint) {
+      errors.push(
+        `Family cross-engine scenario ${scenario.id} fingerprint does not match its immutable contents (expected ${scenario.fixtureFingerprint}; calculated ${actualFingerprint}).`,
+      );
     }
     for (const ruleId of scenario.requiredRuleIds) {
       if (!getTaxAccuracyRule(ruleId)) errors.push(`Family cross-engine scenario ${scenario.id} references unregistered rule ${ruleId}.`);
@@ -213,16 +195,20 @@ export function runFederalFamilyWageGoldenScenario(
 ): FederalFamilyWageGoldenResult {
   const actual = calculateFederalFamilyWageTax({ facts: scenario.facts, w2IncomeCents: scenario.w2IncomeCents });
   const differences: string[] = [];
-  if (actual.status !== 'supported') {
-    differences.push(`Cross-engine calculation was ${actual.status}: ${actual.blockers.join(' ')}`);
+  if (actual.status !== scenario.expectedStatus) {
+    differences.push(`Cross-engine calculation was ${actual.status}; expected ${scenario.expectedStatus}: ${actual.blockers.join(' ')}`);
   }
-  for (const [key, expected] of Object.entries(scenario.expected)) {
-    const actualValue = actual.outputs[key as keyof FederalFamilyWageTaxCalculation['outputs']];
-    if (actualValue !== expected) differences.push(`${key}: expected ${expected}, actual ${actualValue}.`);
+  if (scenario.expectedStatus === 'supported') {
+    for (const [key, expected] of Object.entries(scenario.expected)) {
+      const actualValue = actual.outputs[key as keyof FederalFamilyWageTaxCalculation['outputs']];
+      if (actualValue !== expected) differences.push(`${key}: expected ${expected}, actual ${actualValue}.`);
+    }
+  } else if (Object.keys(actual.outputs).length !== 0 || actual.trace !== undefined) {
+    differences.push('A review-only cross-engine calculation must not expose tax outputs or a completed calculation trace.');
   }
-  if (!actual.trace) {
+  if (scenario.expectedStatus === 'supported' && !actual.trace) {
     differences.push('Cross-engine calculation trace is unavailable.');
-  } else {
+  } else if (scenario.expectedStatus === 'supported' && actual.trace) {
     const traceRules = new Set(actual.trace.evaluatedRules.map((rule) => rule.ruleId));
     const traceAuthorities = new Set(actual.trace.authorityIds);
     for (const ruleId of scenario.requiredRuleIds) {

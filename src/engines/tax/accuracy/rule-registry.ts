@@ -96,11 +96,14 @@ const STATUTORY_AUTHORITIES: readonly TaxAccuracyAuthority[] = [
     id: 'usc.26.152.dependents',
     kind: 'statute',
     title: '26 U.S.C. § 152, Dependent defined',
-    canonicalUrl: 'https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title26-section152&num=0&edition=prelim',
-    locator: '26 U.S.C. § 152(a), (c), and (d)',
+    canonicalUrl: 'https://uscode.house.gov/us/usc/119-121/t26/s152/',
+    locator: '26 U.S.C. § 152(a), (c), (d), and (e); § 152(c)(1)(B) and (f)(6)(A)–(D) missing-child residence and comparable qualifying-relative treatment, including duration limits',
     jurisdiction: FEDERAL_JURISDICTION,
-    sourceVersion: 'U.S. Code current codification',
-    retrievedAt: '2026-08-08',
+    sourceVersion: '26 U.S.C. § 152, U.S. Code current through Public Law 119-121 (October 9, 2026)',
+    publishedAt: '2026-10-09',
+    retrievedAt: '2026-10-23',
+    sourceSnapshotSha256: '55a996355da7269d4a8792d139e1461fa758d268910669067144621322c8282a',
+    immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/uscode-26-152-119-121.html',
   },
   {
     id: 'usc.26.63.additional-standard-deduction',
@@ -117,7 +120,7 @@ const STATUTORY_AUTHORITIES: readonly TaxAccuracyAuthority[] = [
     kind: 'irs_publication',
     title: 'Publication 501, Dependents, Standard Deduction, and Filing Information',
     canonicalUrl: 'https://www.irs.gov/publications/p501',
-    locator: 'Filing Status; Dependents; Higher Standard Deduction for Age 65 or Older',
+    locator: 'Dependents: qualifying-child age test, including January 1 birthday age convention; filing status; age 65 standard deduction',
     jurisdiction: FEDERAL_JURISDICTION,
     sourceVersion: 'Publication 501 (2025)',
     publishedAt: '2025-12-31',
@@ -145,6 +148,219 @@ const STATUTORY_AUTHORITIES: readonly TaxAccuracyAuthority[] = [
   },
 ] as const;
 
+const FILING_STATUS_SOURCE_SNAPSHOTS: readonly TaxAccuracyAuthority[] = deepFreeze([
+  {
+    id: 'usc.26.2.filing-status-special-rules-2026', kind: 'statute', title: '26 U.S.C. § 2, Definitions and special rules, 2026 codification',
+    canonicalUrl: 'https://uscode.house.gov/us/usc/119-121/t26/s2/', locator: '26 U.S.C. § 2(a)–(b), surviving-spouse and head-of-household relationship, residency, marital-status, and household-cost requirements',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: '26 U.S.C. § 2, U.S. Code current through Public Law 119-121 (October 9, 2026)', publishedAt: '2026-10-09', retrievedAt: '2026-10-23',
+    sourceSnapshotSha256: '60634bdfbb11974312259f66b53c576746e413fd3e095cf5d2005991837f864d', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/uscode-26-2-119-121.html',
+  },
+  {
+    id: 'usc.26.7703.marital-status-2026', kind: 'statute', title: '26 U.S.C. § 7703, Determination of marital status, 2026 codification',
+    canonicalUrl: 'https://uscode.house.gov/us/usc/119-121/t26/s7703/', locator: '26 U.S.C. § 7703(a)–(b), marital status at year-end and certain married individuals living apart',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: '26 U.S.C. § 7703, U.S. Code current through Public Law 119-121 (October 9, 2026)', publishedAt: '2026-10-09', retrievedAt: '2026-10-23',
+    sourceSnapshotSha256: '3516483ea5d17663dc8d2e685bb54ba87e14d60e3a73f024a14d63c85f33444b', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/uscode-26-7703-119-121.html',
+  },
+  {
+    id: 'irs.td-9803.2017.qualifying-child-residency-regulation', kind: 'regulation', title: 'Treasury Decision 9803, Rules for Qualifying Children and Related Definitions',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-irbs/irb17-07.pdf', locator: '26 C.F.R. §§ 1.152-1(b)(1)(ii), (c); 1.152-2(c), (g); and 1.152-4(c)(1)–(3), (d)(1)–(2), and (e)(1)–(4); qualifying-child abode, infant hospital stay, temporary absences, nights of residence, birth/death and adoption/placement periods, kidnapped-child rules, and applicability to taxable years beginning after publication on January 19, 2017',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Treasury Decision 9803 (2017)', publishedAt: '2017-01-19', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
+  },
+  {
+    id: 'irs.form-1040-instructions.2024', kind: 'irs_instruction', title: '2024 Instructions for Form 1040, filing status and tax computation',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040gi--2024.pdf', locator: 'Line 16 Tax Table: mandatory below $100,000; Tax Computation Worksheet at $100,000 or more; filing status and standard deduction',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Form 1040 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '0ae53ed5020d69e6571d40cd7955b7735f44a28df483626d128628d2810e93d4', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/i1040gi--2024.pdf',
+  },
+  {
+    id: 'irs.schedule-d-instructions.2024', kind: 'irs_instruction', title: 'Instructions for Schedule D (Form 1040), tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040sd--2024.pdf', locator: 'Schedule D Tax Worksheet lines 1 through 47; 2024 preferential-income thresholds and line 18/19 treatment',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Schedule D (Form 1040) (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-23',
+    sourceSnapshotSha256: '430790bd2be8c79cacdc8e27828f41f7c2d63609cf286f4161a379473d512f06', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/i1040sd--2024.pdf',
+  },
+  {
+    id: 'irs.pub-501.2024.filing-status-age-blind', kind: 'irs_publication', title: 'Publication 501, Dependents, Standard Deduction, and Filing Information, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2024.pdf', locator: 'Qualifying-child age test, including January 1 birthday age convention; qualifying surviving spouse; age 65 or blindness standard deduction',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: 'e94ffe4312d220792b11a7dfe092f9daf782b797a6591f90b521b2a9aa9eb352', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/p501--2024.pdf',
+  },
+  {
+    id: 'irs.pub-501.2024.qualifying-child-residency', kind: 'irs_publication', title: 'Publication 501, Qualifying Child Residency Test, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2024.pdf', locator: 'Qualifying Child, Residency Test: listed temporary absences and kidnapped children; children born or died during the year; more than half of the time alive; required hospital stay after birth',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: 'e94ffe4312d220792b11a7dfe092f9daf782b797a6591f90b521b2a9aa9eb352', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/p501--2024.pdf',
+  },
+  {
+    id: 'irs.pub-501.2024.qualifying-relative-kidnapping', kind: 'irs_publication', title: 'Publication 501, Qualifying Relative, Kidnapped Child, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2024.pdf', locator: 'Qualifying Relative, Kidnapped child: law-enforcement nonfamily presumption, qualifying-relative tests before kidnapping and after return, and age/death duration limits',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: 'e94ffe4312d220792b11a7dfe092f9daf782b797a6591f90b521b2a9aa9eb352', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/p501--2024.pdf',
+  },
+  {
+    id: 'irs.pub-501.2024.kidnapped-child-filing-status', kind: 'irs_publication', title: 'Publication 501, Kidnapped Child for HOH and QSS, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2024.pdf', locator: 'Head of Household and Qualifying Surviving Spouse, Kidnapped child: law-enforcement nonfamily presumption, event-year and return-year part-year residence tests, would-have-qualified filing-status test, and earlier-of-death-or-age-18 duration',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: 'e94ffe4312d220792b11a7dfe092f9daf782b797a6591f90b521b2a9aa9eb352', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/p501--2024.pdf',
+  },
+  {
+    id: 'irs.pub-501.2024.qualifying-child-placement-residency', kind: 'irs_publication', title: 'Publication 501, Adopted or Foster Child Residency Test, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2024.pdf', locator: 'Qualifying Child, Residency Test and Head of Household home test: lawful adoption or eligible foster placement during the year; main-home period since placement, separately measured from birth or required post-birth hospital period',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: 'e94ffe4312d220792b11a7dfe092f9daf782b797a6591f90b521b2a9aa9eb352', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/p501--2024.pdf',
+  },
+  {
+    id: 'irs.pub-501.2024.qualifying-child-tiebreaker', kind: 'irs_publication', title: 'Publication 501, Qualifying Child of More Than One Person, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2024.pdf', locator: 'Qualifying Child of More Than One Person: claimant priority, parent priority, custody nights, AGI, and the nonparent AGI threshold',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: 'e94ffe4312d220792b11a7dfe092f9daf782b797a6591f90b521b2a9aa9eb352', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/p501--2024.pdf',
+  },
+  {
+    id: 'irs.pub-501.2024.qualifying-child-section152e', kind: 'irs_publication', title: 'Publication 501, Divorced or Separated Parents, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2024.pdf', locator: 'Children of divorced or separated parents: four § 152(e) conditions, custodial parent, support, custody nights, releases, revocation, and benefit-specific scope',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: 'e94ffe4312d220792b11a7dfe092f9daf782b797a6591f90b521b2a9aa9eb352', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/p501--2024.pdf',
+  },
+  {
+    id: 'irs.form-8959-instructions.2024', kind: 'irs_instruction', title: 'Instructions for Form 8959, Additional Medicare Tax, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8959--2024.pdf', locator: 'Threshold Amounts for Additional Medicare Tax; qualifying surviving spouse',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Form 8959 (2024)', publishedAt: '2024-11-12', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '0dae91b288e9f3bc59e21758fd80c96440ee5f3baa133d3ee9dbbebebf81c6f8', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/i8959--2024.pdf',
+  },
+  {
+    id: 'irs.form-8960-instructions.2024', kind: 'irs_instruction', title: 'Instructions for Form 8960, Net Investment Income Tax, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8960--2024.pdf', locator: 'Line 14 threshold; qualifying surviving spouse',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Form 8960 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: 'b2befeae2ec440ab3475e8ebad50df87a308a26512c989c8f9301938a14cb9a9', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/i8960--2024.pdf',
+  },
+  {
+    id: 'irs.form-8880.2024', kind: 'irs_instruction', title: 'Form 8880, Credit for Qualified Retirement Savings Contributions, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8880--2024.pdf', locator: 'Saver’s Credit AGI bands; single, married filing separately, or qualifying surviving spouse',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Form 8880 (2024)', publishedAt: '2024-11-04', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: 'd09e2b78605b4910876f156c4910a5f2e145ea72cc63fc4f9a0b43a6cce61022', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/f8880--2024.pdf',
+  },
+  {
+    id: 'irs.form-6251-instructions.2024', kind: 'irs_instruction', title: 'Instructions for Form 6251, Alternative Minimum Tax—Individuals, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i6251--2024.pdf', locator: 'Alternative minimum tax exemption and filing-status worksheet',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Form 6251 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '5dc1083ef813964fb00ed49fefada2b562b95feaacf9807a91164090a2327ea8', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/i6251--2024.pdf',
+  },
+  {
+    id: 'irs.schedule-8812-instructions.2024', kind: 'irs_instruction', title: 'Instructions for Schedule 8812, Credits for Qualifying Children and Other Dependents, 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040s8--2024.pdf', locator: 'Child Tax Credit phaseout threshold and calculation',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Schedule 8812 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '90a5507b485f6e8c5ebb7aaaca0d9f999a0ad709269ac22c48320992d25f8d60', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/i1040s8--2024.pdf',
+  },
+  {
+    id: 'irs.pub-596.2024.eitc', kind: 'irs_publication', title: 'Publication 596, Earned Income Credit (EIC), 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p596--2024.pdf', locator: 'Table and phaseout rules by filing status; QSS uses the non-joint filing-status column',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 596 (2024)', publishedAt: '2024-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: 'e422d1fa90fe8b6eef48b6b2b474dc7081f7d092f932bec0b93e5cfb77ba00e6', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/p596--2024.pdf',
+  },
+  {
+    id: 'irs.pub-501.2025.filing-status-age-blind', kind: 'irs_publication', title: 'Publication 501, Dependents, Standard Deduction, and Filing Information, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2025.pdf', locator: 'Qualifying-child age test, including January 1 birthday examples for ages 19 and 24; qualifying surviving spouse; age 65 or blindness standard deduction',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2025)', publishedAt: '2026-02-04', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf',
+  },
+  {
+    id: 'irs.pub-501.2025.qualifying-child-residency', kind: 'irs_publication', title: 'Publication 501, Qualifying Child Residency Test, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2025.pdf', locator: 'Qualifying Child, Residency Test: listed temporary absences and kidnapped children; children born or died during the year; more than half of the time alive; required hospital stay after birth',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2025)', publishedAt: '2026-02-04', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf',
+  },
+  {
+    id: 'irs.pub-501.2025.qualifying-relative-kidnapping', kind: 'irs_publication', title: 'Publication 501, Qualifying Relative, Kidnapped Child, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2025.pdf', locator: 'Qualifying Relative, Kidnapped child: law-enforcement nonfamily presumption, qualifying-relative tests before kidnapping and after return, and age/death duration limits',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2025)', publishedAt: '2026-02-04', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf',
+  },
+  {
+    id: 'irs.pub-501.2025.kidnapped-child-filing-status', kind: 'irs_publication', title: 'Publication 501, Kidnapped Child for HOH and QSS, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2025.pdf', locator: 'Head of Household and Qualifying Surviving Spouse, Kidnapped child: law-enforcement nonfamily presumption, event-year and return-year part-year residence tests, would-have-qualified filing-status test, and earlier-of-death-or-age-18 duration',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2025)', publishedAt: '2026-02-04', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf',
+  },
+  {
+    id: 'irs.pub-501.2025.qualifying-child-placement-residency', kind: 'irs_publication', title: 'Publication 501, Adopted or Foster Child Residency Test, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2025.pdf', locator: 'Qualifying Child, Residency Test and Head of Household home test: lawful adoption or eligible foster placement during the year; main-home period since placement, separately measured from birth or required post-birth hospital period',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2025)', publishedAt: '2026-02-04', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf',
+  },
+  {
+    id: 'irs.pub-501.2025.qualifying-child-tiebreaker', kind: 'irs_publication', title: 'Publication 501, Qualifying Child of More Than One Person, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2025.pdf', locator: 'Qualifying Child of More Than One Person: five tax-benefit scope; claimant priority, parent priority, custody nights, AGI, and the nonparent AGI threshold',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2025)', publishedAt: '2026-02-04', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf',
+  },
+  {
+    id: 'irs.pub-501.2025.qualifying-child-section152e', kind: 'irs_publication', title: 'Publication 501, Divorced or Separated Parents, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p501--2025.pdf', locator: 'Children of divorced or separated parents: four § 152(e) conditions, custodial parent, support, custody nights, releases, revocation, and benefit-specific scope',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 501 (2025)', publishedAt: '2026-02-04', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf',
+  },
+  {
+    id: 'irs.form-8332.2018.section152e-release', kind: 'irs_instruction', title: 'Form 8332, Release/Revocation of Release of Claim to Exemption for Child by Custodial Parent',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8332--2018.pdf', locator: 'Form 8332 (Rev. October 2018), applicable retained form revision for 2024: release years, signature, annual attachment, legacy decree alternatives, and revocation timing',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Form 8332 (Rev. October 2018)', publishedAt: '2018-10-16', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '61a06e5e6482c816fdd3f20736c3d48fc56aa981652b498b24d244c0758a81e2', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/f8332--2018.pdf',
+  },
+  {
+    id: 'irs.form-8332.2025.section152e-release', kind: 'irs_instruction', title: 'Form 8332, Release/Revocation of Release of Claim to Exemption for Child by Custodial Parent',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8332--2025.pdf', locator: 'Form 8332 and instructions: conditions, child-credit-only scope, signature, years released, attachment, legacy decree alternatives, and revocation timing',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Form 8332 (Rev. December 2025)', publishedAt: '2026-01-22', retrievedAt: '2026-10-08',
+    sourceSnapshotSha256: '527e99ce5812bfcb61cde80dcac3858f7dde5cfcbd74f894f6deb1a7472089f7', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/f8332--2025.pdf',
+  },
+  {
+    id: 'irs.form-1040-instructions.2025', kind: 'irs_instruction', title: '2025 Instructions for Form 1040, filing status and tax computation',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf', locator: 'Line 16 Tax Table: mandatory below $100,000; Tax Computation Worksheet at $100,000 or more; filing status and standard deduction',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Form 1040 (2025)', publishedAt: '2025-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '482e9c487c608f1bbeaceef35bc3c0933e8b35443cfff447e4279d590468364a', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/i1040gi--2025.pdf',
+  },
+  {
+    id: 'irs.schedule-d-instructions.2025', kind: 'irs_instruction', title: 'Instructions for Schedule D (Form 1040), tax year 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040sd--2025.pdf', locator: 'Schedule D Tax Worksheet lines 1 through 47; 2025 preferential-income thresholds and line 18/19 treatment',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Schedule D (Form 1040) (2025)', publishedAt: '2025-12-01', retrievedAt: '2026-10-23',
+    sourceSnapshotSha256: '650643a686378b7573e4f4476ee4e7c9f9bab1384314dca32dc336f7b2276002', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/i1040sd--2025.pdf',
+  },
+  {
+    id: 'irs.form-8959-instructions.2025', kind: 'irs_instruction', title: 'Instructions for Form 8959, Additional Medicare Tax, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8959--2025.pdf', locator: 'Threshold Amounts for Additional Medicare Tax; qualifying surviving spouse',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Form 8959 (2025)', publishedAt: '2025-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '1d223be73b4bac959a00e9b55784297bafa73a986567987c083671abf687b68f', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/i8959--2025.pdf',
+  },
+  {
+    id: 'irs.form-8960-instructions.2025', kind: 'irs_instruction', title: 'Instructions for Form 8960, Net Investment Income Tax, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i8960--2025.pdf', locator: 'Line 14 threshold; qualifying surviving spouse',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Form 8960 (2025)', publishedAt: '2025-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: 'b10fbb23ff4a053db197285497a00914c558e3ae0cdf5c956b7c0c7867376428', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/i8960--2025.pdf',
+  },
+  {
+    id: 'irs.form-8880.2025', kind: 'irs_instruction', title: 'Form 8880, Credit for Qualified Retirement Savings Contributions, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8880--2025.pdf', locator: 'Saver’s Credit AGI bands; single, married filing separately, or qualifying surviving spouse',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Form 8880 (2025)', publishedAt: '2025-11-04', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: 'ba2b28770bc82d318ab0b884e56a572771030ce1a3ec80d85bafd2eea3a2778e', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/f8880--2025.pdf',
+  },
+  {
+    id: 'irs.form-6251-instructions.2025', kind: 'irs_instruction', title: 'Instructions for Form 6251, Alternative Minimum Tax—Individuals, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i6251--2025.pdf', locator: 'Alternative minimum tax exemption and filing-status worksheet',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Form 6251 (2025)', publishedAt: '2025-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: 'b130e87362006177794ac29affd2637652cc4c8c03e54227891e2d1b9c976753', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/i6251--2025.pdf',
+  },
+  {
+    id: 'irs.schedule-8812-instructions.2025', kind: 'irs_instruction', title: 'Instructions for Schedule 8812, Credits for Qualifying Children and Other Dependents, 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040s8--2025.pdf', locator: 'Child Tax Credit phaseout threshold and calculation',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Instructions for Schedule 8812 (2025)', publishedAt: '2025-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: 'bb9788cdf068f9d3a666b2fc351b6bd963e1e848f295d0d01df63848628e1794', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/i1040s8--2025.pdf',
+  },
+  {
+    id: 'irs.pub-596.2025.eitc', kind: 'irs_publication', title: 'Publication 596, Earned Income Credit (EIC), 2025',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/p596--2025.pdf', locator: 'Table and phaseout rules by filing status; QSS uses the non-joint filing-status column',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Publication 596 (2025)', publishedAt: '2025-12-01', retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '29e8c6695912318253743210fcd68aaa10ad874c76edcab4aa7dc4b23ff51dbf', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p596--2025.pdf',
+  },
+]);
+
 function createInflationAuthority(taxYear: number): TaxAccuracyAuthority {
   const authority = INFLATION_AUTHORITIES[taxYear];
 
@@ -160,6 +376,7 @@ function createInflationAuthority(taxYear: number): TaxAccuracyAuthority {
 
 export const TAX_ACCURACY_AUTHORITIES: readonly TaxAccuracyAuthority[] = deepFreeze([
   ...STATUTORY_AUTHORITIES,
+  ...FILING_STATUS_SOURCE_SNAPSHOTS,
   ...SUPPORTED_FEDERAL_TAX_YEARS.map((taxYear) => createInflationAuthority(taxYear)),
 ]);
 
@@ -174,6 +391,8 @@ function federalRule(
   dependencies: readonly string[],
   formulaId: string,
   implementationModule = '@/features/tax-engine/calculators/federal/calculate-comprehensive-federal-tax',
+  version = `${taxYear}.1.0`,
+  precisionPolicy = 'integer-cents at validation boundary; whole-dollar form rounding only when requested',
 ): TaxRuleDefinition {
   return {
     id: ruleId(taxYear, suffix),
@@ -181,14 +400,14 @@ function federalRule(
     jurisdiction: FEDERAL_JURISDICTION,
     effectiveStart: `${taxYear}-01-01`,
     expirationDate: `${taxYear}-12-31`,
-    version: `${taxYear}.1.0`,
+    version,
     status: 'active',
     authorityIds,
     dependencies,
     implementation: {
       module: implementationModule,
       formulaId,
-      precisionPolicy: 'integer-cents at validation boundary; whole-dollar form rounding only when requested',
+      precisionPolicy,
     },
   };
 }
@@ -201,7 +420,7 @@ export function getFederalCoreRuleIds(taxYear: number): readonly string[] {
     ruleId(taxYear, 'deductions.standard'),
     ruleId(taxYear, 'deductions.selection'),
     ruleId(taxYear, 'income.taxable'),
-    ruleId(taxYear, 'tax.ordinary-income-rate-schedule'),
+    ruleId(taxYear, 'tax.form-1040-tax-computation'),
   ];
 }
 
@@ -221,9 +440,14 @@ export function getFederalFamilyRuleIds(taxYear: number): readonly string[] {
     ruleId(taxYear, 'deductions.additional-age-blind'),
     ruleId(taxYear, 'filing.status-propagation'),
   ];
-  return taxYear >= 2025
+  const yearRules = taxYear >= 2025
     ? [...ruleIds, ruleId(taxYear, 'deductions.enhanced-senior')]
     : ruleIds;
+  return [
+    ...yearRules,
+    ruleId(taxYear, 'dependents.qualifying-child-tests'),
+    ruleId(taxYear, 'dependents.qualifying-child-tiebreaker'),
+  ];
 }
 
 function createFederalCoreRules(taxYear: number): TaxRuleDefinition[] {
@@ -276,10 +500,18 @@ function createFederalCoreRules(taxYear: number): TaxRuleDefinition[] {
     ),
     federalRule(
       taxYear,
-      'tax.ordinary-income-rate-schedule',
-      [inflationAuthority],
+      'tax.form-1040-tax-computation',
+      [
+        inflationAuthority,
+        ...(taxYear === 2024 || taxYear === 2025
+          ? [`irs.form-1040-instructions.${taxYear}`]
+          : []),
+      ],
       [taxableIncome],
-      'progressive-rate-schedule-v1',
+      'form-1040-source-tax-table-under-100000-tax-computation-worksheet-at-or-above-v2',
+      '@/engines/tax/accuracy/federal-ordinary-income-engine',
+      taxYear === 2024 ? '2024.2.0' : taxYear === 2025 ? '2025.2.0' : `${taxYear}.1.0`,
+      'Exact IRS tax-table whole-dollar amount below $100,000; worksheet tax preserves cents in cents mode at or above $100,000',
     ),
   ];
 }
@@ -294,23 +526,119 @@ function createFederalFamilyRules(taxYear: number): TaxRuleDefinition[] {
   const headOfHousehold = familyRuleIds[5]!;
   const qualifyingSurvivingSpouse = familyRuleIds[6]!;
   const additionalAgeBlind = familyRuleIds[7]!;
-  const enhancedSenior = familyRuleIds[9];
+  const enhancedSenior = familyRuleIds.find((id) => id.endsWith('.deductions.enhanced-senior'));
+  const qualifyingChildTests = familyRuleIds.find((id) => id.endsWith('.dependents.qualifying-child-tests'))!;
+  const qualifyingChildTiebreaker = familyRuleIds.find((id) => id.endsWith('.dependents.qualifying-child-tiebreaker'))!;
   const inflationAuthority = `irs.rev-proc.${taxYear}.inflation-adjustments`;
+  const publication501Authority = 'irs.pub.501.filing-status-dependents';
+  const publication501YearAuthority = taxYear === 2024
+    ? 'irs.pub-501.2024.filing-status-age-blind'
+    : taxYear === 2025
+      ? 'irs.pub-501.2025.filing-status-age-blind'
+      : undefined;
+  const publication501ResidencyAuthority = taxYear === 2024
+    ? 'irs.pub-501.2024.qualifying-child-residency'
+    : taxYear === 2025
+      ? 'irs.pub-501.2025.qualifying-child-residency'
+      : undefined;
+  const publication501PlacementResidencyAuthority = taxYear === 2024
+    ? 'irs.pub-501.2024.qualifying-child-placement-residency'
+    : taxYear === 2025
+      ? 'irs.pub-501.2025.qualifying-child-placement-residency'
+      : undefined;
+  const kidnappedChildQualifyingChildEventYearAuthorities = taxYear === 2026
+    ? [
+      'irs.pub-501.2024.qualifying-child-residency',
+      'irs.pub-501.2025.qualifying-child-residency',
+    ]
+    : [];
+  const kidnappedChildQualifyingRelativeAuthorities = taxYear === 2024
+    ? ['irs.pub-501.2024.qualifying-relative-kidnapping']
+    : taxYear === 2025
+      ? ['irs.pub-501.2025.qualifying-relative-kidnapping']
+      : taxYear === 2026
+        ? [
+          'irs.pub-501.2024.qualifying-relative-kidnapping',
+          'irs.pub-501.2025.qualifying-relative-kidnapping',
+        ]
+        : [];
+  const kidnappedChildFilingStatusAuthorities = taxYear === 2024
+    ? ['irs.pub-501.2024.kidnapped-child-filing-status']
+    : taxYear === 2025
+      ? ['irs.pub-501.2025.kidnapped-child-filing-status']
+      : taxYear === 2026
+        ? [
+          'usc.26.2.filing-status-special-rules-2026',
+          'usc.26.7703.marital-status-2026',
+          'usc.26.152.dependents',
+          'irs.td-9803.2017.qualifying-child-residency-regulation',
+        ]
+        : [];
+  const maritalStatusAuthorities = taxYear === 2026
+    ? ['usc.26.7703.marital-status', 'usc.26.7703.marital-status-2026']
+    : ['usc.26.7703.marital-status'];
+  const filingStatusStatuteAuthorities = taxYear === 2026
+    ? [
+      'usc.26.2.filing-status-special-rules',
+      'usc.26.2.filing-status-special-rules-2026',
+      'usc.26.152.dependents',
+    ]
+    : ['usc.26.2.filing-status-special-rules'];
+  const qualifyingChildResidencyRegulationAuthority = 'irs.td-9803.2017.qualifying-child-residency-regulation';
+  const qualifyingChildFormulaGeneration = taxYear === 2026 ? 16 : 14;
+  const qualifyingChildFormulaHistory = taxYear === 2026
+    ? 'reviewed-partial-life-temporary-absence-kidnapping-carryover-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-event-year-death-determination-cutoff'
+    : 'reviewed-partial-life-temporary-absence-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-death-determination-cutoff';
+  const qualifyingChildFormulaId = `qualifying-child-entitlement-v${qualifyingChildFormulaGeneration}-${qualifyingChildFormulaHistory}`;
+  const qualifyingChildTestsFormulaId = `qualifying-child-tests-v${qualifyingChildFormulaGeneration}-${qualifyingChildFormulaHistory}`;
+  const qualifyingChildFormulaVersion = `${taxYear}.${taxYear === 2026 ? '12.0' : '9.0'}`;
+  const qualifyingRelativeFormulaId = taxYear === 2026
+    ? 'qualifying-relative-tests-v5-reviewed-kidnapping-carryover-event-year-death-determination-cutoff'
+    : 'qualifying-relative-tests-v3-reviewed-kidnapping-exception-death-determination-cutoff';
+  const qualifyingRelativeFormulaVersion = `${taxYear}.${taxYear === 2026 ? '5.0' : '3.0'}`;
+  const filingStatusFormulaGeneration = taxYear === 2026 ? 12 : 10;
+  const filingStatusFormulaVersion = `${taxYear}.${filingStatusFormulaGeneration}.0`;
+  const filingStatusFormulaHistory = taxYear === 2026
+    ? 'reviewed-partial-life-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-event-year-current-status-statutes-death-determination-cutoff'
+    : 'reviewed-partial-life-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-death-determination-cutoff';
+  const publication501Authorities = [
+    publication501Authority,
+    ...(publication501YearAuthority ? [publication501YearAuthority] : []),
+    ...(publication501ResidencyAuthority ? [publication501ResidencyAuthority] : []),
+    ...(publication501PlacementResidencyAuthority ? [publication501PlacementResidencyAuthority] : []),
+  ];
+  const filingStatusSourceAuthorityIds = taxYear === 2024
+      ? [
+        'irs.form-1040-instructions.2024', ...publication501Authorities,
+        ...kidnappedChildFilingStatusAuthorities,
+        'irs.form-8959-instructions.2024', 'irs.form-8960-instructions.2024',
+        'irs.form-8880.2024', 'irs.form-6251-instructions.2024',
+        'irs.schedule-8812-instructions.2024', 'irs.pub-596.2024.eitc',
+    ]
+    : taxYear === 2025
+      ? [
+        'irs.form-1040-instructions.2025', ...publication501Authorities,
+        ...kidnappedChildFilingStatusAuthorities,
+        'irs.form-8959-instructions.2025', 'irs.form-8960-instructions.2025',
+        'irs.form-8880.2025', 'irs.form-6251-instructions.2025',
+        'irs.schedule-8812-instructions.2025', 'irs.pub-596.2025.eitc',
+      ]
+      : [...publication501Authorities, ...kidnappedChildFilingStatusAuthorities];
   const implementationModule = '@/engines/tax/accuracy/family-status';
 
   const rules: TaxRuleDefinition[] = [
     federalRule(
       taxYear,
       'identity.age-65',
-      ['usc.26.63.additional-standard-deduction', 'irs.pub.501.filing-status-dependents'],
+      ['usc.26.63.additional-standard-deduction', ...publication501Authorities],
       [],
-      'tax-age-65-day-before-birthday-v1',
+      'tax-year-end-age-and-age-65-birthday-conventions-v2',
       implementationModule,
     ),
     federalRule(
       taxYear,
       'filing.marital-status',
-      ['usc.26.7703.marital-status', 'irs.pub.501.filing-status-dependents'],
+      [...maritalStatusAuthorities, ...publication501Authorities],
       [],
       'marital-status-at-tax-year-end-v1',
       implementationModule,
@@ -318,7 +646,7 @@ function createFederalFamilyRules(taxYear: number): TaxRuleDefinition[] {
     federalRule(
       taxYear,
       'filing.joint-return-election',
-      ['usc.26.7703.marital-status', 'irs.pub.501.filing-status-dependents'],
+      [...maritalStatusAuthorities, ...publication501Authorities],
       [maritalStatus],
       'joint-versus-separate-return-v1',
       implementationModule,
@@ -326,39 +654,47 @@ function createFederalFamilyRules(taxYear: number): TaxRuleDefinition[] {
     federalRule(
       taxYear,
       'dependents.qualifying-child',
-      ['usc.26.152.dependents', 'irs.pub.501.filing-status-dependents'],
-      [taxpayerAge],
-      'qualifying-child-tests-v1',
+      ['usc.26.152.dependents', qualifyingChildResidencyRegulationAuthority, ...publication501Authorities,
+        ...kidnappedChildQualifyingChildEventYearAuthorities],
+      [qualifyingChildTests, qualifyingChildTiebreaker],
+      qualifyingChildFormulaId,
       implementationModule,
+      qualifyingChildFormulaVersion,
     ),
     federalRule(
       taxYear,
       'dependents.qualifying-relative',
-      ['usc.26.152.dependents', 'irs.pub.501.filing-status-dependents', inflationAuthority],
+      ['usc.26.152.dependents', qualifyingChildResidencyRegulationAuthority,
+        ...publication501Authorities, ...kidnappedChildQualifyingRelativeAuthorities, inflationAuthority],
       [qualifyingChild],
-      'qualifying-relative-tests-v1',
+      qualifyingRelativeFormulaId,
       implementationModule,
+      qualifyingRelativeFormulaVersion,
     ),
     federalRule(
       taxYear,
       'filing.head-of-household',
-      ['usc.26.2.filing-status-special-rules', 'usc.26.7703.marital-status', 'irs.pub.501.filing-status-dependents'],
+        [...filingStatusStatuteAuthorities, ...maritalStatusAuthorities, qualifyingChildResidencyRegulationAuthority, ...publication501Authorities,
+          ...kidnappedChildFilingStatusAuthorities],
       [maritalStatus, qualifyingChild, qualifyingRelative],
-      'head-of-household-tests-v1',
+        `head-of-household-tests-v${filingStatusFormulaGeneration}-${filingStatusFormulaHistory}`,
       implementationModule,
+        filingStatusFormulaVersion,
     ),
     federalRule(
       taxYear,
       'filing.qualifying-surviving-spouse',
-      ['usc.26.2.filing-status-special-rules', 'irs.pub.501.filing-status-dependents'],
+        [...filingStatusStatuteAuthorities, ...maritalStatusAuthorities, qualifyingChildResidencyRegulationAuthority, ...publication501Authorities,
+          ...kidnappedChildFilingStatusAuthorities],
       [maritalStatus, qualifyingChild],
-      'qualifying-surviving-spouse-tests-v1',
+        `qualifying-surviving-spouse-tests-v${filingStatusFormulaGeneration}-${filingStatusFormulaHistory}`,
       implementationModule,
+        filingStatusFormulaVersion,
     ),
     federalRule(
       taxYear,
       'deductions.additional-age-blind',
-      ['usc.26.63.additional-standard-deduction', inflationAuthority, 'irs.pub.501.filing-status-dependents'],
+      ['usc.26.63.additional-standard-deduction', inflationAuthority, ...publication501Authorities],
       [taxpayerAge, maritalStatus],
       'additional-standard-deduction-age-blind-v1',
       implementationModule,
@@ -366,12 +702,61 @@ function createFederalFamilyRules(taxYear: number): TaxRuleDefinition[] {
     federalRule(
       taxYear,
       'filing.status-propagation',
-      ['usc.26.2.filing-status-special-rules', inflationAuthority],
+      ['usc.26.2.filing-status-special-rules', inflationAuthority, ...filingStatusSourceAuthorityIds],
       [jointReturnElection, headOfHousehold, qualifyingSurvivingSpouse, additionalAgeBlind],
       'filing-status-downstream-rule-selection-v1',
       implementationModule,
     ),
   ];
+
+  rules.push(federalRule(
+    taxYear,
+    'dependents.qualifying-child-tests',
+    ['usc.26.152.dependents', qualifyingChildResidencyRegulationAuthority, ...publication501Authorities,
+      ...kidnappedChildQualifyingChildEventYearAuthorities],
+    [taxpayerAge],
+    qualifyingChildTestsFormulaId,
+    implementationModule,
+    qualifyingChildFormulaVersion,
+  ));
+
+  const tiebreakerPublicationAuthority = taxYear === 2024
+    ? 'irs.pub-501.2024.qualifying-child-tiebreaker'
+    : taxYear === 2025
+      ? 'irs.pub-501.2025.qualifying-child-tiebreaker'
+      : undefined;
+  rules.push(federalRule(
+    taxYear,
+    'dependents.qualifying-child-tiebreaker',
+    ['usc.26.152.dependents', ...(tiebreakerPublicationAuthority ? [tiebreakerPublicationAuthority] : [])],
+    [qualifyingChildTests],
+    'qualifying-child-multiple-taxpayer-tiebreaker-v3-special-residency-night-reconciliation',
+    implementationModule,
+    `${taxYear}.3.0`,
+  ));
+
+  const section152ePublicationAuthority = taxYear === 2024
+    ? 'irs.pub-501.2024.qualifying-child-section152e'
+    : taxYear === 2025
+      ? 'irs.pub-501.2025.qualifying-child-section152e'
+      : undefined;
+  const section152eFormAuthority = taxYear === 2024
+    ? 'irs.form-8332.2018.section152e-release'
+    : taxYear === 2025
+      ? 'irs.form-8332.2025.section152e-release'
+      : undefined;
+  rules.push(federalRule(
+    taxYear,
+    'dependents.qualifying-child-section152e',
+    [
+      'usc.26.152.dependents',
+      ...(section152ePublicationAuthority ? [section152ePublicationAuthority] : []),
+      ...(section152eFormAuthority ? [section152eFormAuthority] : []),
+    ],
+    [qualifyingChildTests],
+    'divorced-separated-parent-special-claim-rule-v1',
+    '@/engines/tax/accuracy/qualifying-child-section152e',
+  ));
 
   if (enhancedSenior) {
     rules.push(federalRule(

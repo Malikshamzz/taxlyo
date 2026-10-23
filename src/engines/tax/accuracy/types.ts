@@ -186,6 +186,8 @@ export interface TaxAccuracyAuthority {
   retrievedAt: string;
   /** Optional hash of an archived primary-source artifact, when one exists. */
   sourceSnapshotSha256?: string;
+  /** Repository-relative retained source bytes used to compute sourceSnapshotSha256. */
+  immutableSnapshotRef?: string;
 }
 
 export interface TaxRuleDefinition {

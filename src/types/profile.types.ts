@@ -60,6 +60,14 @@ export const PROFILE_MODULE_LABELS: Record<ProfileModuleName, string> = {
 
 export type NameSuffix = 'Jr' | 'Sr' | 'II' | 'III' | 'IV';
 
+/** Tax-year identity fact reported by the taxpayer; unknown stays explicit. */
+export type TaxCitizenshipStatus =
+  | 'us_citizen'
+  | 'us_national'
+  | 'resident_alien'
+  | 'nonresident_alien'
+  | 'unknown';
+
 export interface PersonalProfile {
   id: string;
   taxProfileId: string;
@@ -69,6 +77,9 @@ export interface PersonalProfile {
   suffix: NameSuffix | null;
   dateOfBirth: string | null;
   ssnLast4: string | null;
+  taxCitizenshipStatus?: TaxCitizenshipStatus | null;
+  /** Tax-year blindness fact; null means not established. */
+  taxIsBlind?: boolean | null;
   phone: string | null;
   email: string | null;
   isBlind: boolean;
@@ -104,7 +115,8 @@ export type MaritalStatusAtYearEnd =
 export interface FilingProfile {
   id: string;
   taxProfileId: string;
-  filingStatus: FilingStatus;
+  /** User-selected status is optional; the family resolver determines eligibility from facts. */
+  filingStatus: FilingStatus | null;
   efileConsent: boolean;
   priorYearAgiCents: number | null;
   priorYearPin: string | null;
@@ -138,6 +150,125 @@ export type HouseholdRelationship =
 
 export type CitizenshipStatus = 'us_citizen' | 'us_national' | 'resident_alien' | 'nonresident_alien';
 
+/**
+ * Tax-return claimant facts for the ordinary IRC §152(c)(4) rule. Claimant
+ * IDs are opaque identifiers; names and taxpayer-identification numbers do
+ * not belong in this roster.
+ */
+export interface QualifyingChildOtherClaimant {
+  claimantId: string;
+  qualifiesAsQualifyingChild: boolean | null;
+  biologicalOrAdoptiveParentCount: 0 | 1 | 2 | null;
+  jointReturnOfBothParents: boolean | null;
+  claimsChild: boolean | null;
+  adjustedGrossIncomeDollars: number | null;
+  nightsWithChild: number | null;
+}
+
+/**
+ * Draft taxpayer-reported §152(e) facts stored with a household member.
+ * Evidence-review fields are intentionally absent from this profile type.
+ */
+export type QualifyingChildSection152eSeparationBasis =
+  | 'divorce_or_separate_maintenance_decree'
+  | 'written_separation_agreement'
+  | 'lived_apart_last_six_months'
+  | 'no_qualifying_separation';
+
+export type QualifyingChildSection152eReleaseMethod =
+  | 'form_8332_or_similar_statement'
+  | 'post_1984_pre_2009_decree'
+  | 'pre_1985_decree'
+  | 'no_release';
+
+export interface QualifyingChildSection152eProfileParentFacts {
+  isBiologicalOrAdoptiveParent?: boolean | null;
+  adjustedGrossIncomeDollars?: number | null;
+}
+
+export interface QualifyingChildSection152eProfileCustodyFacts {
+  nightsWithParent1?: number | null;
+  nightsWithParent2?: number | null;
+  nightsInCustodyOfEitherParent?: number | null;
+  separationOccurredDuringTaxYear?: boolean | null;
+  childLivedWithBothParentsBeforeSeparation?: boolean | null;
+  postSeparationPeriodNights?: number | null;
+  postSeparationNightsWithParent1?: number | null;
+  postSeparationNightsWithParent2?: number | null;
+  temporaryAbsencesAllocated?: boolean | null;
+  nightWorkScheduleAffectsCustodialParent?: boolean | null;
+  childEmancipatedDuringTaxYear?: boolean | null;
+  nightsExcludeTimeAfterEmancipation?: boolean | null;
+}
+
+export interface QualifyingChildSection152eProfileReleaseFacts {
+  method?: QualifyingChildSection152eReleaseMethod | null;
+  releaseTaxYears?: readonly number[] | null;
+  releaseAllFutureYears?: boolean | null;
+  releaseSignedYear?: number | null;
+  releaseIdentifiesThisChild?: boolean | null;
+  releaseContainsRequiredFormInformation?: boolean | null;
+  releaseOnlyPurposeIsClaimRelease?: boolean | null;
+  signedByCustodialParent?: boolean | null;
+  releaseIsUnconditional?: boolean | null;
+  attachedToCurrentReturn?: boolean | null;
+  decreeEffectiveYear?: number | null;
+  decreeStatesNoncustodialParentMayClaim?: boolean | null;
+  decreeStatesCustodialParentWillNotClaim?: boolean | null;
+  decreePagesAndSignatureAttached?: boolean | null;
+  decreeChangedAfter1984ToDisallowClaim?: boolean | null;
+  noncustodialParentSupportCents?: number | null;
+  revocationStatusReviewed?: boolean | null;
+  revocationPresent?: boolean | null;
+  revocationTaxYears?: readonly number[] | null;
+  revocationNoticeYear?: number | null;
+  revocationNoticeProvidedOrReasonablyAttempted?: boolean | null;
+}
+
+export interface QualifyingChildSection152eProfileFacts {
+  separationBasis?: QualifyingChildSection152eSeparationBasis | null;
+  parent1?: QualifyingChildSection152eProfileParentFacts | null;
+  parent2?: QualifyingChildSection152eProfileParentFacts | null;
+  currentTaxpayerParent?: 'parent_1' | 'parent_2' | null;
+  currentReturnIncludesBothParents?: boolean | null;
+  totalChildSupportCents?: number | null;
+  supportProvidedByOneOrBothParentsCents?: number | null;
+  multipleSupportAgreementApplies?: boolean | null;
+  custody?: QualifyingChildSection152eProfileCustodyFacts | null;
+  release?: QualifyingChildSection152eProfileReleaseFacts | null;
+}
+
+/** Taxpayer-reported nights claimed under the temporary-absence rule. */
+export type QualifyingChildTemporaryAbsenceReason =
+  | 'illness'
+  | 'education'
+  | 'business'
+  | 'vacation'
+  | 'military_service'
+  | 'juvenile_facility';
+
+export interface QualifyingChildTemporaryAbsencePeriod {
+  firstNight: string;
+  lastNight: string;
+  absentPerson: 'taxpayer' | 'dependent' | 'both';
+  reason: QualifyingChildTemporaryAbsenceReason;
+  /** Needed for the separate HOH/QSS home-residency test. */
+  returnExpected?: boolean | null;
+  /** Needed for the separate HOH/QSS home-residency test. */
+  homeMaintained?: boolean | null;
+}
+
+/** Taxpayer-reported dates and pre/post residency counts for a missing child. */
+export interface QualifyingChildKidnappingProfileFacts {
+  kidnappingDate?: string | null;
+  returnDate?: string | null;
+  /** Reported date a determination was made that the missing child is dead. */
+  deathDeterminationDate?: string | null;
+  lawEnforcementPresumesNonFamilyKidnapping?: boolean | null;
+  nightsWithTaxpayerBeforeKidnapping?: number | null;
+  nightsWithTaxpayerAfterReturn?: number | null;
+}
+
 export interface HouseholdMember {
   id: string;
   taxProfileId: string;
@@ -147,6 +278,30 @@ export interface HouseholdMember {
   lastName: string;
   suffix: NameSuffix | null;
   dateOfBirth: string | null;
+  taxCitizenshipStatus?: TaxCitizenshipStatus | null;
+  /** Tax-year blindness fact; null means not established. */
+  taxIsBlind?: boolean | null;
+  /** Tax-year-specific date used to resolve a deceased dependent's residency window. */
+  dateOfDeath?: string | null;
+  /** Tax-year-specific fact; null means unresolved, never assumed alive. */
+  wasAliveAtTaxYearEnd?: boolean | null;
+  qualifyingChildResidencyException?: 'none' | 'adoption_or_foster_placement' | 'required_birth_hospital_stay' | 'temporary_absence' | 'kidnapping' | 'divorced_or_separated_parents' | null;
+  qualifyingChildPlacementType?: 'lawful_adoption' | 'eligible_foster' | null;
+  qualifyingChildPlacementDate?: string | null;
+  residencyNightsWithTaxpayerSincePlacement?: number | null;
+  qualifyingChildRequiredHospitalStay?: boolean | null;
+  qualifyingChildHospitalFirstNight?: string | null;
+  qualifyingChildFirstNightHomeAfterHospital?: string | null;
+  qualifyingChildHospitalNightsWithTaxpayer?: number | null;
+  qualifyingChildWouldHaveResidedWithTaxpayerButForHospitalization?: boolean | null;
+  qualifyingChildTemporaryAbsencePeriods?: QualifyingChildTemporaryAbsencePeriod[] | null;
+  qualifyingChildKidnappingFacts?: QualifyingChildKidnappingProfileFacts | null;
+  qualifyingChildTiebreakerNightsWithTaxpayer?: number | null;
+  qualifyingChildOtherClaimantsInventoryComplete?: boolean | null;
+  qualifyingChildOtherClaimants?: QualifyingChildOtherClaimant[] | null;
+  qualifyingChildSection152eFacts?: QualifyingChildSection152eProfileFacts | null;
+  isTaxpayerBiologicalOrAdoptiveParent?: boolean | null;
+  isSpouseBiologicalOrAdoptiveParent?: boolean | null;
   ssnLast4: string | null;
   isDependent: boolean;
   isQualifyingChild: boolean;

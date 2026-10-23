@@ -3,6 +3,7 @@ import { FeatureGate } from "@/components/feature-gate";
 import {
   DashboardShell,
   DashboardSummary,
+  FederalReturnReadiness,
   PageHeader,
   QuickActions,
   RecentSimulations,
@@ -16,12 +17,15 @@ import {
 } from "@/features/dashboard";
 import { InsightFeed } from "@/features/insights";
 import { PersistedFactReview } from "@/features/dashboard/components/persisted-fact-review";
+import { Phase3FactIntakeWorkspace } from "@/features/dashboard/components/phase3-fact-intake-workspace";
+import { Phase3SourceReviewWorkspace } from "@/features/dashboard/components/phase3-source-review-workspace";
+import { Phase6PtcIntakeWorkspace } from "@/features/dashboard/components/phase6-ptc-intake-workspace";
 import { createClient } from "@/services/supabase/server";
-import { loadFullProfile } from "@/services/profile/profile.service";
 import {
   createUnavailablePhase345FactReview,
-  loadPersistedPhase345FactReview,
 } from "@/services/tax-engine/persisted-phase345-review-service";
+import { loadPersistedFederalReturnReadiness } from "@/services/tax-engine/persisted-federal-return-readiness-service";
+import type { FederalReturnReadiness as FederalReturnReadinessContract } from "@/engines/tax/accuracy/federal-return-readiness";
 
 
 // Ensure fresh data on each request
@@ -31,6 +35,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const taxYear = 2026;
   let phase345Review = createUnavailablePhase345FactReview(taxYear);
+  let federalReturnReadiness: FederalReturnReadinessContract | null = null;
   let taxProfile = createTaxProfileNeedingReview({
     unreconciledTaxFacts: [
       "The owner-scoped profile could not be loaded. No onboarding or demo values were used as a substitute.",
@@ -41,9 +46,10 @@ export default async function DashboardPage() {
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) throw new Error("The authenticated tax profile is unavailable.");
-    const profile = await loadFullProfile(supabase, user.id, taxYear);
-    phase345Review = await loadPersistedPhase345FactReview(supabase, profile.taxProfileId, taxYear);
-    taxProfile = getTaxProfileFromIntelligenceProfile(profile, phase345Review);
+    const persistedReturn = await loadPersistedFederalReturnReadiness(supabase, user.id, taxYear);
+    phase345Review = persistedReturn.phase345Review;
+    federalReturnReadiness = persistedReturn.readiness;
+    taxProfile = getTaxProfileFromIntelligenceProfile(persistedReturn.profile, phase345Review);
   } catch {
     // Keep the safe unresolved profile above. Failed profile reads never
     // substitute demo data or expose amounts from partially loaded tables.
@@ -59,7 +65,11 @@ export default async function DashboardPage() {
         action={<Button variant="outline">Sync profile</Button>}
       />
       <DashboardSummary data={data} />
+      <FederalReturnReadiness readiness={federalReturnReadiness} taxYear={taxYear} />
       <PersistedFactReview review={phase345Review} />
+      <Phase3FactIntakeWorkspace key={taxYear} taxYear={taxYear} />
+      <Phase3SourceReviewWorkspace taxYear={taxYear} />
+      <Phase6PtcIntakeWorkspace />
       <QuickActions />
       <SavingsInsights insights={data.savingsInsights} />
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">

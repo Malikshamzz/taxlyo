@@ -11,5 +11,6 @@ export * from "./components/seo-product-bridge";
 export * from "./components/savings-insights";
 export * from "./components/state-snapshot";
 export * from "./components/tax-readiness";
+export * from "./components/federal-return-readiness";
 export * from "./services/dashboard-service";
 export * from "./types";

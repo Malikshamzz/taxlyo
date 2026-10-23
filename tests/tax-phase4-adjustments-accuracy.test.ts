@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectRetainedTaxAuthorityMatchesSnapshot } from './helpers/expect-retained-tax-authority';
 import {
   assessFederalAdjustmentsAccuracySupport,
   assessTaxRulePackageRelease,
@@ -56,6 +57,14 @@ describe('Phase 4 Federal Deductions & Above-The-Line Adjustments Accuracy Suite
     const trace = calculateFederalAdjustmentsAccuracy(getScenario('FED-ADJ-001').input).trace;
     expect(trace?.evaluatedRules).not.toHaveLength(0);
     expect(trace?.evaluatedRules.every((rule) => rule.outcome === 'blocked')).toBe(true);
+    expect(trace?.evaluatedRules).toContainEqual(expect.objectContaining({
+      ruleId: 'federal.2025.adjustments.form-1040-line16-tax',
+      ruleVersion: '2025.2.0',
+      formulaId: 'form-1040-source-tax-table-under-100000-tax-computation-worksheet-at-or-above-v2',
+      authorityIds: ['irs.form-1040-instructions.2025'],
+      outcome: 'blocked',
+    }));
+    expect(trace?.intermediateValues).toContainEqual(expect.objectContaining({ key: 'form1040Line16Tax' }));
 
     const packageAssessment = assessTaxRulePackageRelease(FEDERAL_ADJUSTMENTS_2025_RULE_PACKAGE);
     expect(packageAssessment.decision).toBe('blocked');
@@ -287,12 +296,19 @@ describe('Phase 4 Federal Deductions & Above-The-Line Adjustments Accuracy Suite
 
     expect(form1040Instructions).toMatchObject({
       canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf',
-      sourceEvidenceStatus: 'unverified',
+      sourceEvidenceStatus: 'verified_snapshot',
+      contentSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/i1040gi--2025.pdf',
     });
+    expectRetainedTaxAuthorityMatchesSnapshot(form1040Instructions!);
 
     for (const authority of FEDERAL_ADJUSTMENTS_2025_AUTHORITIES) {
-      expect(authority.contentSha256, authority.id).toBeUndefined();
-      expect(authority.immutableSnapshotRef, authority.id).toBeUndefined();
+      if (authority.immutableSnapshotRef) {
+        expectRetainedTaxAuthorityMatchesSnapshot(authority);
+      } else {
+        expect(authority.sourceEvidenceStatus, authority.id).not.toBe('verified_snapshot');
+        expect(authority.contentSha256, authority.id).toBeUndefined();
+      }
     }
   });
 

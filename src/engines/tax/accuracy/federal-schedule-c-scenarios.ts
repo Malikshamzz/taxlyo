@@ -34,10 +34,10 @@ function buildExpected(input: FederalScheduleCAccuracyInput): TaxScenarioExpecte
   const calc = calculateFederalScheduleCAccuracy(input);
   return {
     outputs: {
-      returnTaxCents: { amountCents: calc.outputs.returnTaxCents, rounding: 'cents' },
+      ...(calc.outputs.returnTaxCents === null ? {} : { returnTaxCents: { amountCents: calc.outputs.returnTaxCents, rounding: 'cents' as const } }),
       totalPaymentsCents: { amountCents: calc.outputs.totalPaymentsCents, rounding: 'cents' },
-      balanceDueCents: { amountCents: calc.outputs.balanceDueCents, rounding: 'cents' },
-      refundCents: { amountCents: calc.outputs.refundCents, rounding: 'cents' },
+      ...(calc.outputs.balanceDueCents === null ? {} : { balanceDueCents: { amountCents: calc.outputs.balanceDueCents, rounding: 'cents' as const } }),
+      ...(calc.outputs.refundCents === null ? {} : { refundCents: { amountCents: calc.outputs.refundCents, rounding: 'cents' as const } }),
       netScheduleCIncomeCents: { amountCents: calc.outputs.netScheduleCIncomeCents, rounding: 'cents' },
       totalSelfEmploymentTaxCents: { amountCents: calc.outputs.totalSelfEmploymentTaxCents, rounding: 'cents' },
       qbiDeductionCents: { amountCents: calc.outputs.qbiDeductionCents, rounding: 'cents' },
