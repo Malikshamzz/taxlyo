@@ -71,6 +71,8 @@ export function Phase2W2SourceLinks({ w2RecordId, taxYear }: { readonly w2Record
   const [documents, setDocuments] = useState<DocumentOption[]>([]);
   const [artifacts, setArtifacts] = useState<SourceArtifactOption[]>([]);
   const [selectedDocumentId, setSelectedDocumentId] = useState('');
+  const [selectedSourceKind, setSelectedSourceKind] = useState<'w2' | 'w2_qualified_tip'>('w2');
+  const effectiveSourceKind = taxYear >= 2025 ? selectedSourceKind : 'w2';
   const [pageLocator, setPageLocator] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -91,7 +93,7 @@ export function Phase2W2SourceLinks({ w2RecordId, taxYear }: { readonly w2Record
       setArtifacts(allArtifacts.filter((artifact) =>
         artifact.source_record_table === 'tax_w2_records'
         && artifact.source_record_id === w2RecordId
-        && artifact.source_kind === 'w2'
+        && (artifact.source_kind === 'w2' || artifact.source_kind === 'w2_qualified_tip')
         && artifact.evidence_status === 'uploaded_needs_review'));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'W-2 source documents could not be loaded.');
@@ -121,7 +123,7 @@ export function Phase2W2SourceLinks({ w2RecordId, taxYear }: { readonly w2Record
         body: JSON.stringify({
           taxYear,
           documentId: selectedDocumentId,
-          sourceKind: 'w2',
+          sourceKind: effectiveSourceKind,
           sourceRecordTable: 'tax_w2_records',
           sourceRecordId: w2RecordId,
           pageLocator: pageLocator.trim() || null,
@@ -139,7 +141,9 @@ export function Phase2W2SourceLinks({ w2RecordId, taxYear }: { readonly w2Record
       }
       setSelectedDocumentId('');
       setPageLocator('');
-      setNotice('Document linked to this W-2 · uploaded, still needs independent review.');
+      setNotice(effectiveSourceKind === 'w2_qualified_tip'
+        ? 'Tip-support document linked · uploaded, still needs independent amount and eligibility review.'
+        : 'Document linked to this W-2 · uploaded, still needs independent review.');
       await loadSources();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'The W-2 document could not be linked.');
@@ -149,13 +153,26 @@ export function Phase2W2SourceLinks({ w2RecordId, taxYear }: { readonly w2Record
   }
 
   const documentsById = new Map(documents.map((document) => [document.id, document]));
+  const hasTipSupportSource = artifacts.some((artifact) => artifact.source_kind === 'w2_qualified_tip');
   return (
     <details className="rounded-md border border-border/60 p-3">
       <summary className="cursor-pointer text-sm font-medium">Supporting documents · {artifacts.length} linked</summary>
-      <p className="mt-3 text-xs text-muted-foreground">Link a private uploaded W-2 or payroll document. Its checksum protects the linked bytes. A tax reviewer can compare W-2 box amounts against it; linking does not verify facts or permit calculation.</p>
+      <p className="mt-3 text-xs text-muted-foreground">Link the W-2 document for box comparisons. For 2025 or 2026, link one separate tip statement or payroll record for the qualified-tip amount and eligibility review. Its checksum protects the linked bytes; a link alone does not verify facts or permit calculation.</p>
       {loading ? <p className="mt-3 text-sm text-muted-foreground">Loading private documents…</p> : (
         <>
           <form onSubmit={(event) => void linkDocument(event)} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
+            <div className="space-y-2 sm:col-span-3">
+              <Label htmlFor={`w2-source-kind-${w2RecordId}`}>Evidence type</Label>
+              <select
+                id={`w2-source-kind-${w2RecordId}`}
+                value={effectiveSourceKind}
+                onChange={(event) => setSelectedSourceKind(event.target.value as 'w2' | 'w2_qualified_tip')}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="w2">Form W-2 source · boxes and employer details</option>
+                {taxYear >= 2025 && <option value="w2_qualified_tip">Tip records · qualified amount and eligibility</option>}
+              </select>
+            </div>
             <div className="space-y-2">
               <Label htmlFor={documentSelectId}>Private document</Label>
               <select id={documentSelectId} value={selectedDocumentId} onChange={(event) => setSelectedDocumentId(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
@@ -167,15 +184,24 @@ export function Phase2W2SourceLinks({ w2RecordId, taxYear }: { readonly w2Record
               <Label htmlFor={pageLocatorId}>Page or location (optional)</Label>
               <Input id={pageLocatorId} maxLength={160} value={pageLocator} onChange={(event) => setPageLocator(event.target.value)} placeholder="e.g. page 1" />
             </div>
-            <Button type="submit" disabled={saving || !selectedDocumentId}>{saving ? 'Linking…' : 'Link document'}</Button>
+            <Button type="submit" disabled={saving || !selectedDocumentId || (effectiveSourceKind === 'w2_qualified_tip' && hasTipSupportSource)}>{saving ? 'Linking…' : 'Link document'}</Button>
           </form>
+          {effectiveSourceKind === 'w2_qualified_tip' && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {hasTipSupportSource
+                ? 'A tip-support source is already linked to this W-2. Source links are append-only; contact a tax administrator if it is incorrect.'
+                : taxYear === 2026
+                  ? '2026 tip reviews are retained for draft review only and cannot authorize a calculation.'
+                  : 'The reviewer will compare the claimed amount with this source and independently assess each statutory tip criterion.'}
+            </p>
+          )}
           {documents.length === 0 && <p className="mt-3 text-xs text-muted-foreground">No private documents were found. <Link className="underline" href="/documents">Upload one in Documents</Link>, then return here.</p>}
           {artifacts.length > 0 && (
             <ul className="mt-4 space-y-2">
               {artifacts.map((artifact) => (
                 <li key={artifact.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-sm">
                   <span>{documentsById.get(artifact.document_id)?.file_name ?? 'Private source document'}{artifact.page_locator ? ` · ${artifact.page_locator}` : ''}</span>
-                  <span className="text-xs text-muted-foreground">uploaded_needs_review</span>
+                  <span className="text-xs text-muted-foreground">{artifact.source_kind === 'w2_qualified_tip' ? 'tip-support source' : 'W-2 source'} · {artifact.evidence_status}</span>
                 </li>
               ))}
             </ul>

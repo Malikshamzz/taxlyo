@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/services/supabase/server';
 import { loadFullProfile, saveModule } from '@/services/profile/profile.service';
+import { taxYearSchema, type TaxYearInput } from '@/shared/schemas/domain';
 import type { IncomeSource, IncomeType } from '@/types/profile.types';
 
 const INCOME_TYPES = new Set<IncomeType>([
@@ -61,7 +62,13 @@ function parseStateCode(formData: FormData) {
   return value || null;
 }
 
-function fromForm(formData: FormData, existing?: IncomeSource) {
+function parseTaxYear(formData: FormData): TaxYearInput {
+  const result = taxYearSchema.safeParse(Number(getString(formData, 'tax_year')));
+  if (!result.success) throw new Error('Select a supported tax year');
+  return result.data;
+}
+
+function fromForm(formData: FormData, taxYear: TaxYearInput, existing?: IncomeSource) {
   const description = getString(formData, 'description');
   const payerName = getString(formData, 'payer_name');
   const isRecurring = formData.get('is_recurring') === 'on';
@@ -79,7 +86,7 @@ function fromForm(formData: FormData, existing?: IncomeSource) {
     locality: existing?.locality ?? null,
     isRecurring,
     recurringFrequency: isRecurring ? (getString(formData, 'recurring_frequency') || 'monthly') as IncomeSource['recurringFrequency'] : null,
-    taxYearEarned: 2026,
+    taxYearEarned: taxYear,
     description: description || null,
     dataSource: 'user_entered',
     confidenceScore: 1,
@@ -88,14 +95,14 @@ function fromForm(formData: FormData, existing?: IncomeSource) {
   };
 }
 
-async function getWritableProfile() {
+async function getWritableProfile(taxYear: TaxYearInput) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
 
-  const profile = await loadFullProfile(supabase, user.id, 2026);
+  const profile = await loadFullProfile(supabase, user.id, taxYear);
   return { supabase, user, profile };
 }
 
@@ -106,13 +113,14 @@ function revalidateIncomePaths() {
 }
 
 export async function addIncomeEntry(formData: FormData) {
-  const { supabase, user, profile } = await getWritableProfile();
-  const entry = fromForm(formData);
+  const taxYear = parseTaxYear(formData);
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
+  const entry = fromForm(formData, taxYear);
 
   await saveModule(
     supabase,
     user.id,
-    2026,
+    taxYear,
     'income',
     { sources: [...profile.income.sources, { ...entry, sortOrder: profile.income.sources.length }] },
   );
@@ -120,32 +128,35 @@ export async function addIncomeEntry(formData: FormData) {
 }
 
 export async function updateIncomeEntry(formData: FormData) {
+  const taxYear = parseTaxYear(formData);
   const id = getString(formData, 'id');
   if (!id) throw new Error('Income source id is required');
 
-  const { supabase, user, profile } = await getWritableProfile();
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
   let found = false;
   const sources = profile.income.sources.map((entry) => {
     if (entry.id !== id) return entry;
     found = true;
-    return fromForm(formData, entry);
+    return fromForm(formData, taxYear, entry);
   });
 
   if (!found) throw new Error('Income source was not found');
 
-  await saveModule(supabase, user.id, 2026, 'income', { sources });
+  await saveModule(supabase, user.id, taxYear, 'income', { sources });
   revalidateIncomePaths();
 }
 
-export async function deleteIncomeEntry(id: string) {
+export async function deleteIncomeEntry(formData: FormData) {
+  const taxYear = parseTaxYear(formData);
+  const id = getString(formData, 'id');
   if (!id) throw new Error('Income source id is required');
 
-  const { supabase, user, profile } = await getWritableProfile();
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
   const sources = profile.income.sources.filter((entry) => entry.id !== id);
   if (sources.length === profile.income.sources.length) {
     throw new Error('Income source was not found');
   }
 
-  await saveModule(supabase, user.id, 2026, 'income', { sources });
+  await saveModule(supabase, user.id, taxYear, 'income', { sources });
   revalidateIncomePaths();
 }

@@ -25,7 +25,7 @@ type PublicationRelativeAuthorityLock = {
     | 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf';
 };
 type RegulationAuthorityLock = {
-  readonly id: 'irs.td-9803.2017.qualifying-child-residency-regulation';
+  readonly id: 'irs.reg-137604-07.proposed-qualifying-child-rules';
   readonly sourceSnapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50';
   readonly immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf';
 };
@@ -62,7 +62,7 @@ export interface Phase1KidnappingResidencyIndependentGoldenLock {
 type LockDraft = Omit<Phase1KidnappingResidencyIndependentGoldenLock, 'fixtureFingerprint'>;
 
 const REGULATION_AUTHORITY = {
-  id: 'irs.td-9803.2017.qualifying-child-residency-regulation',
+  id: 'irs.reg-137604-07.proposed-qualifying-child-rules',
   sourceSnapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50',
   immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
 } as const;
@@ -230,10 +230,10 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
 ];
 
 const LOCK_FINGERPRINTS: Readonly<Record<string, string>> = {
-  'PH1-GOLD-PUB501-2025-KIDNAP-EVENT-YEAR-91-OF-181-001': 'fnv1a-32:bd4bda11',
-  'PH1-GOLD-PUB501-2025-KIDNAP-EVENT-YEAR-90-OF-181-002': 'fnv1a-32:95c02f5d',
-  'PH1-GOLD-PUB501-2025-KIDNAP-MISSING-YEAR-2024-EVENT-003': 'fnv1a-32:83dcf6f3',
-  'PH1-GOLD-PUB501-2025-KIDNAP-RETURN-YEAR-2024-EVENT-004': 'fnv1a-32:a3b2dd0a',
+  'PH1-GOLD-PUB501-2025-KIDNAP-EVENT-YEAR-91-OF-181-001': 'fnv1a-32:fd5dc50b',
+  'PH1-GOLD-PUB501-2025-KIDNAP-EVENT-YEAR-90-OF-181-002': 'fnv1a-32:1ae2aefb',
+  'PH1-GOLD-PUB501-2025-KIDNAP-MISSING-YEAR-2024-EVENT-003': 'fnv1a-32:2415a149',
+  'PH1-GOLD-PUB501-2025-KIDNAP-RETURN-YEAR-2024-EVENT-004': 'fnv1a-32:476d0398',
 };
 
 export const PHASE1_KIDNAPPING_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS: readonly Phase1KidnappingResidencyIndependentGoldenLock[] = deepFreeze(

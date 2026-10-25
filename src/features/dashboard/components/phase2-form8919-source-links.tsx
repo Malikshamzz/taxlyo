@@ -43,7 +43,7 @@ async function readCollection<T>(url: string, collection: string): Promise<T[]> 
   return rows;
 }
 
-export function Phase2Form8919SourceLinks({ recipientFactId }: { readonly recipientFactId: string }) {
+export function Phase2Form8919SourceLinks({ recipientFactId, taxYear }: { readonly recipientFactId: string; readonly taxYear: 2024 | 2025 | 2026 }) {
   const [documents, setDocuments] = useState<DocumentOption[]>([]);
   const [artifacts, setArtifacts] = useState<SourceArtifactOption[]>([]);
   const [selectedDocumentId, setSelectedDocumentId] = useState('');
@@ -61,7 +61,7 @@ export function Phase2Form8919SourceLinks({ recipientFactId }: { readonly recipi
     try {
       const [allDocuments, allArtifacts] = await Promise.all([
         readCollection<DocumentOption>('/api/documents', 'documents'),
-        readCollection<SourceArtifactOption>('/api/tax-accuracy/federal-return/source-artifacts?taxYear=2025', 'artifacts'),
+        readCollection<SourceArtifactOption>(`/api/tax-accuracy/federal-return/source-artifacts?taxYear=${taxYear}`, 'artifacts'),
       ]);
       setDocuments(allDocuments);
       setArtifacts(allArtifacts.filter((artifact) =>
@@ -74,7 +74,7 @@ export function Phase2Form8919SourceLinks({ recipientFactId }: { readonly recipi
     } finally {
       setLoading(false);
     }
-  }, [recipientFactId]);
+  }, [recipientFactId, taxYear]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadSources(); }, 0);
@@ -94,7 +94,7 @@ export function Phase2Form8919SourceLinks({ recipientFactId }: { readonly recipi
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          taxYear: 2025,
+          taxYear,
           documentId: selectedDocumentId,
           sourceKind: 'form_8919',
           sourceRecordTable: 'tax_form_8919_recipient_facts',

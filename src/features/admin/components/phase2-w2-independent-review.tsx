@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PHASE2_W2_INDEPENDENT_REVIEW_FIELDS } from '@/engines/tax/accuracy/phase2-w2-review-fields';
 
-type ReviewField = (typeof PHASE2_W2_INDEPENDENT_REVIEW_FIELDS)[number]['field'];
+type ReviewFieldDefinition = (typeof PHASE2_W2_INDEPENDENT_REVIEW_FIELDS)[number];
+type ReviewField = ReviewFieldDefinition['field'];
+type ReviewValueType = ReviewFieldDefinition['valueType'];
 type ReviewOutcome = 'reviewer_matches_source' | 'reviewer_conflicts_with_source' | 'reviewer_unable_to_reconcile';
 
 interface ReviewRecord {
@@ -14,7 +16,14 @@ interface ReviewRecord {
     readonly employerId: string;
     readonly recipient: 'primary' | 'spouse';
     readonly reportingStatus: 'original' | 'corrected_replacement';
-    readonly boxes: readonly { readonly field: ReviewField; readonly label: string; readonly amountDollars: string | null }[];
+    readonly boxes: readonly {
+      readonly field: ReviewField;
+      readonly label: string;
+      readonly valueType: ReviewValueType;
+      readonly amountDollars: string | null;
+      readonly occupationCodes: readonly string[] | null;
+      readonly textValue: string | null;
+    }[];
   };
   readonly sourceArtifact: {
     readonly id: string;
@@ -67,6 +76,14 @@ function displayAmount(value: string | null): string {
     : 'Malformed persisted amount';
 }
 
+function displayBoxValue(box: ReviewRecord['record']['boxes'][number] | undefined): string {
+  if (!box) return 'Unresolved';
+  if (box.valueType === 'amount') return displayAmount(box.amountDollars);
+  if (box.valueType === 'text') return box.textValue === null ? 'Unresolved' : box.textValue || 'Blank in saved record';
+  if (box.occupationCodes === null) return 'Unresolved';
+  return box.occupationCodes.length > 0 ? box.occupationCodes.join(', ') : 'No codes shown';
+}
+
 export function Phase2W2IndependentReview() {
   const [records, setRecords] = useState<ReviewRecord[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -74,6 +91,8 @@ export function Phase2W2IndependentReview() {
   const [selectedRecordKey, setSelectedRecordKey] = useState('');
   const [sourceField, setSourceField] = useState<ReviewField>(PHASE2_W2_INDEPENDENT_REVIEW_FIELDS[0].field);
   const [observedAmount, setObservedAmount] = useState('');
+  const [observedText, setObservedText] = useState('');
+  const [observedCodesText, setObservedCodesText] = useState('');
   const [unableToReconcile, setUnableToReconcile] = useState(false);
   const [sourcePage, setSourcePage] = useState('');
   const [signedUrl, setSignedUrl] = useState('');
@@ -89,6 +108,8 @@ export function Phase2W2IndependentReview() {
 
   function clearObservation() {
     setObservedAmount('');
+    setObservedText('');
+    setObservedCodesText('');
     setUnableToReconcile(false);
     setSourcePage('');
     setSignedUrl('');
@@ -159,9 +180,33 @@ export function Phase2W2IndependentReview() {
     setError('');
     setNotice('');
     try {
-      const amountPattern = /^\d+(?:\.\d{1,2})?$/;
-      if (!unableToReconcile && !amountPattern.test(observedAmount.trim())) {
-        throw new Error('Enter the non-negative amount you read from the source, with no more than two decimal places. Enter 0.00 if the box is blank.');
+      const selectedDefinition = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((field) => field.field === sourceField);
+      if (!selectedDefinition || (selectedDefinition.taxYear !== undefined && selectedDefinition.taxYear !== taxYear)) {
+        throw new Error('Choose a W-2 field that applies to the selected tax year.');
+      }
+      let observedOccupationCodes: readonly string[] | null | undefined;
+      if (selectedDefinition.valueType === 'amount') {
+        const amountPattern = /^\d+(?:\.\d{1,2})?$/;
+        if (!unableToReconcile && !amountPattern.test(observedAmount.trim())) {
+          throw new Error('Enter the non-negative amount you read from the source, with no more than two decimal places. Enter 0.00 if the box is blank.');
+        }
+      } else if (selectedDefinition.valueType === 'occupation_codes' && !unableToReconcile) {
+        const codes = observedCodesText.trim()
+          ? observedCodesText.split(/[,\s]+/).map((code) => code.trim()).filter(Boolean)
+          : [];
+        if (codes.length > 2 || codes.some((code) => !/^\d{3}$/.test(code)) || new Set(codes).size !== codes.length) {
+          throw new Error('Enter zero, one, or two distinct three-digit codes exactly as printed in box 14b.');
+        }
+        observedOccupationCodes = codes;
+      } else if (selectedDefinition.valueType === 'occupation_codes') {
+        observedOccupationCodes = null;
+      } else if (!unableToReconcile && selectedDefinition.field === 'employer_ein') {
+        const digits = observedText.replace(/[\s-]/g, '');
+        if (digits !== '' && !/^\d{9}$/.test(digits)) {
+          throw new Error('Enter the nine-digit employer EIN shown in W-2 box b, with or without the hyphen.');
+        }
+      } else if (!unableToReconcile && /[\u0000-\u001f\u007f]/.test(observedText)) {
+        throw new Error('Remove control characters from the employer value read from the W-2.');
       }
       const response = await fetch('/api/ms-admin/tax-reviews/phase2-w2', {
         method: 'POST',
@@ -171,7 +216,9 @@ export function Phase2W2IndependentReview() {
           w2RecordId: selectedRecord.record.id,
           sourceArtifactId: selectedRecord.sourceArtifact.id,
           sourceField,
-          observedAmountDollars: unableToReconcile ? null : observedAmount,
+          observedAmountDollars: selectedDefinition.valueType === 'amount' && !unableToReconcile ? observedAmount : null,
+          ...(selectedDefinition.valueType === 'text' ? { observedText: unableToReconcile ? null : observedText } : {}),
+          ...(selectedDefinition.valueType === 'occupation_codes' ? { observedOccupationCodes } : {}),
           unableToReconcile,
           sourcePage: sourcePage.trim() ? Number(sourcePage) : null,
         }),
@@ -184,6 +231,8 @@ export function Phase2W2IndependentReview() {
       }
       setNotice(`Saved independent comparison: ${(result.review?.outcome ?? 'review recorded').replaceAll('_', ' ')}. No W-2 fact was verified for calculation.`);
       setObservedAmount('');
+      setObservedText('');
+      setObservedCodesText('');
       setUnableToReconcile(false);
       setSourcePage('');
       await loadQueue();
@@ -205,7 +254,15 @@ export function Phase2W2IndependentReview() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid min-w-40 gap-1 text-sm">
           <span>Tax year</span>
-          <select className="h-10 rounded-md border bg-background px-3" value={taxYear} onChange={(event) => { clearObservation(); setRecords([]); setSelectedRecordKey(''); setTaxYear(Number(event.target.value)); }}>
+          <select className="h-10 rounded-md border bg-background px-3" value={taxYear} onChange={(event) => {
+            const nextYear = Number(event.target.value);
+            clearObservation();
+            setRecords([]);
+            setSelectedRecordKey('');
+            const firstField = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((field) => field.taxYear === undefined || field.taxYear === nextYear);
+            if (firstField) setSourceField(firstField.field);
+            setTaxYear(nextYear);
+          }}>
             <option value={2024}>2024</option><option value={2025}>2025</option><option value={2026}>2026</option>
           </select>
         </label>
@@ -235,23 +292,45 @@ export function Phase2W2IndependentReview() {
             <label className="grid gap-1 text-sm">
               <span>W-2 field</span>
               <select className="h-10 rounded-md border bg-background px-3" value={sourceField} onChange={(event) => { clearObservation(); setSourceField(event.target.value as ReviewField); }}>
-                {PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.map((field) => <option key={field.field} value={field.field}>{field.label}</option>)}
+                {PHASE2_W2_INDEPENDENT_REVIEW_FIELDS
+                  .filter((field) => field.taxYear === undefined || field.taxYear === taxYear)
+                  .map((field) => <option key={field.field} value={field.field}>{field.label}</option>)}
               </select>
             </label>
             <div className="rounded-md border bg-muted/20 p-3 text-sm">
-              <span className="font-medium">Taxpayer-entered amount: </span>{displayAmount(selectedBox?.amountDollars ?? null)}
+              <span className="font-medium">Saved W-2 value: </span>{displayBoxValue(selectedBox)}
             </div>
-            <label className="grid gap-1 text-sm">
-              <span>Amount shown in the source document (dollars)</span>
-              <input className="h-10 rounded-md border bg-background px-3" type="text" inputMode="decimal" value={observedAmount} onChange={(event) => setObservedAmount(event.target.value)} disabled={unableToReconcile} />
-            </label>
-            <p className="text-xs text-muted-foreground">Enter 0.00 when the box is blank. Compare the amount shown on the source page, not a re-computation of tax treatment.</p>
+            {selectedBox?.valueType === 'amount' ? (
+              <>
+                <label className="grid gap-1 text-sm">
+                  <span>Amount shown in the source document (dollars)</span>
+                  <input className="h-10 rounded-md border bg-background px-3" type="text" inputMode="decimal" value={observedAmount} onChange={(event) => setObservedAmount(event.target.value)} disabled={unableToReconcile} />
+                </label>
+                <p className="text-xs text-muted-foreground">Enter 0.00 when the box is blank. Compare the amount shown on the source page, not a re-computation of tax treatment.</p>
+              </>
+            ) : selectedBox?.valueType === 'occupation_codes' ? (
+              <>
+                <label className="grid gap-1 text-sm">
+                  <span>Codes shown in box 14b (zero, one, or two; comma or space separated)</span>
+                  <input className="h-10 rounded-md border bg-background px-3" type="text" value={observedCodesText} onChange={(event) => setObservedCodesText(event.target.value)} disabled={unableToReconcile} />
+                </label>
+                <p className="text-xs text-muted-foreground">Leave blank when box 14b is blank. Enter 000 exactly if it appears; source comparison does not decide whether an occupation qualifies.</p>
+              </>
+            ) : selectedBox?.valueType === 'text' ? (
+              <>
+                <label className="grid gap-1 text-sm">
+                  <span>{sourceField === 'employer_ein' ? 'Employer EIN shown in W-2 box b' : 'Employer name shown in W-2 box c'}</span>
+                  <input className="h-10 rounded-md border bg-background px-3" type="text" autoComplete="off" value={observedText} onChange={(event) => setObservedText(event.target.value)} disabled={unableToReconcile} />
+                </label>
+                <p className="text-xs text-muted-foreground">Compare the saved employer identifier to the linked W-2. The source comparison does not establish that every employer or payment source has been reported.</p>
+              </>
+            ) : null}
             <label className="grid gap-1 text-sm">
               <span>Source page (optional)</span>
               <input className="h-10 rounded-md border bg-background px-3" type="number" min="1" max="300" step="1" value={sourcePage} onChange={(event) => setSourcePage(event.target.value)} />
             </label>
             <label className="flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={unableToReconcile} onChange={(event) => { setUnableToReconcile(event.target.checked); if (event.target.checked) setObservedAmount(''); }} />
+              <input type="checkbox" checked={unableToReconcile} onChange={(event) => { setUnableToReconcile(event.target.checked); if (event.target.checked) { setObservedAmount(''); setObservedText(''); setObservedCodesText(''); } }} />
               I could not reconcile this field to the source document
             </label>
             <Button type="submit" disabled={saving}>{saving ? 'Saving comparison…' : 'Save independent comparison'}</Button>

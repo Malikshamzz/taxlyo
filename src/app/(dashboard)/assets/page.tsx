@@ -16,6 +16,8 @@ import {
 } from '@/features/assets';
 import { formatCurrency } from '@/features/dashboard/utils/format';
 import type { AssetRecord, InvestmentAccount } from '@/types/profile.types';
+import { DashboardTaxYearAlert, DashboardTaxYearSelector } from '@/features/dashboard/components/dashboard-tax-year-selector';
+import { resolveDashboardTaxYear } from '@/features/dashboard/utils/dashboard-tax-year';
 
 export const metadata = {
   title: 'Assets & Investments | Taxlyo',
@@ -35,12 +37,26 @@ function dollars(cents: number | null | undefined) {
   return cents == null ? '' : (cents / 100).toFixed(2);
 }
 
-export default async function AssetsPage() {
+export default async function AssetsPage({ searchParams }: {
+  readonly searchParams: Promise<{ readonly taxYear?: string | string[] }>;
+}) {
+  const selection = resolveDashboardTaxYear((await searchParams).taxYear);
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/auth/login');
 
-  const profile = await loadFullProfile(supabase, user.id, 2026);
+  if (selection.status === 'invalid') {
+    return (
+      <DashboardShell>
+        <PageHeader eyebrow="Assets & Investments" title="Keep your property and accounts current" description="Maintain tax-year-specific property and account facts." />
+        <DashboardTaxYearSelector selectedTaxYear={null} basePath="/assets" />
+        <DashboardTaxYearAlert message={selection.message} />
+      </DashboardShell>
+    );
+  }
+
+  const taxYear = selection.taxYear;
+  const profile = await loadFullProfile(supabase, user.id, taxYear);
   const assetValue = profile.assets.assets.reduce((total, asset) => total + (asset.currentValueCents ?? 0), 0);
   const investmentValue = profile.investments.accounts.reduce((total, account) => total + (account.balanceCents ?? 0), 0);
 
@@ -54,7 +70,7 @@ export default async function AssetsPage() {
   }
   async function handleAssetDelete(formData: FormData) {
     'use server';
-    await deleteAsset(String(formData.get('id') ?? ''));
+    await deleteAsset(formData);
   }
   async function handleInvestmentAdd(formData: FormData) {
     'use server';
@@ -66,7 +82,7 @@ export default async function AssetsPage() {
   }
   async function handleInvestmentDelete(formData: FormData) {
     'use server';
-    await deleteInvestmentAccount(String(formData.get('id') ?? ''));
+    await deleteInvestmentAccount(formData);
   }
 
   return (
@@ -76,6 +92,7 @@ export default async function AssetsPage() {
         title="Keep your property and accounts current"
         description="These records are editable year-round and are kept separately from planning scenarios."
       />
+      <DashboardTaxYearSelector selectedTaxYear={taxYear} basePath="/assets" />
 
       <div className="grid gap-6 md:grid-cols-3">
         <Metric label="Asset value" value={formatCurrency(assetValue / 100)} detail={`${profile.assets.assets.length} recorded asset${profile.assets.assets.length === 1 ? '' : 's'}`} />
@@ -92,13 +109,13 @@ export default async function AssetsPage() {
             {profile.assets.assets.length === 0 ? <EmptyState label="No assets recorded yet." /> : <div className="divide-y divide-border">
               {profile.assets.assets.map((asset) => (
                 <div key={asset.id} className="p-6">
-                  <RecordHeader title={asset.description} subtitle={asset.assetType.replaceAll('_', ' ')} value={asset.currentValueCents} onDelete={handleAssetDelete} id={asset.id} />
-                  <details className="mt-4 rounded-lg border border-border bg-muted/20 p-4"><summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary"><Pencil className="h-4 w-4" /> Edit asset</summary><form action={handleAssetUpdate} className="mt-4 grid gap-4 md:grid-cols-2"><input type="hidden" name="id" value={asset.id} /><AssetFields asset={asset} prefix={`asset-${asset.id}`} /><div className="md:col-span-2"><Button type="submit">Save asset</Button></div></form></details>
+                  <RecordHeader title={asset.description} subtitle={asset.assetType.replaceAll('_', ' ')} value={asset.currentValueCents} onDelete={handleAssetDelete} id={asset.id} taxYear={taxYear} />
+                  <details className="mt-4 rounded-lg border border-border bg-muted/20 p-4"><summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary"><Pencil className="h-4 w-4" /> Edit asset</summary><form action={handleAssetUpdate} className="mt-4 grid gap-4 md:grid-cols-2"><input type="hidden" name="id" value={asset.id} /><input type="hidden" name="tax_year" value={taxYear} /><AssetFields asset={asset} prefix={`asset-${asset.id}`} /><div className="md:col-span-2"><Button type="submit">Save asset</Button></div></form></details>
                 </div>
               ))}
             </div>}
           </div>
-          <div className="h-fit rounded-xl border bg-card p-6 shadow-sm"><h3 className="mb-4 text-lg font-semibold">Add an asset</h3><form action={handleAssetAdd} className="grid gap-4"><AssetFields prefix="new-asset" /><Button type="submit" className="mt-2 w-full"><Plus className="mr-2 h-4 w-4" /> Add asset</Button></form></div>
+          <div className="h-fit rounded-xl border bg-card p-6 shadow-sm"><h3 className="mb-4 text-lg font-semibold">Add an asset</h3><form action={handleAssetAdd} className="grid gap-4"><input type="hidden" name="tax_year" value={taxYear} /><AssetFields prefix="new-asset" /><Button type="submit" className="mt-2 w-full"><Plus className="mr-2 h-4 w-4" /> Add asset</Button></form></div>
         </div>
       </section>
 
@@ -109,13 +126,13 @@ export default async function AssetsPage() {
             {profile.investments.accounts.length === 0 ? <EmptyState label="No investment accounts recorded yet." /> : <div className="divide-y divide-border">
               {profile.investments.accounts.map((account) => (
                 <div key={account.id} className="p-6">
-                  <RecordHeader title={account.accountNickname || account.institutionName || 'Investment account'} subtitle={`${account.accountType.replaceAll('_', ' ')}${account.accountLast4 ? ` · ••••${account.accountLast4}` : ''}`} value={account.balanceCents} onDelete={handleInvestmentDelete} id={account.id} />
-                  <details className="mt-4 rounded-lg border border-border bg-muted/20 p-4"><summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary"><Pencil className="h-4 w-4" /> Edit account</summary><form action={handleInvestmentUpdate} className="mt-4 grid gap-4 md:grid-cols-2"><input type="hidden" name="id" value={account.id} /><InvestmentFields account={account} prefix={`investment-${account.id}`} /><div className="md:col-span-2"><Button type="submit">Save account</Button></div></form></details>
+                  <RecordHeader title={account.accountNickname || account.institutionName || 'Investment account'} subtitle={`${account.accountType.replaceAll('_', ' ')}${account.accountLast4 ? ` · ••••${account.accountLast4}` : ''}`} value={account.balanceCents} onDelete={handleInvestmentDelete} id={account.id} taxYear={taxYear} />
+                  <details className="mt-4 rounded-lg border border-border bg-muted/20 p-4"><summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary"><Pencil className="h-4 w-4" /> Edit account</summary><form action={handleInvestmentUpdate} className="mt-4 grid gap-4 md:grid-cols-2"><input type="hidden" name="id" value={account.id} /><input type="hidden" name="tax_year" value={taxYear} /><InvestmentFields account={account} prefix={`investment-${account.id}`} /><div className="md:col-span-2"><Button type="submit">Save account</Button></div></form></details>
                 </div>
               ))}
             </div>}
           </div>
-          <div className="h-fit rounded-xl border bg-card p-6 shadow-sm"><h3 className="mb-4 text-lg font-semibold">Add an account</h3><form action={handleInvestmentAdd} className="grid gap-4"><InvestmentFields prefix="new-investment" /><Button type="submit" className="mt-2 w-full"><Plus className="mr-2 h-4 w-4" /> Add account</Button></form></div>
+          <div className="h-fit rounded-xl border bg-card p-6 shadow-sm"><h3 className="mb-4 text-lg font-semibold">Add an account</h3><form action={handleInvestmentAdd} className="grid gap-4"><input type="hidden" name="tax_year" value={taxYear} /><InvestmentFields prefix="new-investment" /><Button type="submit" className="mt-2 w-full"><Plus className="mr-2 h-4 w-4" /> Add account</Button></form></div>
         </div>
       </section>
     </DashboardShell>
@@ -130,8 +147,8 @@ function EmptyState({ label }: { label: string }) {
   return <div className="p-8 text-center text-sm text-muted-foreground">{label}</div>;
 }
 
-function RecordHeader({ title, subtitle, value, onDelete, id }: { title: string; subtitle: string; value: number | null; onDelete: (formData: FormData) => Promise<void>; id: string }) {
-  return <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="font-semibold capitalize">{title}</p><p className="mt-1 text-xs capitalize text-muted-foreground">{subtitle}</p></div><div className="flex items-center gap-3"><p className="text-lg font-bold">{value == null ? '—' : formatCurrency(value / 100)}</p><form action={onDelete}><input type="hidden" name="id" value={id} /><Button type="submit" variant="ghost" size="icon" aria-label={`Delete ${title}`} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></form></div></div>;
+function RecordHeader({ title, subtitle, value, onDelete, id, taxYear }: { title: string; subtitle: string; value: number | null; onDelete: (formData: FormData) => Promise<void>; id: string; taxYear: number }) {
+  return <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="font-semibold capitalize">{title}</p><p className="mt-1 text-xs capitalize text-muted-foreground">{subtitle}</p></div><div className="flex items-center gap-3"><p className="text-lg font-bold">{value == null ? '—' : formatCurrency(value / 100)}</p><form action={onDelete}><input type="hidden" name="id" value={id} /><input type="hidden" name="tax_year" value={taxYear} /><Button type="submit" variant="ghost" size="icon" aria-label={`Delete ${title}`} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></form></div></div>;
 }
 
 function AssetFields({ asset, prefix }: { asset?: AssetRecord; prefix: string }) {

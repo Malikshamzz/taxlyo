@@ -540,7 +540,7 @@ describe('Phases 3–5 first independent worksheet locks', () => {
       },
       {
         input: { ...base, taxYear: 2026 },
-        blocker: 'modeled only for tax year 2025',
+        blocker: '2026 Schedule SE nonfarm optional-method authority is draft-only',
       },
     ];
 

@@ -64,4 +64,13 @@ describe('Phase 6 Form 8962 reviewer UI boundary', () => {
     expect(adjudicationUi).not.toContain('refundAmount');
     expect(adjudicationUi).not.toContain('balanceDue');
   });
+
+  it('captures shared-policy allocations against active reviewed statement keys', () => {
+    expect(adjudicationUi).toContain('Does a policy require allocation under Form 8962 Part IV?');
+    expect(adjudicationUi).toContain('policyNumberReviewed');
+    expect(adjudicationUi).toContain('Add another Part IV allocation');
+    expect(adjudicationUi).toContain('other tax family’s SLCSP separately when Situation 3 applies');
+    expect(adjudicationUi).toContain('I independently reviewed the applicable Form 8962 situation');
+    expect(adjudicationUi).not.toContain('cannot yet bind a shared-policy allocation');
+  });
 });

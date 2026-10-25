@@ -174,6 +174,9 @@ function input(
   w2Records: readonly FederalW2Record[],
   overrides: Omit<Partial<FederalW2AccuracyInput>, 'taxYear' | 'filingStatus' | 'w2Records'> = {},
 ): FederalW2AccuracyInput {
+  const hasPositiveQualifiedTipLine = w2Records.some((record) => (
+    record.compensationLines?.some((line) => line.kind === 'qualified_tip' && line.amountCents > 0) ?? false
+  ));
   return {
     taxYear: TAX_YEAR,
     filingStatus,
@@ -181,6 +184,17 @@ function input(
     primaryHasValidEmploymentSsn: true,
     ...(filingStatus === 'married_jointly' ? { spouseHasValidEmploymentSsn: true } : {}),
     ...(filingStatus === 'married_separately' ? { mfsSpouseItemizes: false } : {}),
+    // These fixtures independently model no Schedule 1-A MAGI addbacks unless
+    // a case explicitly overrides the facts; omission remains unresolved in production inputs.
+    schedule1AMagiAddbacks: {
+      puertoRicoExcludedIncomeCents: 0,
+      form2555Line45Cents: 0,
+      form2555Line50Cents: 0,
+      form4563Line15Cents: 0,
+    },
+    // These scenarios isolate W-2/Form 4137 employee-tip arithmetic. The
+    // production route must obtain this fact from the persisted source review.
+    ...(hasPositiveQualifiedTipLine ? { schedule1ABusinessTipFactsReviewedZero: true } : {}),
     ...overrides,
   };
 }

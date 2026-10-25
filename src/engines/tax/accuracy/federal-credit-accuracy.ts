@@ -246,10 +246,12 @@ export interface FederalPremiumTaxCreditMonthInput {
   readonly advancePremiumTaxCreditCents: number;
 }
 
-export interface FederalPtcSituation3MonthInput extends FederalPremiumTaxCreditMonthInput {
+export type FederalPtcSituation3MonthInput = Omit<FederalPremiumTaxCreditMonthInput, 'applicableSlcspPremiumCents'> & {
+  /** Source Form 1095-A column B may be blank for a no-APTC Situation 3 policy. */
+  readonly applicableSlcspPremiumCents: number | null;
   /** Other tax family's reviewed applicable SLCSP premium for the same month. */
   readonly otherTaxFamilyApplicableSlcspPremiumCents: number;
-}
+};
 
 /**
  * A narrowly reviewed 2025 Form 8962 Part IV allocation row for Situation 1
@@ -275,8 +277,6 @@ interface FederalPtcSharedPolicyAllocationBase {
   /** Inclusive Form 8962 Part IV allocation period, January = 1 and December = 12. */
   readonly firstMonth: number;
   readonly lastMonth: number;
-  /** Twelve source-reconciled Form 1095-A rows; months outside the allocation period must be zero. */
-  readonly monthlyPolicyAmounts: readonly FederalPremiumTaxCreditMonthInput[];
 }
 
 export type FederalPtcSharedPolicyAllocationInput =
@@ -288,6 +288,8 @@ export type FederalPtcSharedPolicyAllocationInput =
     readonly coveredIndividualsInTaxFamily?: never;
     readonly totalEnrolledIndividuals?: never;
     readonly taxFamilyCountOnPolicy?: never;
+    /** Twelve source-reconciled Form 1095-A rows; months outside the allocation period must be zero. */
+    readonly monthlyPolicyAmounts: readonly FederalPremiumTaxCreditMonthInput[];
   })
   | (FederalPtcSharedPolicyAllocationBase & {
     readonly allocationSituation: 'divorced_or_legally_separated_situation_1';
@@ -296,6 +298,7 @@ export type FederalPtcSharedPolicyAllocationInput =
     readonly coveredIndividualsInTaxFamily?: never;
     readonly totalEnrolledIndividuals?: never;
     readonly taxFamilyCountOnPolicy?: never;
+    readonly monthlyPolicyAmounts: readonly FederalPremiumTaxCreditMonthInput[];
   })
   | (FederalPtcSharedPolicyAllocationBase & {
     readonly allocationSituation: 'married_filing_separately_situation_2';
@@ -304,6 +307,7 @@ export type FederalPtcSharedPolicyAllocationInput =
     readonly coveredIndividualsInTaxFamily?: never;
     readonly totalEnrolledIndividuals?: never;
     readonly taxFamilyCountOnPolicy?: never;
+    readonly monthlyPolicyAmounts: readonly FederalPremiumTaxCreditMonthInput[];
   })
   | (FederalPtcSharedPolicyAllocationBase & {
     readonly allocationSituation: 'two_tax_families_situation_3';
@@ -323,6 +327,7 @@ export type FederalPtcSharedPolicyAllocationInput =
     readonly coveredIndividualsInTaxFamily?: never;
     readonly totalEnrolledIndividuals?: never;
     readonly taxFamilyCountOnPolicy?: never;
+    readonly monthlyPolicyAmounts: readonly FederalPremiumTaxCreditMonthInput[];
   })
   | (FederalPtcSharedPolicyAllocationBase & {
     readonly allocationSituation: 'two_tax_families_situation_4';
@@ -332,6 +337,7 @@ export type FederalPtcSharedPolicyAllocationInput =
     readonly totalEnrolledIndividuals: number;
     readonly allocationPercentage?: never;
     readonly taxFamilyCountOnPolicy?: never;
+    readonly monthlyPolicyAmounts: readonly FederalPremiumTaxCreditMonthInput[];
   });
 
 export interface FederalPtcMfsException2PriorUseFact {
@@ -451,7 +457,7 @@ export interface FederalPtcSharedPolicyAllocationOutput {
   readonly monthlyAmounts: readonly Readonly<{
     month: number;
     sourceEnrollmentPremiumCents: number;
-    sourceApplicableSlcspPremiumCents: number;
+    sourceApplicableSlcspPremiumCents: number | null;
     sourceAdvancePremiumTaxCreditCents: number;
     otherTaxFamilyApplicableSlcspPremiumCents?: number | null;
     allocatedEnrollmentPremiumCents: number | null;
@@ -2055,7 +2061,7 @@ function unsupportedPremiumTaxCredit(
 interface ValidatedPtcPolicyAllocationMonth {
   readonly month: number;
   readonly sourceEnrollmentPremiumCents: number;
-  readonly sourceApplicableSlcspPremiumCents: number;
+  readonly sourceApplicableSlcspPremiumCents: number | null;
   readonly sourceAdvancePremiumTaxCreditCents: number;
   readonly otherTaxFamilyApplicableSlcspPremiumCents: number | null;
   readonly allocatedEnrollmentPremiumCents: number | null;
@@ -2382,15 +2388,19 @@ function validate2025PtcSharedPolicyAllocations(
         issues.push(`${label} Form 1095-A months must be in January-through-December order.`);
         return;
       }
+      const isSituation3 = allocationSituation === 'two_tax_families_situation_3';
       if (
         !isSafeCents(row.enrollmentPremiumCents)
-        || !isSafeCents(row.applicableSlcspPremiumCents)
+        || (isSituation3
+          ? row.applicableSlcspPremiumCents !== null && !isSafeCents(row.applicableSlcspPremiumCents)
+          : !isSafeCents(row.applicableSlcspPremiumCents))
         || !isSafeCents(row.advancePremiumTaxCreditCents)
       ) {
-        issues.push(`${label} Form 1095-A month ${month} requires safe non-negative integer-cent column A/B/C amounts.`);
+        issues.push(isSituation3
+          ? `${label} no-APTC Form 1095-A month ${month} requires safe column A/C amounts; column B must be null or a safe reported amount.`
+          : `${label} Form 1095-A month ${month} requires safe non-negative integer-cent column A/B/C amounts.`);
         return;
       }
-      const isSituation3 = allocationSituation === 'two_tax_families_situation_3';
       const otherFamilySlcspValue = row.otherTaxFamilyApplicableSlcspPremiumCents;
       if (isSituation3 && !isSafeCents(otherFamilySlcspValue)) {
         issues.push(`${label} Situation 3 month ${month} requires the other tax family's reviewed applicable SLCSP premium.`);
@@ -2409,16 +2419,21 @@ function validate2025PtcSharedPolicyAllocations(
       }
       if (!monthIsAllocated && (
         row.enrollmentPremiumCents !== 0
-        || row.applicableSlcspPremiumCents !== 0
+        || (row.applicableSlcspPremiumCents !== null && row.applicableSlcspPremiumCents !== 0)
         || row.advancePremiumTaxCreditCents !== 0
         || (isSituation3 && otherFamilySlcspValue !== 0)
       )) {
         issues.push(`${label} must not include Form 1095-A amounts outside its declared allocation period.`);
       }
       const sourceEnrollmentPremiumCents = roundCentsToWholeDollar(row.enrollmentPremiumCents);
-      const sourceApplicableSlcspPremiumCents = roundCentsToWholeDollar(row.applicableSlcspPremiumCents);
+      const sourceApplicableSlcspPremiumCents = isSafeCents(row.applicableSlcspPremiumCents)
+        ? roundCentsToWholeDollar(row.applicableSlcspPremiumCents)
+        : null;
       const sourceAdvancePremiumTaxCreditCents = roundCentsToWholeDollar(row.advancePremiumTaxCreditCents);
-      if (![sourceEnrollmentPremiumCents, sourceApplicableSlcspPremiumCents, sourceAdvancePremiumTaxCreditCents].every(Number.isSafeInteger)) {
+      if (!Number.isSafeInteger(sourceEnrollmentPremiumCents)
+        || (!isSituation3 && !Number.isSafeInteger(sourceApplicableSlcspPremiumCents))
+        || (sourceApplicableSlcspPremiumCents !== null && !Number.isSafeInteger(sourceApplicableSlcspPremiumCents))
+        || !Number.isSafeInteger(sourceAdvancePremiumTaxCreditCents)) {
         issues.push(`${label} Form 1095-A month ${month} exceeds the safe rounded whole-dollar range.`);
         return;
       }
@@ -2475,6 +2490,7 @@ function validate2025PtcSharedPolicyAllocations(
               ? null
               : allocatePtcAmountToWholeDollars(sourceEnrollmentPremiumCents, monthAllocationPercentage);
       const allocatedApplicableSlcspPremiumCents = percentage === null || !allocateApplicableSlcspPremium
+        || sourceApplicableSlcspPremiumCents === null
         ? null
         : allocatePtcAmountToWholeDollars(sourceApplicableSlcspPremiumCents, percentage);
       const allocatedAdvancePremiumTaxCreditCents = !allocateAdvancePremiumTaxCredit

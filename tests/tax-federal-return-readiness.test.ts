@@ -7,6 +7,7 @@ import { FEDERAL_FAMILY_GOLDEN_SCENARIOS } from '@/engines/tax/accuracy/family-s
 import { resolveFederalFamilyStatus } from '@/engines/tax/accuracy/family-status';
 import { assessPersistedPhase2Form8919Coverage } from '@/engines/tax/accuracy/phase2-form8919-coverage';
 import { validatePersisted1099CorrectionGraph } from '@/services/tax-engine/persisted-1099-correction-review';
+import { resolveDashboardTaxYear } from '@/features/dashboard/utils/dashboard-tax-year';
 import type { Phase345PersistedFactReview } from '@/services/tax-engine/persisted-phase345-review-service';
 
 const emptyReview: Phase345PersistedFactReview = {
@@ -99,9 +100,11 @@ function persistedForm8919Row(
   recipient: 'primary' | 'spouse',
   filingStatus: 'filed' | 'not_filed',
   employers: readonly Record<string, unknown>[] = [],
+  taxYear = 2025,
 ): Record<string, unknown> {
   return {
     tax_profile_id: 'profile-1',
+    tax_year: taxYear,
     recipient,
     filing_status: filingStatus,
     data_source: 'user_entered',
@@ -142,7 +145,7 @@ describe('TAOS federal return readiness', () => {
     });
 
     expect(result).toMatchObject({
-      contractVersion: 'federal-return-readiness-v3',
+      contractVersion: 'federal-return-readiness-v8',
       status: 'unsupported',
       calculationPermitted: false,
       outputs: {
@@ -152,6 +155,21 @@ describe('TAOS federal return readiness', () => {
       },
     });
     expect(result.phases).toHaveLength(6);
+    expect(result.form1040LineInventory).toMatchObject({
+      taxYear: 2025,
+      status: 'not_released',
+      calculationPermitted: false,
+      lineCount: 57,
+      unreconciledLineCount: 57,
+    });
+    expect(result.form1040DependencyGraph).toMatchObject({
+      taxYear: 2025,
+      status: 'not_released',
+      calculationPermitted: false,
+      cyclicLineIds: [],
+      missingLineDependencyReferences: [],
+    });
+    expect(result.form1040DependencyGraph.topologicalLineOrder).toHaveLength(57);
     expect(result.phases.slice(2, 5).map((phase) => phase.status)).toEqual([
       'unsupported',
       'unsupported',
@@ -375,12 +393,111 @@ describe('TAOS federal return readiness', () => {
       calculationPermitted: false,
       verifiedFactCount: 0,
     });
+    expect(result.phase3ScheduleFIndependentSourceReview).toMatchObject({
+      taxYear: 2025,
+      loadStatus: 'unavailable',
+      calculationPermitted: false,
+      verifiedFactCount: 0,
+    });
     expect(result.phases[2]?.status).toBe('unsupported');
     expect(result.phases[2]?.blockers).toContain(
       'The Schedule C Part III line 42 arithmetic differs from the independently reviewed reported line 4 amount; the discrepancy requires resolution.',
     );
     expect(JSON.stringify(result)).not.toContain('1348000');
     expect(result.calculationPermitted).toBe(false);
+  });
+
+  it('includes current Schedule F review evidence in Phase 3 readiness without promoting reported facts', () => {
+    const summary = {
+      taxYear: 2025,
+      sourceState: 'final_form' as const,
+      loadStatus: 'loaded' as const,
+      latestStatementCount: 1,
+      currentStatementCount: 1,
+      currentReviewCount: 1,
+      currentMatchCount: 1,
+      currentConflictCount: 0,
+      currentUnableToReconcileCount: 0,
+      pendingReviewCount: 0,
+      staleStatementCount: 0,
+      arithmeticEvaluationCount: 1,
+      line9ArithmeticMatchCount: 1,
+      line9ArithmeticMismatchCount: 0,
+      line9ArithmeticBlockedCount: 0,
+      line33ArithmeticMatchCount: 1,
+      line33ArithmeticMismatchCount: 0,
+      line33ArithmeticBlockedCount: 0,
+      rawLine34ArithmeticMatchCount: 1,
+      rawLine34ArithmeticDifferenceCount: 0,
+      rawLine34ArithmeticBlockedCount: 0,
+      farmK1Inventory: {
+        taxYear: 2025,
+        sourceState: 'final_form' as const,
+        loadStatus: 'loaded' as const,
+        currentStatus: 'match' as const,
+        coverageStatus: 'complete_with_k1s' as const,
+        statementCount: 1,
+        entryCount: 1,
+        farmEntryCount: 1,
+        unresolvedFarmClassificationCount: 0,
+        box20CodeAQReportedCount: 1,
+        box20CodeAQBlankCount: 0,
+        box20CodeAQUnresolvedCount: 0,
+        box20CodeAQMissingFromLegacyCount: 0,
+        currentReviewMatch: true,
+        sourceDocumentCount: 2,
+        calculationPermitted: false as const,
+        verifiedFactCount: 0 as const,
+        blockers: ['A source match only confirms listed K-1s against selected documents.'],
+      },
+      crpPaymentTiming: {
+        taxYear: 2025,
+        sourceState: 'final_form' as const,
+        loadStatus: 'loaded' as const,
+        currentStatus: 'match' as const,
+        coverageStatus: 'complete_with_payments' as const,
+        statementCount: 1,
+        eventCount: 1,
+        unresolvedRecipientCount: 0,
+        unresolvedDateCount: 0,
+        unresolvedAmountCount: 0,
+        unresolvedBenefitStatusCount: 0,
+        currentReviewMatch: true,
+        sourceAmountReconciliation: {
+          status: 'within_reported_source_bounds' as const,
+          scheduleFStatus: 'within_line4b_total' as const,
+          k1Status: 'matched_box20_code_aq' as const,
+          calculationPermitted: false as const,
+          blockers: ['Schedule F is an upper-bound check.'],
+        },
+        calculationPermitted: false as const,
+        verifiedFactCount: 0 as const,
+        blockers: ['Schedule F line 4b is an upper-bound check.'],
+      },
+      calculationPermitted: false as const,
+      verifiedFactCount: 0 as const,
+      blockers: ['A reviewer match confirms transcription only; no farm amount is calculated.'],
+    };
+    const result = assessFederalReturnReadiness({
+      taxYear: 2025,
+      familyStatusResolved: true,
+      familyBlockers: [],
+      w2RecordCount: 1,
+      phase345Review: emptyReview,
+      phase1IndependentSourceReview: noPhase1IndependentReviews,
+      phase3ScheduleFIndependentSourceReview: summary,
+      phase6FactCount: 0,
+      phase6IndependentSourceReview: noPhase6IndependentReviews,
+    });
+
+    expect(result.phase3ScheduleFIndependentSourceReview).toEqual(summary);
+    expect(result.phases[2]).toMatchObject({
+      status: 'unsupported',
+      persistedRecordCount: null,
+    });
+    expect(result.phases[2]?.blockers).toContain(summary.blockers[0]);
+    expect(result.calculationPermitted).toBe(false);
+    expect(result.outputs).toEqual({ federalTaxLiabilityCents: null, refundCents: null, balanceDueCents: null });
   });
 
   it('shows Form 8919 coverage blockers in Phase 2 without promoting claims into tax calculations', () => {
@@ -480,7 +597,7 @@ describe('TAOS federal return readiness', () => {
     expect(wrongProfile.invalidRecordCount).toBe(1);
   });
 
-  it('fails closed when Form 8919 facts are unavailable and ignores the 2025 ledger for other years', () => {
+  it('fails closed when supported-year Form 8919 facts are unavailable and treats 2026 draft-year coverage as provisional', () => {
     const unavailable = assessPersistedPhase2Form8919Coverage({
       taxYear: 2025,
       taxProfileId: 'profile-1',
@@ -488,8 +605,8 @@ describe('TAOS federal return readiness', () => {
       loadStatus: 'unavailable',
       rows: [],
     });
-    const notApplicable = assessPersistedPhase2Form8919Coverage({
-      taxYear: 2024,
+    const draftYear = assessPersistedPhase2Form8919Coverage({
+      taxYear: 2026,
       taxProfileId: 'profile-1',
       filingStatus: 'single',
       loadStatus: 'loaded',
@@ -508,12 +625,15 @@ describe('TAOS federal return readiness', () => {
 
     expect(unavailable.loadStatus).toBe('unavailable');
     expect(unavailable.calculationPermitted).toBe(false);
-    expect(notApplicable).toMatchObject({
-      loadStatus: 'not_applicable',
+    expect(draftYear).toMatchObject({
+      loadStatus: 'loaded',
       recipientStatusCount: 0,
       invalidRecordCount: 0,
       calculationPermitted: false,
-      blockers: [],
+      blockers: expect.arrayContaining([
+        'Persisted 2026 Form 8919 filed/not-filed status is unresolved for primary.',
+        '2026 Form 8919 source forms are early-release IRS drafts; saved facts remain provisional and calculation permission stays false.',
+      ]),
     });
     expect(readiness.phase2Form8919Coverage.loadStatus).toBe('unavailable');
     expect(readiness.phases[1].blockers).toContain(
@@ -756,10 +876,23 @@ describe('TAOS federal return readiness', () => {
     expect(federalReadinessService).not.toContain('canonicalReturnFacts.records');
     expect(federalReadinessService).not.toContain('calculateFederalCreditAccuracy(');
     expect(form8919CoverageContract).toContain('tax_profile_id !== input.taxProfileId');
-    expect(form8919CoverageContract).toContain('Persisted 2025 Form 8919 filed/not-filed status is unresolved');
+    expect(form8919CoverageContract).toContain('Persisted ${taxYear} Form 8919 filed/not-filed status is unresolved');
   });
 
   it('uses the same owner-scoped readiness assessment in the active dashboard and displays its blockers', () => {
+    expect(resolveDashboardTaxYear(undefined)).toEqual({ status: 'selected', taxYear: 2026, source: 'default' });
+    expect([2024, 2025, 2026].map((taxYear) => resolveDashboardTaxYear(String(taxYear)))).toEqual([
+      { status: 'selected', taxYear: 2024, source: 'query' },
+      { status: 'selected', taxYear: 2025, source: 'query' },
+      { status: 'selected', taxYear: 2026, source: 'query' },
+    ]);
+    expect(resolveDashboardTaxYear(['2024', '2025']).status).toBe('invalid');
+    expect(resolveDashboardTaxYear('2027').status).toBe('invalid');
+    expect(resolveDashboardTaxYear('2025oops').status).toBe('invalid');
+    expect(dashboardPage).toContain('searchParams: Promise<{ readonly [key: string]: string | string[] | undefined }>');
+    expect(dashboardPage).toContain('resolveDashboardTaxYear((await searchParams).taxYear)');
+    expect(dashboardPage).not.toContain('const taxYear = 2026');
+    expect(dashboardPage).toContain('<DashboardTaxYearSelector selectedTaxYear={taxYear} />');
     expect(dashboardPage).toContain('loadPersistedFederalReturnReadiness(supabase, user.id, taxYear)');
     expect(dashboardPage).toContain('<FederalReturnReadiness readiness={federalReturnReadiness} taxYear={taxYear} />');
     expect(dashboardPage).not.toContain('fetch(`/api/tax-accuracy/federal-return');

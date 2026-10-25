@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PHASE2_FORM8919_INDEPENDENT_REVIEW_FIELDS, type Phase2Form8919IndependentReviewField } from '@/engines/tax/accuracy/phase2-form8919-review-fields';
 
@@ -78,6 +78,8 @@ function needsSelect(field: Phase2Form8919IndependentReviewField): boolean {
 }
 
 export function Phase2Form8919IndependentReview() {
+  const [taxYear, setTaxYear] = useState<2024 | 2025 | 2026>(2025);
+  const activeTaxYear = useRef<2024 | 2025 | 2026>(taxYear);
   const [records, setRecords] = useState<QueueRecord[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState('');
@@ -96,14 +98,18 @@ export function Phase2Form8919IndependentReview() {
     setLoading(true);
     setError('');
     try {
-      const query = new URLSearchParams({ taxYear: '2025' });
+      const query = new URLSearchParams({ taxYear: String(taxYear) });
       if (cursor) query.set('afterId', cursor);
       const response = await fetch(`/api/ms-admin/tax-reviews/phase2-form8919?${query.toString()}`, { cache: 'no-store' });
       const payload = await readJson(response);
       if (!response.ok || !payload || typeof payload !== 'object') throw new Error(errorMessage(payload));
       const result = payload as QueueResponse;
+      if (activeTaxYear.current !== taxYear) return;
       if (!Array.isArray(result.records) || result.calculationPermitted !== false || result.verifiedFactCount !== 0) {
         throw new Error('The Form 8919 review queue returned an invalid evidence status.');
+      }
+      if (result.records.some((record) => record.taxYear !== taxYear)) {
+        throw new Error('The Form 8919 review queue returned a record for a different tax year.');
       }
       setRecords((previous) => append ? [...previous, ...result.records!] : [...result.records!]);
       setNextCursor(typeof result.nextCursor === 'string' ? result.nextCursor : null);
@@ -115,11 +121,11 @@ export function Phase2Form8919IndependentReview() {
         setSignedUrl('');
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The Form 8919 review queue could not be loaded.');
+      if (activeTaxYear.current === taxYear) setError(cause instanceof Error ? cause.message : 'The Form 8919 review queue could not be loaded.');
     } finally {
-      setLoading(false);
+      if (activeTaxYear.current === taxYear) setLoading(false);
     }
-  }, []);
+  }, [taxYear]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadQueue(); }, 0);
@@ -146,7 +152,7 @@ export function Phase2Form8919IndependentReview() {
     setSignedUrl('');
     try {
       const query = new URLSearchParams({
-        taxYear: '2025',
+        taxYear: String(selectedRecord.taxYear),
         recipientFactId: selectedRecord.recipientFact.id,
         sourceArtifactId: selectedRecord.sourceArtifact.id,
       });
@@ -174,7 +180,7 @@ export function Phase2Form8919IndependentReview() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          taxYear: 2025,
+          taxYear: selectedRecord.taxYear,
           recipientFactId: selectedRecord.recipientFact.id,
           sourceArtifactId: selectedRecord.sourceArtifact.id,
           employerPage: selectedEmployer.page,
@@ -207,14 +213,36 @@ export function Phase2Form8919IndependentReview() {
   return (
     <div className="space-y-5">
       <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
-        Compare a saved Form 8919 employer field with its linked private source. The server rechecks the stored bytes and saves only value digests; raw observations, including EIN or SSN values, are not retained. A match checks transcription only and does not determine worker status or authorize calculation.
+        Compare a saved Form 8919 employer field with its linked private source. The server rechecks the stored bytes and saves only value digests; raw observations, including EIN or SSN values, are not retained. A match checks transcription only and does not determine worker status or authorize calculation. 2026 sources are early-release drafts, so 2026 findings remain provisional.
       </p>
       {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm">{notice}</p>}
       <div className="flex flex-wrap items-end gap-3">
+        <label className="grid min-w-36 gap-1 text-sm">
+          <span>Tax year</span>
+          <select
+            className="h-10 rounded-md border bg-background px-3"
+            value={taxYear}
+            onChange={(event) => {
+              const nextTaxYear = Number(event.target.value);
+              if (nextTaxYear !== 2024 && nextTaxYear !== 2025 && nextTaxYear !== 2026) return;
+              activeTaxYear.current = nextTaxYear;
+              setTaxYear(nextTaxYear);
+              setRecords([]);
+              setNextCursor(null);
+              setSelectedKey('');
+              setSelectedEmployerKey('');
+              clearObservation();
+            }}
+          >
+            <option value={2024}>2024</option>
+            <option value={2025}>2025</option>
+            <option value={2026}>2026 (draft)</option>
+          </select>
+        </label>
         {records.length > 0 && (
           <label className="grid min-w-64 flex-1 gap-1 text-sm">
-            <span>2025 Form 8919 and source document</span>
+            <span>{taxYear} Form 8919 and source document</span>
             <select className="h-10 rounded-md border bg-background px-3" value={selectedKey} onChange={(event) => { clearObservation(); setSelectedKey(event.target.value); const nextRecord = records.find((record) => `${record.recipientFact.id}:${record.sourceArtifact.id}` === event.target.value); const firstLine = nextRecord?.recipientFact.employers[0]; setSelectedEmployerKey(firstLine ? `${firstLine.page}:${firstLine.line}` : ''); }}>
               {records.map((record) => <option key={recordKey(record)} value={recordKey(record)}>{record.recipientFact.recipient} · {record.sourceArtifact.documentName}</option>)}
             </select>

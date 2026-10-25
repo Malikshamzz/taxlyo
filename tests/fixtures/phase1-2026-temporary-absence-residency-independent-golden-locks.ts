@@ -2,7 +2,7 @@ import { deepFreeze } from '@/engines/tax/accuracy/integrity';
 import type { FamilyDependentFacts } from '@/engines/tax/accuracy/family-status';
 
 const REGULATION_AUTHORITY = {
-  id: 'irs.td-9803.2017.qualifying-child-residency-regulation',
+  id: 'irs.reg-137604-07.proposed-qualifying-child-rules',
   snapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50',
   snapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
   locatorIncludes: 'temporary absences',
@@ -103,10 +103,10 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
 ];
 
 const LOCK_FINGERPRINTS: Readonly<Record<string, string>> = {
-  'PH1-GOLD-2026-TEMP-ABSENCE-183-OF-365-001': 'fnv1a-32:4465459e',
-  'PH1-GOLD-2026-TEMP-ABSENCE-182-OF-365-002': 'fnv1a-32:1a47f13a',
-  'PH1-GOLD-2026-NONRETURN-ABSENCE-DOES-NOT-COUNT-003': 'fnv1a-32:e0da668f',
-  'PH1-GOLD-2026-UNRESOLVED-RETURN-EXPECTATION-004': 'fnv1a-32:3ede82b5',
+  'PH1-GOLD-2026-TEMP-ABSENCE-183-OF-365-001': 'fnv1a-32:0ee5dcd8',
+  'PH1-GOLD-2026-TEMP-ABSENCE-182-OF-365-002': 'fnv1a-32:f05d63a4',
+  'PH1-GOLD-2026-NONRETURN-ABSENCE-DOES-NOT-COUNT-003': 'fnv1a-32:182f8033',
+  'PH1-GOLD-2026-UNRESOLVED-RETURN-EXPECTATION-004': 'fnv1a-32:1c952ed5',
 };
 
 export const PHASE1_2026_TEMPORARY_ABSENCE_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS: readonly Phase1TemporaryAbsenceResidencyIndependentGoldenLock[] = deepFreeze(

@@ -20,6 +20,8 @@ import { PersistedFactReview } from "@/features/dashboard/components/persisted-f
 import { Phase3FactIntakeWorkspace } from "@/features/dashboard/components/phase3-fact-intake-workspace";
 import { Phase3SourceReviewWorkspace } from "@/features/dashboard/components/phase3-source-review-workspace";
 import { Phase6PtcIntakeWorkspace } from "@/features/dashboard/components/phase6-ptc-intake-workspace";
+import { DashboardTaxYearSelector } from "@/features/dashboard/components/dashboard-tax-year-selector";
+import { resolveDashboardTaxYear } from "@/features/dashboard/utils/dashboard-tax-year";
 import { createClient } from "@/services/supabase/server";
 import {
   createUnavailablePhase345FactReview,
@@ -32,11 +34,33 @@ import type { FederalReturnReadiness as FederalReturnReadinessContract } from "@
 export const revalidate = 0;
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
-  const taxYear = 2026;
+type DashboardPageProps = {
+  readonly searchParams: Promise<{ readonly [key: string]: string | string[] | undefined }>;
+};
+
+export default async function DashboardPage({ searchParams }: DashboardPageProps) {
+  const yearSelection = resolveDashboardTaxYear((await searchParams).taxYear);
+  if (yearSelection.status === "invalid") {
+    return (
+      <DashboardShell>
+        <PageHeader
+          eyebrow="Dashboard"
+          title="What do I owe, and what should I fix first?"
+          description="Review owner-scoped tax facts and return readiness by tax year."
+        />
+        <DashboardTaxYearSelector selectedTaxYear={null} />
+        <p role="alert" className="rounded-md border px-4 py-3 text-sm text-muted-foreground">
+          {yearSelection.message} No profile facts were loaded for this request.
+        </p>
+      </DashboardShell>
+    );
+  }
+
+  const taxYear = yearSelection.taxYear;
   let phase345Review = createUnavailablePhase345FactReview(taxYear);
   let federalReturnReadiness: FederalReturnReadinessContract | null = null;
   let taxProfile = createTaxProfileNeedingReview({
+    taxYear,
     unreconciledTaxFacts: [
       "The owner-scoped profile could not be loaded. No onboarding or demo values were used as a substitute.",
     ],
@@ -64,12 +88,13 @@ export default async function DashboardPage() {
         description="A calm tax command center focused on liability, savings, readiness, and the next best action."
         action={<Button variant="outline">Sync profile</Button>}
       />
+      <DashboardTaxYearSelector selectedTaxYear={taxYear} />
       <DashboardSummary data={data} />
       <FederalReturnReadiness readiness={federalReturnReadiness} taxYear={taxYear} />
       <PersistedFactReview review={phase345Review} />
       <Phase3FactIntakeWorkspace key={taxYear} taxYear={taxYear} />
       <Phase3SourceReviewWorkspace taxYear={taxYear} />
-      <Phase6PtcIntakeWorkspace />
+      <Phase6PtcIntakeWorkspace key={taxYear} taxYear={taxYear} />
       <QuickActions />
       <SavingsInsights insights={data.savingsInsights} />
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">

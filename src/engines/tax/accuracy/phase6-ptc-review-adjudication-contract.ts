@@ -53,7 +53,12 @@ const sharedPolicyAmountMonthSchema = z.object({
   advancePremiumTaxCreditCents: unsignedWholeDollarCents,
 }).strict();
 
-const sharedPolicySituation3AmountMonthSchema = sharedPolicyAmountMonthSchema.extend({
+const sharedPolicySituation3AmountMonthSchema = z.object({
+  month: z.number().int().min(1).max(12),
+  enrollmentPremiumCents: unsignedWholeDollarCents,
+  /** Form 1095-A column B can be blank when no APTC was paid; each family's SLCSP is reviewed separately. */
+  applicableSlcspPremiumCents: unsignedWholeDollarCents.nullable(),
+  advancePremiumTaxCreditCents: unsignedWholeDollarCents,
   otherTaxFamilyApplicableSlcspPremiumCents: unsignedWholeDollarCents,
 }).strict();
 
@@ -172,8 +177,50 @@ export interface Phase6PtcAdjudicationReadinessSummary {
   readonly blockers: readonly string[];
 }
 
+export interface Phase6PtcAllocationSourceStatement {
+  readonly statementRecordKey: string;
+  readonly policyNumberReviewed: boolean;
+  readonly monthlyAmounts: readonly {
+    readonly month: number;
+    readonly columnAEnrollmentPremiumDollars: number | null;
+    readonly columnBSLCSPPremiumDollars: number | null;
+    readonly columnCAdvancePremiumTaxCreditDollars: number | null;
+  }[];
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Safe source options for the tax-reviewer allocation editor; raw policy and taxpayer identifiers are excluded. */
+export function getPhase6PtcAllocationSourceStatements(
+  currentClaims: readonly unknown[],
+): readonly Phase6PtcAllocationSourceStatement[] {
+  const statements: Phase6Form1095AReportedStatementV4[] = [];
+  for (const rawClaim of currentClaims) {
+    if (!isRecord(rawClaim) || !isRecord(rawClaim.reported_facts)) return [];
+    const parsedReport = phase6Form1095AReportedFactsSchema.safeParse(rawClaim.reported_facts.form1095AReportedFacts);
+    if (!parsedReport.success || parsedReport.data.schemaVersion !== PHASE6_FORM_1095A_REPORTED_FACTS_VERSION) return [];
+    const supersededStatementKeys = new Set(parsedReport.data.statements.flatMap((statement) =>
+      statement.supersedesStatementRecordKey === null ? [] : [statement.supersedesStatementRecordKey],
+    ));
+    const v4Statements = parsedReport.data.statements as readonly Phase6Form1095AReportedStatementV4[];
+    statements.push(...v4Statements.filter((statement) =>
+      !supersededStatementKeys.has(statement.statementRecordKey) && statement.formStatus !== 'void',
+    ));
+  }
+
+  return statements.map((statement) => ({
+    statementRecordKey: statement.statementRecordKey,
+    policyNumberReviewed: statement.partI.policyNumber.status === 'reported'
+      && statement.partI.policyNumber.sha256 !== null,
+    monthlyAmounts: statement.monthlyAmounts.map((month) => ({
+      month: month.month,
+      columnAEnrollmentPremiumDollars: month.columnAEnrollmentPremiumDollars,
+      columnBSLCSPPremiumDollars: month.columnBSLCSPPremiumDollars,
+      columnCAdvancePremiumTaxCreditDollars: month.columnCAdvancePremiumTaxCreditDollars,
+    })),
+  }));
 }
 
 /**
@@ -243,10 +290,23 @@ export function validatePhase6PtcAdjudicationSourceAmounts(input: {
         blockers.push('An active Form 1095-A statement contains a month outside January through December.');
         continue;
       }
-      total.enrollmentDollars += BigInt(amount.columnAEnrollmentPremiumDollars ?? 0);
-      total.advanceDollars += BigInt(amount.columnCAdvancePremiumTaxCreditDollars ?? 0);
+      if (amount.columnAEnrollmentPremiumDollars === null || amount.columnCAdvancePremiumTaxCreditDollars === null) {
+        blockers.push(`Active Form 1095-A month ${amount.month} has a blank column A or C amount and cannot be reconciled as a numeric Form 8962 total.`);
+        continue;
+      }
+      total.enrollmentDollars += BigInt(amount.columnAEnrollmentPremiumDollars);
+      total.advanceDollars += BigInt(amount.columnCAdvancePremiumTaxCreditDollars);
     }
   }
+
+  if (blockers.length > 0) return [...new Set(blockers)];
+
+  const kernelValidation = validatePhase6PtcReviewAdjudication(input.adjudication);
+  if (!kernelValidation.success) return kernelValidation.blockers;
+  const kernelAllocations = new Map(kernelValidation.premiumTaxCreditReconciliation.sharedPolicyAllocations.map((allocation) => [
+    allocation.allocationReference,
+    allocation,
+  ]));
 
   const allocationCoverage = new Map<string, Set<number>>();
   const expectedUnallocatedTotals = reportedTotals.map((total) => ({ ...total }));
@@ -271,7 +331,8 @@ export function validatePhase6PtcAdjudicationSourceAmounts(input: {
       const isWithinAllocationPeriod = row.month >= allocation.firstMonth && row.month <= allocation.lastMonth;
       if (!isWithinAllocationPeriod) {
         if (row.enrollmentPremiumCents !== 0
-          || row.applicableSlcspPremiumCents !== 0
+          || (row.applicableSlcspPremiumCents !== 0
+            && !(allocation.allocationSituation === 'two_tax_families_situation_3' && row.applicableSlcspPremiumCents === null))
           || row.advancePremiumTaxCreditCents !== 0
           || ('otherTaxFamilyApplicableSlcspPremiumCents' in row && row.otherTaxFamilyApplicableSlcspPremiumCents !== 0)) {
           blockers.push('A shared-policy Form 8962 allocation contains source amounts outside its declared Part IV period.');
@@ -285,22 +346,45 @@ export function validatePhase6PtcAdjudicationSourceAmounts(input: {
       }
       allocatedMonths.add(row.month);
 
-      const sourceEnrollmentCents = BigInt(sourceMonth.columnAEnrollmentPremiumDollars ?? 0) * 100n;
-      const sourceSlcspCents = BigInt(sourceMonth.columnBSLCSPPremiumDollars ?? 0) * 100n;
-      const sourceAdvanceCents = BigInt(sourceMonth.columnCAdvancePremiumTaxCreditDollars ?? 0) * 100n;
-      if (BigInt(row.enrollmentPremiumCents) !== sourceEnrollmentCents
-        || BigInt(row.applicableSlcspPremiumCents) !== sourceSlcspCents
-        || BigInt(row.advancePremiumTaxCreditCents) !== sourceAdvanceCents) {
-        blockers.push(`Form 8962 shared-policy allocation month ${row.month} does not match the referenced Form 1095-A columns A, B, and C.`);
+      const isSituation3 = allocation.allocationSituation === 'two_tax_families_situation_3';
+      if (sourceMonth.columnAEnrollmentPremiumDollars === null
+        || sourceMonth.columnCAdvancePremiumTaxCreditDollars === null
+        || (!isSituation3 && sourceMonth.columnBSLCSPPremiumDollars === null)) {
+        blockers.push(isSituation3
+          ? `Allocated no-APTC Form 1095-A month ${row.month} has a blank column A or C amount and cannot be bound to Form 8962 Part IV.`
+          : `Allocated Form 1095-A month ${row.month} has a blank column A, B, or C amount and cannot be bound to Form 8962 Part IV.`);
+        continue;
       }
 
-      const situation2DoesNotAllocateEnrollment = allocation.allocationSituation === 'married_filing_separately_situation_2'
-        && ptcFacts.applicableTaxpayerEligible !== true;
-      const situation3DoesNotAllocateAptc = allocation.allocationSituation === 'two_tax_families_situation_3';
+      const sourceEnrollmentCents = BigInt(sourceMonth.columnAEnrollmentPremiumDollars) * 100n;
+      const sourceSlcspCents = sourceMonth.columnBSLCSPPremiumDollars === null
+        ? null
+        : BigInt(sourceMonth.columnBSLCSPPremiumDollars) * 100n;
+      const sourceAdvanceCents = BigInt(sourceMonth.columnCAdvancePremiumTaxCreditDollars) * 100n;
+      if (BigInt(row.enrollmentPremiumCents) !== sourceEnrollmentCents
+        || (sourceSlcspCents === null
+          ? !isSituation3 || row.applicableSlcspPremiumCents !== null
+          : row.applicableSlcspPremiumCents === null || BigInt(row.applicableSlcspPremiumCents) !== sourceSlcspCents)
+        || BigInt(row.advancePremiumTaxCreditCents) !== sourceAdvanceCents) {
+        blockers.push(isSituation3
+          ? `Form 8962 Situation 3 month ${row.month} does not match the referenced Form 1095-A columns A and C or preserves a reported column B incorrectly.`
+          : `Form 8962 shared-policy allocation month ${row.month} does not match the referenced Form 1095-A columns A, B, and C.`);
+      }
+
       const unallocated = expectedUnallocatedTotals[row.month - 1];
       if (!unallocated) continue;
-      if (!situation2DoesNotAllocateEnrollment) unallocated.enrollmentDollars -= BigInt(sourceMonth.columnAEnrollmentPremiumDollars ?? 0);
-      if (!situation3DoesNotAllocateAptc) unallocated.advanceDollars -= BigInt(sourceMonth.columnCAdvancePremiumTaxCreditDollars ?? 0);
+      const kernelAllocation = kernelAllocations.get(allocation.allocationReference);
+      const kernelMonth = kernelAllocation?.monthlyAmounts[row.month - 1];
+      if (!kernelMonth) {
+        blockers.push('A shared-policy allocation could not be resolved by the 2025 Form 8962 calculation kernel.');
+        continue;
+      }
+      if (kernelMonth.allocatedEnrollmentPremiumCents !== null) {
+        unallocated.enrollmentDollars -= BigInt(sourceMonth.columnAEnrollmentPremiumDollars);
+      }
+      if (kernelMonth.allocatedAdvancePremiumTaxCreditCents !== null) {
+        unallocated.advanceDollars -= BigInt(sourceMonth.columnCAdvancePremiumTaxCreditDollars);
+      }
       if (unallocated.enrollmentDollars < 0n || unallocated.advanceDollars < 0n) {
         blockers.push(`Form 1095-A source totals for month ${row.month} are double-allocated across Form 8962 Part IV rows.`);
       }
@@ -342,6 +426,7 @@ export function validatePhase6PtcReviewAdjudication(value: unknown): {
   readonly success: true;
   readonly data: Phase6PtcReviewAdjudication;
   readonly premiumTaxCreditFacts: FederalPremiumTaxCreditInput;
+  readonly premiumTaxCreditReconciliation: NonNullable<ReturnType<typeof calculateFederalCreditAccuracy>['premiumTaxCreditReconciliation']>;
 } | {
   readonly success: false;
   readonly blockers: readonly string[];
@@ -380,5 +465,6 @@ export function validatePhase6PtcReviewAdjudication(value: unknown): {
     success: true,
     data: parsed.data,
     premiumTaxCreditFacts,
+    premiumTaxCreditReconciliation: result.premiumTaxCreditReconciliation,
   };
 }

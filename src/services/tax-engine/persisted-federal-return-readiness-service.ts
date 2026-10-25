@@ -27,6 +27,9 @@ import { loadPersistedPhase1KidnappingStatusReviewFlags } from './persisted-phas
 import { loadPersistedPhase2W2IndependentReviewSummary } from './persisted-phase2-w2-independent-review-service';
 import { loadPersistedPhase2Form8919IndependentReviewSummary } from './persisted-phase2-form8919-independent-review-service';
 import { loadPersistedPhase3ReceiptIndependentReviewSummary } from './persisted-phase3-receipts-independent-review-service';
+import { loadPersistedPhase3ScheduleFIndependentReviewSummary } from './persisted-phase3-schedule-f-review-service';
+import { loadPersistedPhase3ScheduleSEReportedFactsSummary } from './persisted-phase3-schedule-se-review-service';
+import { loadPersistedPhase3Schedule1PartIReportedFactsSummary } from './persisted-phase3-schedule1-part-i-review-service';
 import { loadPersistedPhase45IndependentReviewSummary } from './persisted-phase45-independent-review-service';
 import { loadPersistedPhase6IndependentReviewSummary } from './persisted-phase6-source-review-service';
 import { loadPersistedPhase6PtcAdjudicationReadiness } from './persisted-phase6-ptc-adjudication-service';
@@ -43,6 +46,51 @@ export interface PersistedFederalReturnReadinessSnapshot {
   readonly readiness: FederalReturnReadiness;
 }
 
+async function readPersistedForm4137RecipientFacts(
+  supabase: SupabaseClient<Database>,
+  taxProfileId: string,
+  taxYear: number,
+): Promise<unknown[]> {
+  const rows = await readPersistedRows(
+    supabase,
+    'tax_form_4137_recipient_facts',
+    'id,tax_profile_id,tax_year,recipient,rrta_compensation_cents,employers,data_source',
+    [
+      { column: 'tax_profile_id', operator: 'eq', value: taxProfileId },
+      { column: 'tax_year', operator: 'eq', value: taxYear },
+    ],
+    { orderColumn: 'recipient' },
+  );
+  if (rows.length > 2) {
+    throw new Error('Persisted Form 4137 recipient facts exceed the supported primary/spouse row limit.');
+  }
+  return rows;
+}
+
+type Phase3ReportedStatementTable =
+  | 'tax_phase3_schedule_f_reported_facts'
+  | 'tax_phase3_schedule_se_reported_facts'
+  | 'tax_phase3_schedule1_part_i_reported_facts'
+  | 'tax_phase3_schedule_se_optional_method_history';
+
+async function readPersistedPhase3ReportedStatements(
+  supabase: SupabaseClient<Database>,
+  taxProfileId: string,
+  taxYear: number,
+  table: Phase3ReportedStatementTable,
+  columns: string,
+): Promise<readonly unknown[] | null> {
+  if (taxYear !== 2024 && taxYear !== 2025 && taxYear !== 2026) return null;
+  try {
+    return await readPersistedRows(supabase, table, columns, [
+      { column: 'tax_profile_id', operator: 'eq', value: taxProfileId },
+      { column: 'tax_year', operator: 'eq', value: taxYear },
+    ], { orderColumn: 'statement_sequence' });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Loads the exact owner-scoped six-phase preflight used by both the API and
  * the active dashboard. It returns only readiness; source rows stay inside
@@ -55,7 +103,24 @@ export async function loadPersistedFederalReturnReadiness(
   taxYear: number,
 ): Promise<PersistedFederalReturnReadinessSnapshot> {
   const profile = await loadFullProfile(supabase, ownerUserId, taxYear);
-  const [w2Rows, phase345Snapshot, phase6Claims, sourceArtifactSnapshot, form8919Rows] = await Promise.all([
+  const schedule1AMagiTable = taxYear === 2025
+    ? 'tax_phase2_schedule1a_magi_facts'
+    : taxYear === 2026
+      ? 'tax_phase2_schedule1a_2026_magi_facts'
+      : null;
+  const [
+    w2Rows,
+    phase345Snapshot,
+    phase6Claims,
+    sourceArtifactSnapshot,
+    form8919Rows,
+    form4137Rows,
+    schedule1AMagiRows,
+    scheduleFReportedStatements,
+    scheduleSEReportedStatements,
+    schedule1PartIReportedStatements,
+    scheduleSEOptionalMethodHistoryStatements,
+  ] = await Promise.all([
     readPersistedRows(
       supabase,
       'tax_w2_records',
@@ -73,20 +138,64 @@ export async function loadPersistedFederalReturnReadiness(
       ],
     ),
     loadPersistedReturnSourceArtifacts(supabase, profile.taxProfileId, taxYear, ownerUserId),
-    taxYear === 2025
+    taxYear === 2024 || taxYear === 2025 || taxYear === 2026
       ? readPersistedRows(
         supabase,
         'tax_form_8919_recipient_facts',
         'id,tax_profile_id,tax_year,recipient,filing_status,employers,data_source',
-        [{ column: 'tax_profile_id', operator: 'eq', value: profile.taxProfileId }],
+        [
+          { column: 'tax_profile_id', operator: 'eq', value: profile.taxProfileId },
+          { column: 'tax_year', operator: 'eq', value: taxYear },
+        ],
       )
       : Promise.resolve([]),
+    readPersistedForm4137RecipientFacts(supabase, profile.taxProfileId, taxYear),
+    schedule1AMagiTable
+      ? readPersistedRows(
+        supabase,
+        schedule1AMagiTable,
+        'id,tax_profile_id,tax_year,puerto_rico_excluded_income_cents,form2555_line45_cents,form2555_line50_cents,form4563_line15_cents,created_at,updated_at',
+        [
+          { column: 'tax_profile_id', operator: 'eq', value: profile.taxProfileId },
+          { column: 'tax_year', operator: 'eq', value: taxYear },
+        ],
+      )
+      : Promise.resolve([]),
+    readPersistedPhase3ReportedStatements(
+      supabase,
+      profile.taxProfileId,
+      taxYear,
+      'tax_phase3_schedule_f_reported_facts',
+      'id,statement_sequence,tax_profile_id,tax_year,farm_activity_id,source_document_id,source_document_sha256,source_page_start,source_page_end,inventory_attestation_id,inventory_sha256,reported_facts,reported_facts_sha256,created_by,created_at',
+    ),
+    readPersistedPhase3ReportedStatements(
+      supabase,
+      profile.taxProfileId,
+      taxYear,
+      'tax_phase3_schedule_se_reported_facts',
+      'id,statement_sequence,tax_profile_id,tax_year,recipient,source_document_id,source_document_sha256,source_page_start,source_page_end,reported_facts,reported_facts_sha256,created_by,created_at',
+    ),
+    readPersistedPhase3ReportedStatements(
+      supabase,
+      profile.taxProfileId,
+      taxYear,
+      'tax_phase3_schedule1_part_i_reported_facts',
+      'id,statement_sequence,tax_profile_id,tax_year,recipient,source_document_id,source_document_sha256,source_page_start,source_page_end,reported_facts,reported_facts_sha256,created_by,created_at',
+    ),
+    readPersistedPhase3ReportedStatements(
+      supabase,
+      profile.taxProfileId,
+      taxYear,
+      'tax_phase3_schedule_se_optional_method_history',
+      'id,statement_sequence,tax_profile_id,tax_year,history_tax_year,recipient,source_document_id,source_document_sha256,source_page_start,source_page_end,reported_facts,reported_facts_sha256,created_by,created_at',
+    ),
   ]);
 
   const incomeSourceIds = [...new Set(w2Rows
     .map((row) => row.income_source_id)
     .filter((id): id is string => typeof id === 'string'))];
-  const [w2IncomeSources, phase1IndependentSourceReview, phase2W2IndependentSourceReview, phase2Form8919IndependentSourceReview, phase3ReceiptIndependentSourceReview, phase45IndependentSourceReview, phase6SourceReviews] = await Promise.all([
+  const scheduleFAdmin = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : null;
+  const [w2IncomeSources, phase1IndependentSourceReview, phase2W2IndependentSourceReview, phase2Form8919IndependentSourceReview, phase3ReceiptIndependentSourceReview, phase45IndependentSourceReview, phase6SourceReviews, phase3ScheduleFIndependentSourceReview, phase3ScheduleSEReportedFacts, phase3Schedule1PartIReportedFacts] = await Promise.all([
     readPersistedRowsForValueChunks(
       supabase,
       'income_sources',
@@ -200,6 +309,27 @@ export async function loadPersistedFederalReturnReadiness(
         phase6PtcAdjudicationReview,
       };
     })(),
+    loadPersistedPhase3ScheduleFIndependentReviewSummary({
+      supabase,
+      admin: scheduleFAdmin,
+      taxProfileId: profile.taxProfileId,
+      ownerUserId,
+      taxYear,
+    }),
+    loadPersistedPhase3ScheduleSEReportedFactsSummary({
+      supabase,
+      admin: scheduleFAdmin,
+      taxProfileId: profile.taxProfileId,
+      ownerUserId,
+      taxYear,
+    }),
+    loadPersistedPhase3Schedule1PartIReportedFactsSummary({
+      supabase,
+      admin: scheduleFAdmin,
+      taxProfileId: profile.taxProfileId,
+      ownerUserId,
+      taxYear,
+    }),
   ]);
 
   const phase6IndependentSourceReview = phase6SourceReviews.phase6IndependentSourceReview;
@@ -321,6 +451,15 @@ export async function loadPersistedFederalReturnReadiness(
     profileFactBlockers: persistedProfileFacts.dataQualityBlockers,
     w2Records: w2Rows,
     w2IncomeSources,
+    form4137Records: form4137Rows,
+    form8919Records: form8919Rows,
+    schedule1AMagiFacts: schedule1AMagiRows,
+    phase3ReportedStatements: {
+      tax_phase3_schedule_f_reported_facts: scheduleFReportedStatements,
+      tax_phase3_schedule_se_reported_facts: scheduleSEReportedStatements,
+      tax_phase3_schedule1_part_i_reported_facts: schedule1PartIReportedStatements,
+      tax_phase3_schedule_se_optional_method_history: scheduleSEOptionalMethodHistoryStatements,
+    },
     phase345: {
       loadStatus: phase345Snapshot.review.loadStatus,
       recordsByTable: phase345Snapshot.recordsByTable,
@@ -341,6 +480,9 @@ export async function loadPersistedFederalReturnReadiness(
     phase2Form8919IndependentSourceReview: phase2Form8919IndependentSourceReview.summary,
     phase2Form8919Coverage,
     phase3ReceiptIndependentSourceReview: phase3ReceiptIndependentSourceReviewSummary,
+    phase3ScheduleFIndependentSourceReview,
+    phase3ScheduleSEReportedFacts,
+    phase3Schedule1PartIReportedFacts,
     phase45IndependentSourceReview: phase45IndependentSourceReview.summary,
     phase6FactCount: phase6Claims.length,
     phase6IndependentSourceReview: phase6IndependentSourceReview.summary,

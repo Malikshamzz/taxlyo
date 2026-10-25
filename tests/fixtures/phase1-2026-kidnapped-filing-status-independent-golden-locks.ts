@@ -9,7 +9,7 @@ interface AuthorityLock {
     | 'usc.26.2.filing-status-special-rules-2026'
     | 'usc.26.152.dependents'
     | 'usc.26.7703.marital-status-2026'
-    | 'irs.td-9803.2017.qualifying-child-residency-regulation';
+    | 'irs.reg-137604-07.proposed-qualifying-child-rules';
   readonly snapshotSha256: string;
   readonly immutableSnapshotRef: string;
 }
@@ -54,7 +54,7 @@ const AUTHORITIES: readonly AuthorityLock[] = [
     immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/uscode-26-7703-119-121.html',
   },
   {
-    id: 'irs.td-9803.2017.qualifying-child-residency-regulation',
+    id: 'irs.reg-137604-07.proposed-qualifying-child-rules',
     snapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50',
     immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
   },
@@ -354,18 +354,18 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
 ];
 
 const LOCK_FINGERPRINTS: Readonly<Record<string, string>> = {
-  'PH1-GOLD-2026-KIDNAP-HOH-EVENT-91-OF-181-001': 'fnv1a-32:2fad99e2',
-  'PH1-GOLD-2026-KIDNAP-HOH-UNREVIEWED-EVENT-002': 'fnv1a-32:8d0b9028',
-  'PH1-GOLD-2026-KIDNAP-HOH-EVENT-90-OF-181-003': 'fnv1a-32:ce2a182b',
-  'PH1-GOLD-2026-KIDNAP-HOH-RETURN-92-OF-183-004': 'fnv1a-32:8397858e',
-  'PH1-GOLD-2026-KIDNAP-QSS-EVENT-91-OF-181-005': 'fnv1a-32:5dbed2e8',
-  'PH1-GOLD-2026-KIDNAP-QSS-UNREVIEWED-EVENT-006': 'fnv1a-32:2cd328f5',
-  'PH1-GOLD-2026-KIDNAP-QSS-EVENT-90-OF-181-007': 'fnv1a-32:ad462f8b',
-  'PH1-GOLD-2026-KIDNAP-QSS-RETURN-92-OF-183-008': 'fnv1a-32:d8758fae',
-  'PH1-GOLD-2026-KIDNAP-HOH-AGE18-YEAR-009': 'fnv1a-32:abd083b3',
-  'PH1-GOLD-2026-KIDNAP-HOH-AFTER-AGE18-YEAR-010': 'fnv1a-32:e1f41ec1',
-  'PH1-GOLD-2026-KIDNAP-QSS-AGE18-YEAR-011': 'fnv1a-32:50a11507',
-  'PH1-GOLD-2026-KIDNAP-QSS-AFTER-AGE18-YEAR-012': 'fnv1a-32:6869c5bd',
+  'PH1-GOLD-2026-KIDNAP-HOH-EVENT-91-OF-181-001': 'fnv1a-32:d8a21d78',
+  'PH1-GOLD-2026-KIDNAP-HOH-UNREVIEWED-EVENT-002': 'fnv1a-32:d8504cba',
+  'PH1-GOLD-2026-KIDNAP-HOH-EVENT-90-OF-181-003': 'fnv1a-32:a57db451',
+  'PH1-GOLD-2026-KIDNAP-HOH-RETURN-92-OF-183-004': 'fnv1a-32:e7924624',
+  'PH1-GOLD-2026-KIDNAP-QSS-EVENT-91-OF-181-005': 'fnv1a-32:b25095ea',
+  'PH1-GOLD-2026-KIDNAP-QSS-UNREVIEWED-EVENT-006': 'fnv1a-32:da659aa3',
+  'PH1-GOLD-2026-KIDNAP-QSS-EVENT-90-OF-181-007': 'fnv1a-32:428d8a71',
+  'PH1-GOLD-2026-KIDNAP-QSS-RETURN-92-OF-183-008': 'fnv1a-32:f3189fa0',
+  'PH1-GOLD-2026-KIDNAP-HOH-AGE18-YEAR-009': 'fnv1a-32:38fbfad1',
+  'PH1-GOLD-2026-KIDNAP-HOH-AFTER-AGE18-YEAR-010': 'fnv1a-32:f87b9e8f',
+  'PH1-GOLD-2026-KIDNAP-QSS-AGE18-YEAR-011': 'fnv1a-32:a3f47c09',
+  'PH1-GOLD-2026-KIDNAP-QSS-AFTER-AGE18-YEAR-012': 'fnv1a-32:65abab6f',
 };
 
 export const PHASE1_2026_KIDNAPPED_FILING_STATUS_INDEPENDENT_GOLDEN_LOCKS: readonly Phase1KidnappedFilingStatusGoldenLock[] = deepFreeze(

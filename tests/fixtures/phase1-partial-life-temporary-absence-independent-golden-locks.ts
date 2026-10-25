@@ -2,7 +2,7 @@ import { deepFreeze } from '@/engines/tax/accuracy/integrity';
 import type { FamilyDependentFacts } from '@/engines/tax/accuracy/family-status';
 
 const REGULATION_AUTHORITY = {
-  id: 'irs.td-9803.2017.qualifying-child-residency-regulation',
+  id: 'irs.reg-137604-07.proposed-qualifying-child-rules',
   snapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50',
   snapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
   locatorIncludes: 'birth/death',
@@ -229,13 +229,13 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
 ];
 
 const LOCK_FINGERPRINTS: Readonly<Record<string, string>> = {
-  'PH1-GOLD-2024-BIRTH-WINDOW-TEMP-ABSENCE-THRESHOLD-001': 'fnv1a-32:39ce4d6a',
-  'PH1-GOLD-2025-DEATH-WINDOW-TEMP-ABSENCE-THRESHOLD-002': 'fnv1a-32:47c47865',
-  'PH1-GOLD-2026-BIRTH-AND-DEATH-WINDOW-TEMP-ABSENCE-THRESHOLD-003': 'fnv1a-32:95f8f474',
-  'PH1-GOLD-2025-DEATH-WINDOW-UNRESOLVED-RETURN-004': 'fnv1a-32:74bd93a6',
-  'PH1-GOLD-2025-DEATH-WINDOW-NO-HOH-HOME-MAINTENANCE-005': 'fnv1a-32:206eba07',
-  'PH1-BLOCK-2025-DEATH-WINDOW-POST-DEATH-ABSENCE-006': 'fnv1a-32:3ad407ec',
-  'PH1-BLOCK-2024-BIRTH-WINDOW-BIRTH-DATE-ABSENCE-007': 'fnv1a-32:ab761a5a',
+  'PH1-GOLD-2024-BIRTH-WINDOW-TEMP-ABSENCE-THRESHOLD-001': 'fnv1a-32:95b4149a',
+  'PH1-GOLD-2025-DEATH-WINDOW-TEMP-ABSENCE-THRESHOLD-002': 'fnv1a-32:036f7561',
+  'PH1-GOLD-2026-BIRTH-AND-DEATH-WINDOW-TEMP-ABSENCE-THRESHOLD-003': 'fnv1a-32:b8771f34',
+  'PH1-GOLD-2025-DEATH-WINDOW-UNRESOLVED-RETURN-004': 'fnv1a-32:8a3a986c',
+  'PH1-GOLD-2025-DEATH-WINDOW-NO-HOH-HOME-MAINTENANCE-005': 'fnv1a-32:3b9ac037',
+  'PH1-BLOCK-2025-DEATH-WINDOW-POST-DEATH-ABSENCE-006': 'fnv1a-32:053e1a4e',
+  'PH1-BLOCK-2024-BIRTH-WINDOW-BIRTH-DATE-ABSENCE-007': 'fnv1a-32:4df8c68a',
 };
 
 export const PHASE1_PARTIAL_LIFE_TEMPORARY_ABSENCE_LOCKS: readonly Phase1PartialLifeTemporaryAbsenceLock[] = deepFreeze(

@@ -18,13 +18,14 @@ export function form8919CoverageBlockers(
   facts: readonly FederalForm8919RecipientFacts[],
   invalidRecordCount: number,
   filingStatus: FamilyFilingStatus | undefined,
+  taxYear: 2024 | 2025 | 2026 = 2025,
 ): readonly string[] {
   const blockers: string[] = [];
   if (invalidRecordCount > 0) blockers.push('Persisted Form 8919 facts are malformed; no Phase 2 calculation was produced.');
   if (!filingStatus) {
     blockers.push('Resolve the filing status before confirming the applicable Form 8919 filed/not-filed recipients.');
     if (!facts.some((record) => record.recipient === 'primary')) {
-      blockers.push('Persisted 2025 Form 8919 filed/not-filed status is unresolved for primary.');
+      blockers.push(`Persisted ${taxYear} Form 8919 filed/not-filed status is unresolved for primary.`);
     }
     return blockers;
   }
@@ -33,7 +34,7 @@ export function form8919CoverageBlockers(
     : ['primary'];
   for (const recipient of requiredRecipients) {
     if (!facts.some((record) => record.recipient === recipient)) {
-      blockers.push(`Persisted 2025 Form 8919 filed/not-filed status is unresolved for ${recipient}.`);
+      blockers.push(`Persisted ${taxYear} Form 8919 filed/not-filed status is unresolved for ${recipient}.`);
     }
   }
   const spouseFacts = facts.find((record) => record.recipient === 'spouse');
@@ -50,7 +51,7 @@ export function assessPersistedPhase2Form8919Coverage(input: {
   readonly loadStatus: 'loaded' | 'unavailable';
   readonly rows: readonly Record<string, unknown>[];
 }): Phase2Form8919CoverageSummary {
-  if (input.taxYear !== 2025) {
+  if (input.taxYear !== 2024 && input.taxYear !== 2025 && input.taxYear !== 2026) {
     return {
       loadStatus: 'not_applicable',
       recipientStatusCount: 0,
@@ -59,7 +60,7 @@ export function assessPersistedPhase2Form8919Coverage(input: {
       invalidRecordCount: 0,
       calculationPermitted: false,
       blockers: input.rows.length > 0
-        ? [`Persisted Form 8919 facts are outside the 2025 contract for tax year ${input.taxYear}.`]
+        ? [`Persisted Form 8919 facts are outside the 2024–2026 contract for tax year ${input.taxYear}.`]
         : [],
     };
   }
@@ -71,7 +72,7 @@ export function assessPersistedPhase2Form8919Coverage(input: {
       employerLineCount: null,
       invalidRecordCount: null,
       calculationPermitted: false,
-      blockers: ['Persisted 2025 Form 8919 recipient facts could not be loaded; filing status and wage treatment remain unresolved.'],
+      blockers: [`Persisted ${input.taxYear} Form 8919 recipient facts could not be loaded; filing status and wage treatment remain unresolved.`],
     };
   }
 
@@ -80,6 +81,7 @@ export function assessPersistedPhase2Form8919Coverage(input: {
   const seenRecipients = new Set<string>();
   for (const row of input.rows) {
     if (row.tax_profile_id !== input.taxProfileId
+      || Number(row.tax_year) !== input.taxYear
       || (row.recipient !== 'primary' && row.recipient !== 'spouse')
       || seenRecipients.has(String(row.recipient))) {
       invalidRecordCount += 1;
@@ -99,7 +101,10 @@ export function assessPersistedPhase2Form8919Coverage(input: {
     facts.push(parsed.data);
   }
 
-  const blockers = [...form8919CoverageBlockers(facts, invalidRecordCount, input.filingStatus)];
+  const blockers = [...form8919CoverageBlockers(facts, invalidRecordCount, input.filingStatus, input.taxYear as 2024 | 2025 | 2026)];
+  if (input.taxYear === 2026) {
+    blockers.push('2026 Form 8919 source forms are early-release IRS drafts; saved facts remain provisional and calculation permission stays false.');
+  }
   for (const fact of facts) {
     if (fact.dataSource === 'estimated') {
       blockers.push(`Estimated Form 8919 facts for ${fact.recipient} cannot support a wage or payroll-tax calculation.`);

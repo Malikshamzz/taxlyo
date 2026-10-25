@@ -22,6 +22,7 @@ import {
   phase6ReportSourceFieldValue,
   type Phase6IndependentReviewSourceField,
 } from '@/engines/tax/accuracy/phase6-independent-review-contract';
+import type { DashboardTaxYear } from '@/features/dashboard/utils/dashboard-tax-year';
 
 type ReviewOutcome = 'taxpayer_matches_source' | 'taxpayer_conflicts_with_source' | 'taxpayer_unable_to_reconcile';
 type ReviewStatus = 'current' | 'stale' | 'superseded';
@@ -293,7 +294,29 @@ function partIIReviewFields(line: number, sheetNumber: number | undefined, inclu
   return fields;
 }
 
-export function Phase6PtcIntakeWorkspace() {
+export function Phase6PtcIntakeWorkspace({ taxYear }: { readonly taxYear: DashboardTaxYear }) {
+  if (taxYear !== 2025) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Marketplace premium tax credit review · {taxYear}</CardTitle>
+          <CardDescription>
+            The Phase 6 Form 1095-A source-intake and independent-review workflow is implemented for 2025 only. No claim or source rows were loaded for this year.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p role="status" className="text-sm text-muted-foreground">
+            Premium tax credit facts for {taxYear} remain not determined in this workflow. This does not establish whether a claim is eligible.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return <Phase6Ptc2025IntakeWorkspace />;
+}
+
+function Phase6Ptc2025IntakeWorkspace() {
   const [statements, setStatements] = useState<readonly StatementDraft[]>([blankPtcStatement()]);
   const [claims, setClaims] = useState<readonly ClaimOption[]>([]);
   const [reviews, setReviews] = useState<readonly ClaimReview[]>([]);

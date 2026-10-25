@@ -42,7 +42,7 @@ export const FEDERAL_SCHEDULE_C_PHASE3_RESEARCH_REGRESSION_SNAPSHOT: TaxResearch
   id: 'federal-schedule-c-phase3-engine-snapshot-2026-10-23',
   generatedOn: '2026-10-23',
   scenarioCount: 98,
-  snapshotSha256: '79a69e4ca25271f51e7726383b05057787c9892258f16bb83a6c5966a866eae2',
+  snapshotSha256: 'c1cb2683b48d705dd86b09f06c4e70d230da873997ace187ef4bb6b16c5a45df',
   coveredValues: MATRIX_COVERAGE,
   provenance: 'engine_snapshot_unreviewed',
   releaseEvidence: 'not_independent_not_source_backed',

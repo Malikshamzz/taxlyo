@@ -25,7 +25,11 @@ const unprovidedCogsFields = Object.fromEntries(
   PHASE3_COGS_WORKPAPER_FIELDS.map((field) => [field.key, null]),
 );
 const intakeMigration = readFileSync(
-  path.join(__dirname, '..', 'supabase', 'migrations', '20261024000000_phase3_business_recipient.sql'),
+  path.join(__dirname, '..', 'supabase', 'migrations', '20261024210000_phase2_schedule1a_business_tip_deduction_components.sql'),
+  'utf8',
+);
+const deductionColumnCorrectionMigration = readFileSync(
+  path.join(__dirname, '..', 'supabase', 'migrations', '20261024220000_phase2_schedule1a_business_tip_column_name_correction.sql'),
   'utf8',
 );
 const supersessionMigration = readFileSync(
@@ -149,6 +153,11 @@ const businessPayload = {
     accountingMethod: 'cash',
     isSpecifiedServiceTradeOrBusiness: false,
     usesAgriculturalOrHorticulturalCooperative: false,
+    phase2Schedule1AScheduleCLine31NetProfitCents: null,
+    phase2Schedule1ADeductibleSelfEmploymentTaxCents: null,
+    phase2Schedule1ASelfEmployedRetirementPlanDeductionCents: null,
+    phase2Schedule1ASeHealthInsuranceDeductionCents: null,
+    phase2Schedule1AOtherAllocableExcludingNamedCents: null,
   },
 };
 
@@ -193,6 +202,11 @@ describe('Phase 3 reported fact intake', () => {
           accounting_method: 'cash',
           is_specified_service_trade_or_business: false,
           uses_agricultural_or_horticultural_cooperative: false,
+          phase2_schedule1a_schedule_c_line31_net_profit_cents: null,
+          phase2_schedule1a_deductible_self_employment_tax_cents: null,
+          phase2_schedule1a_self_employed_retirement_plan_deduction_cents: null,
+          phase2_schedule1a_se_health_insurance_deduction_cents: null,
+          phase2_schedule1a_other_allocable_excluding_named_cents: null,
         },
       },
     }]);
@@ -346,6 +360,14 @@ describe('Phase 3 reported fact intake', () => {
 
   it('requires explicit tax facts and rejects client ownership or verification fields', () => {
     expect(phase3FactRequestSchema.safeParse(businessPayload).success).toBe(true);
+    const missingDeduction: Record<string, unknown> = { ...businessPayload.fact };
+    delete missingDeduction.phase2Schedule1ASeHealthInsuranceDeductionCents;
+    expect(phase3FactRequestSchema.safeParse({
+      ...businessPayload,
+      fact: missingDeduction,
+    }).success).toBe(false);
+    expect(phase3FactRequestSchema.safeParse({ ...businessPayload, taxYear: 2026 }).success).toBe(true);
+    expect(phase3FactRequestSchema.safeParse({ ...businessPayload, taxYear: 2024 }).success).toBe(false);
     expect(phase3FactRequestSchema.safeParse({
       ...businessPayload,
       fact: { ...businessPayload.fact, recipient: 'joint' },
@@ -394,6 +416,7 @@ describe('Phase 3 reported fact intake', () => {
         fact: {
           businessId, formType: '1099_nec', payerName: 'Payer', payerTin: null,
           recipient: 'primary', reportingStatus: 'original', correctsFormId: null,
+          phase2Schedule1AQualifiedTipsCents: null,
           necBox1NonemployeeCompensationCents: 0, necBox4FederalIncomeTaxWithheldCents: 0,
           kBox1aGrossAmountCents: 0, kBox4FederalIncomeTaxWithheldCents: 0,
           miscBox1RentsCents: 0, miscBox2RoyaltiesCents: 0, miscBox3OtherIncomeCents: 0,
@@ -466,10 +489,21 @@ describe('Phase 3 reported fact intake', () => {
       expect(tableBlock, `SQL allowlist for ${payload.table}`).not.toBeNull();
       const allowedColumns = [...(tableBlock?.[1] ?? '').matchAll(/'([^']+)'/g)]
         .map((match) => match[1])
+        .map((column) => column
+          .replace('phase2_schedule1a_self_employed_health_insurance_deduction_cents', 'phase2_schedule1a_se_health_insurance_deduction_cents')
+          .replace('phase2_schedule1a_other_allocable_deductions_excluding_named_cents', 'phase2_schedule1a_other_allocable_excluding_named_cents'))
         .sort();
       const expectedColumns = Object.keys(payload.fact)
         .map((key) => key.replace(/^section(?=\d)/, 'section_')
+          .replace(/(\d)A(?=[A-Z]|$)/g, '$1a')
           .replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`));
+      if (payload.table === 'tax_1099_forms') {
+        expectedColumns.push(
+          'nec_box1b_qualified_tips_cents',
+          'misc_box13a_qualified_tips_cents',
+          'k_box1c_qualified_tips_cents',
+        );
+      }
       expectedColumns.push('tax_profile_id');
       if (payload.table === 'tax_businesses') expectedColumns.push('tax_year');
       if (payload.table === 'tax_business_receipts') expectedColumns.push('cogs_workpaper_reported');
@@ -478,6 +512,11 @@ describe('Phase 3 reported fact intake', () => {
       }
       expect(allowedColumns, `SQL/API column parity for ${payload.table}`).toEqual(expectedColumns.sort());
     }
+
+    expect(deductionColumnCorrectionMigration).toContain('RENAME COLUMN phase2_schedule1a_self_employed_health_insurance_deduction_cent');
+    expect(deductionColumnCorrectionMigration).toContain('TO phase2_schedule1a_se_health_insurance_deduction_cents');
+    expect(deductionColumnCorrectionMigration).toContain('RENAME COLUMN phase2_schedule1a_other_allocable_deductions_excluding_named_ce');
+    expect(deductionColumnCorrectionMigration).toContain('TO phase2_schedule1a_other_allocable_excluding_named_cents');
 
     const calls = configureRpc();
     const assetPayload = childPayloads.find((payload) => payload.table === 'tax_business_assets');

@@ -2,7 +2,7 @@ import { deepFreeze } from '@/engines/tax/accuracy/integrity';
 import type { FamilyDependentFacts } from '@/engines/tax/accuracy/family-status';
 
 const REGULATION_AUTHORITY = {
-  id: 'irs.td-9803.2017.qualifying-child-residency-regulation',
+  id: 'irs.reg-137604-07.proposed-qualifying-child-rules',
   snapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50',
   snapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
   locatorIncludes: 'temporary absences',
@@ -170,13 +170,13 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
 ];
 
 const LOCK_FINGERPRINTS: Readonly<Record<string, string>> = {
-  'PH1-GOLD-2024-PLACEMENT-ABSENCE-92-OF-183-001': 'fnv1a-32:87d28cd8',
-  'PH1-GOLD-2025-PLACEMENT-ABSENCE-92-OF-182-002': 'fnv1a-32:cbc1be52',
-  'PH1-GOLD-2026-PLACEMENT-ABSENCE-92-OF-183-003': 'fnv1a-32:77a91deb',
-  'PH1-GOLD-2026-PLACEMENT-ABSENCE-NONRETURN-004': 'fnv1a-32:b4778f71',
-  'PH1-GOLD-2026-PLACEMENT-ABSENCE-UNRESOLVED-005': 'fnv1a-32:d4d6d94d',
-  'PH1-GOLD-2026-PLACEMENT-ABSENCE-UNREVIEWED-006': 'fnv1a-32:6e30b454',
-  'PH1-GOLD-2026-PLACEMENT-ABSENCE-BEFORE-PLACEMENT-007': 'fnv1a-32:237bbf4e',
+  'PH1-GOLD-2024-PLACEMENT-ABSENCE-92-OF-183-001': 'fnv1a-32:21af4a38',
+  'PH1-GOLD-2025-PLACEMENT-ABSENCE-92-OF-182-002': 'fnv1a-32:6756807c',
+  'PH1-GOLD-2026-PLACEMENT-ABSENCE-92-OF-183-003': 'fnv1a-32:23ca535f',
+  'PH1-GOLD-2026-PLACEMENT-ABSENCE-NONRETURN-004': 'fnv1a-32:3e473881',
+  'PH1-GOLD-2026-PLACEMENT-ABSENCE-UNRESOLVED-005': 'fnv1a-32:788b1afd',
+  'PH1-GOLD-2026-PLACEMENT-ABSENCE-UNREVIEWED-006': 'fnv1a-32:a8353142',
+  'PH1-GOLD-2026-PLACEMENT-ABSENCE-BEFORE-PLACEMENT-007': 'fnv1a-32:66f6a1c8',
 };
 
 export const PHASE1_PLACEMENT_TEMPORARY_ABSENCE_INDEPENDENT_GOLDEN_LOCKS: readonly Phase1PlacementTemporaryAbsenceIndependentGoldenLock[] = deepFreeze(

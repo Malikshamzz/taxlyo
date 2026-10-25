@@ -13,6 +13,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const nullableDate = z.string().date().nullable();
 const nullableText = (max: number) => z.string().trim().max(max).nullable();
 const cents = z.number().int().safe().min(0);
+const signedCents = z.number().int().safe();
 const nonnegativeInteger = z.number().int().safe().min(0);
 const percentage = z.number().min(0).max(100).refine((value) => Number.isInteger(value * 100));
 const object = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict();
@@ -26,6 +27,11 @@ const businessFactSchema = object({
   accountingMethod: z.enum(['cash', 'accrual', 'other']),
   isSpecifiedServiceTradeOrBusiness: z.boolean(),
   usesAgriculturalOrHorticulturalCooperative: z.boolean(),
+  phase2Schedule1AScheduleCLine31NetProfitCents: signedCents.nullable().optional(),
+  phase2Schedule1ADeductibleSelfEmploymentTaxCents: cents.nullable().optional(),
+  phase2Schedule1ASelfEmployedRetirementPlanDeductionCents: cents.nullable().optional(),
+  phase2Schedule1ASeHealthInsuranceDeductionCents: cents.nullable().optional(),
+  phase2Schedule1AOtherAllocableExcludingNamedCents: cents.nullable().optional(),
 });
 
 const form1099FactSchema = object({
@@ -46,6 +52,10 @@ const form1099FactSchema = object({
   miscBox4FederalIncomeTaxWithheldCents: cents,
   paymentProcessorFeesCents: cents,
   nomineeAmountCents: cents,
+  phase2Schedule1AQualifiedTipsCents: cents.nullable().optional(),
+  necBox1bQualifiedTipsCents: cents.nullable().optional(),
+  miscBox13aQualifiedTipsCents: cents.nullable().optional(),
+  kBox1cQualifiedTipsCents: cents.nullable().optional(),
 }).superRefine((fact, context) => {
   const isReplacement = fact.reportingStatus === 'corrected_replacement';
   if (isReplacement !== (fact.correctsFormId !== null)) {
@@ -197,7 +207,66 @@ export const phase3FactRequestSchema = z.discriminatedUnion('table', [
   z.object({ table: z.literal('tax_business_vehicles'), taxYear: taxYearSchema, fact: vehicleFactSchema, supersedesSourceRecordId: z.uuid().optional() }).strict(),
   z.object({ table: z.literal('tax_business_home_offices'), taxYear: taxYearSchema, fact: homeOfficeFactSchema, supersedesSourceRecordId: z.uuid().optional() }).strict(),
   z.object({ table: z.literal('tax_business_assets'), taxYear: taxYearSchema, fact: assetFactSchema, supersedesSourceRecordId: z.uuid().optional() }).strict(),
-]);
+]).superRefine((payload, context) => {
+  if (payload.table === 'tax_businesses') {
+    const schedule1AFields = [
+      'phase2Schedule1AScheduleCLine31NetProfitCents',
+      'phase2Schedule1ADeductibleSelfEmploymentTaxCents',
+      'phase2Schedule1ASelfEmployedRetirementPlanDeductionCents',
+      'phase2Schedule1ASeHealthInsuranceDeductionCents',
+      'phase2Schedule1AOtherAllocableExcludingNamedCents',
+    ] as const;
+    const hasSchedule1AFacts = schedule1AFields.some((field) => payload.fact[field] !== undefined);
+    if (payload.taxYear === 2024 && hasSchedule1AFacts) {
+      context.addIssue({ code: 'custom', path: ['fact'], message: 'Schedule 1-A business-tip facts are not applicable to 2024.' });
+    }
+    if (payload.taxYear !== 2024 && schedule1AFields.some((field) => !Object.prototype.hasOwnProperty.call(payload.fact, field))) {
+      context.addIssue({ code: 'custom', path: ['fact'], message: 'Enter each Schedule 1-A business worksheet amount separately or mark each as not provided.' });
+    }
+  }
+  if (payload.table === 'tax_1099_forms') {
+    const fact = payload.fact;
+    const annualFieldValues = [
+      fact.phase2Schedule1AQualifiedTipsCents,
+      fact.necBox1bQualifiedTipsCents,
+      fact.miscBox13aQualifiedTipsCents,
+      fact.kBox1cQualifiedTipsCents,
+    ];
+    if (payload.taxYear === 2024 && annualFieldValues.some((value) => value !== undefined)) {
+      context.addIssue({ code: 'custom', path: ['fact'], message: 'Schedule 1-A business-tip facts are not applicable to 2024.' });
+    }
+    if (payload.taxYear === 2025 && annualFieldValues.slice(1).some((value) => value !== undefined)) {
+      context.addIssue({ code: 'custom', path: ['fact'], message: 'Separate Form 1099 qualified-tip boxes are reserved for draft tax year 2026.' });
+    }
+    if (payload.taxYear === 2025
+      && !Object.prototype.hasOwnProperty.call(fact, 'phase2Schedule1AQualifiedTipsCents')) {
+      context.addIssue({ code: 'custom', path: ['fact', 'phase2Schedule1AQualifiedTipsCents'], message: 'Enter the 2025 qualified tip amount included in this Form 1099 or mark it as not provided.' });
+    }
+    if (payload.taxYear === 2026 && fact.phase2Schedule1AQualifiedTipsCents !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['fact', 'phase2Schedule1AQualifiedTipsCents'],
+        message: 'Use the exact qualified-tip box reported on the 2026 Form 1099.',
+      });
+    }
+    const wrong2026Box = (fact.formType !== '1099_nec' && fact.necBox1bQualifiedTipsCents != null)
+      || (fact.formType !== '1099_misc' && fact.miscBox13aQualifiedTipsCents != null)
+      || (fact.formType !== '1099_k' && fact.kBox1cQualifiedTipsCents != null);
+    if (payload.taxYear === 2026 && wrong2026Box) {
+      context.addIssue({ code: 'custom', path: ['fact'], message: 'Enter a 2026 qualified-tip amount only in the matching Form 1099 box.' });
+    }
+    if (payload.taxYear === 2026) {
+      const requiredBox = fact.formType === '1099_nec'
+        ? 'necBox1bQualifiedTipsCents'
+        : fact.formType === '1099_misc'
+          ? 'miscBox13aQualifiedTipsCents'
+          : 'kBox1cQualifiedTipsCents';
+      if (!Object.prototype.hasOwnProperty.call(fact, requiredBox)) {
+        context.addIssue({ code: 'custom', path: ['fact', requiredBox], message: 'Enter the qualified-tip amount from the matching 2026 Form 1099 box or mark it as not provided.' });
+      }
+    }
+  }
+});
 
 interface ReadResponse {
   readonly data: Record<string, unknown> | null;
@@ -335,7 +404,8 @@ async function findCurrentReceiptRecordId(
 
 function toDatabaseFields(fact: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fact).map(([key, value]) => [
-    key.replace(/^section(?=\d)/, 'section_')
+    key.replace(/(\d)A(?=[A-Z]|$)/g, '$1a')
+      .replace(/^section(?=\d)/, 'section_')
       .replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
     value,
   ]));
@@ -465,7 +535,7 @@ const businessListQuerySchema = z.object({
 }).strict();
 
 const AMENDABLE_FACT_COLUMNS = {
-  tax_businesses: 'id,tax_profile_id,tax_year,business_name,recipient,entity_type,activity_type,principal_activity_code,accounting_method,is_specified_service_trade_or_business,uses_agricultural_or_horticultural_cooperative',
+  tax_businesses: 'id,tax_profile_id,tax_year,business_name,recipient,entity_type,activity_type,principal_activity_code,accounting_method,is_specified_service_trade_or_business,uses_agricultural_or_horticultural_cooperative,phase2_schedule1a_schedule_c_line31_net_profit_cents,phase2_schedule1a_deductible_self_employment_tax_cents,phase2_schedule1a_self_employed_retirement_plan_deduction_cents,phase2_schedule1a_se_health_insurance_deduction_cents,phase2_schedule1a_other_allocable_excluding_named_cents,phase2_schedule1a_other_allocable_deductions_cents',
   tax_business_receipts: 'id,tax_profile_id,business_id,gross_sales_or_receipts_cents,returns_and_allowances_cents,chargebacks_cents,unreported_cash_receipts_cents,payment_platform_gross_cents,payment_platform_fees_deducted_cents,nominee_distributions_cents,cost_of_goods_sold_cents,other_business_income_cents,inventory_valuation_method,other_inventory_valuation_method_explanation,quantities_costs_or_valuations_changed,quantities_costs_or_valuations_change_explanation,inventory_accounting_method_changed,beginning_inventory_cents,prior_year_ending_inventory_cents,prior_year_ending_inventory_not_applicable_reason,beginning_inventory_difference_explanation,purchases_cents,personal_use_withdrawals_cents,cost_of_labor_cents,labor_includes_taxpayer_services,materials_and_supplies_cents,other_costs_cents,ending_inventory_cents',
   tax_business_expenses: 'id,tax_profile_id,business_id,category,description,gross_amount_cents,business_use_percentage,deductible_amount_cents,payment_source,is_personal_disallowed,capitalization_required',
   tax_business_vehicles: 'id,tax_profile_id,business_id,vehicle_description,date_placed_in_service,calculation_method,business_miles,commuting_miles,personal_miles,actual_fuel_repairs_insurance_cents,actual_depreciation_cents,disposition_date,sale_proceeds_cents',

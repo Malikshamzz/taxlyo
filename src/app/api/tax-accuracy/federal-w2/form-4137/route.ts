@@ -11,8 +11,8 @@ import type { Database, Json } from '@/types/database';
 export const dynamic = 'force-dynamic';
 
 const taxYearQuerySchema = z.object({
-  taxYear: z.coerce.number().int().refine((value) => value === 2024 || value === 2025, {
-    message: 'Form 4137 fact intake supports tax years 2024 and 2025 only.',
+  taxYear: z.coerce.number().int().refine((value) => value === 2024 || value === 2025 || value === 2026, {
+    message: 'Form 4137 fact intake supports 2024, 2025, and provisional 2026 tax-year facts.',
   }),
 });
 
@@ -86,6 +86,7 @@ export const GET = withApiSecurity(
         .from('tax_form_4137_recipient_facts')
         .select('*')
         .eq('tax_profile_id', profile.taxProfileId)
+        .eq('tax_year', payload.taxYear)
         .order('recipient'),
       supabase
         .from('tax_w2_records')
@@ -101,7 +102,12 @@ export const GET = withApiSecurity(
       dataSource: row.data_source,
     }));
     return NextResponse.json(
-      { taxYear: payload.taxYear, records, employers: activeW2EmployerCoverage(w2Result.data ?? []) },
+      {
+        taxYear: payload.taxYear,
+        records,
+        factRecordIds: Object.fromEntries((factsResult.data ?? []).map((row: Database['public']['Tables']['tax_form_4137_recipient_facts']['Row']) => [row.recipient, row.id])),
+        employers: activeW2EmployerCoverage(w2Result.data ?? []),
+      },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
   },

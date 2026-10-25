@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  getPhase6PtcAllocationSourceStatements,
   validatePhase6PtcAdjudicationSourceAmounts,
   validatePhase6PtcReviewAdjudication,
 } from '@/engines/tax/accuracy/phase6-ptc-review-adjudication-contract';
@@ -174,6 +175,7 @@ export const GET = withApiSecurity(
     if (!data) {
       return NextResponse.json({
         reviewStatus: 'not_recorded',
+        allocationSources: getPhase6PtcAllocationSourceStatements(context.currentClaims),
         calculationPermitted: false,
         verifiedFactCount: 0,
       }, { headers: { 'Cache-Control': 'private, no-store' } });
@@ -188,6 +190,7 @@ export const GET = withApiSecurity(
     return NextResponse.json({
       reviewSequence: String(data.review_sequence),
       reviewStatus: current ? 'current' : 'stale',
+      allocationSources: getPhase6PtcAllocationSourceStatements(context.currentClaims),
       ...(current && adjudication.success ? { adjudication: adjudication.data } : {}),
       createdAt: data.created_at,
       calculationPermitted: false,

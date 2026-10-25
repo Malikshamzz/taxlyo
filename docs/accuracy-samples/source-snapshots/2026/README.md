@@ -1,10 +1,38 @@
 # Retained IRS source snapshots — tax year 2026
 
-Retrieved from the canonical IRS URLs on 2026-10-06. The SHA-256 digest is over the exact retained PDF bytes. These artifacts preserve source revisions for review and replay; they are not independent tax-law approvals.
+The statutory and SSA sources below were retrieved on 2026-10-06. IRS draft forms and instructions were retrieved from their canonical IRS draft URLs on 2026-10-24. The 2026 General Instructions for Forms W-2 and W-3 and Internal Revenue Bulletin 2026-18 were retrieved from canonical IRS URLs on 2026-10-24. The SHA-256 digest is over the exact retained bytes. The W-2/W-3 instructions are the exact-year payroll reporting source for the wage-base slice; the 2026 Form 1040 and other return forms labeled draft below remain early-release, are not for filing, and do not constitute a released annual return calculation or independent tax-law approval.
 
 | Snapshot | Canonical IRS URL | SHA-256 |
 | --- | --- | --- |
+| `f1040es--2026.pdf` | <https://www.irs.gov/pub/irs-pdf/f1040es.pdf> | `396ffad25baa737b33a67d27624f7444be3ac4e7245d287aebe5f89864f90b54` |
 | `irb25-45.pdf` | <https://www.irs.gov/pub/irs-irbs/irb25-45.pdf> | `42a181be1a584c05821e725806efa720550b05e35708fbc2b0b6190b10c8270d` |
+| `irb26-18.pdf` | <https://www.irs.gov/pub/irs-irbs/irb26-18.pdf> | `7a424e393915da2218968067bcd0a1c1ab758e13102c07796e2ca37a4b1f6cb0` |
 | `uscode-26-2-119-121.html` | <https://uscode.house.gov/us/usc/119-121/t26/s2/> | `60634bdfbb11974312259f66b53c576746e413fd3e095cf5d2005991837f864d` |
 | `uscode-26-7703-119-121.html` | <https://uscode.house.gov/us/usc/119-121/t26/s7703/> | `3516483ea5d17663dc8d2e685bb54ba87e14d60e3a73f024a14d63c85f33444b` |
 | `uscode-26-152-119-121.html` | <https://uscode.house.gov/us/usc/119-121/t26/s152/> | `55a996355da7269d4a8792d139e1461fa758d268910669067144621322c8282a` |
+| `f8919--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f8919--dft.pdf> | `75f93ccf99e6c06effb2d880909e6c90b194703aa10abdbcbf9a3d3f09885bbf` |
+| `f4137--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f4137--dft.pdf> | `5aa2841964470753f5106136dc9d505c9301c024ef683f014ea1f6bec852dbc0` |
+| `f8959--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f8959--dft.pdf> | `8f663b2ca3dd052537a4d8aea4ae9aada0606b0f7dc7711fa8948489ef870d2f` |
+| `i8959--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/i8959--dft.pdf> | `c5b1661eeb6cb33be840a0a01616d477d2731d2b3928e1bcd3fa13b1494bbaf1` |
+| `f1040sse--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f1040sse--dft.pdf> | `a59fa5dcf2f0a8a5a71c46aa3837e9e8e605eeecc0a666bcb784a368900d141c` |
+| `i1040sse--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/i1040sse--dft.pdf> | `8c6b42b7d5852813bd03030c05afcd7d3126f3271a463ed007918165a0e388d3` |
+| `f1040--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f1040--dft.pdf> | `e044e765ace334c76bda7910bd3193fc813c7789d06340124359b885c98d58d0` |
+| `f1040sf--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f1040sf--dft.pdf> | `a8e1d7845b56c8aab175a5b721993569b74f9e850c24874ff6a739174d94bcc7` |
+| `i1040sf--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/i1040sf--dft.pdf> | `f36a2d5dcc15560c9570531d3af7c6e7101c224a1b2b5c4bf9d34f656c823e0d` |
+| `f1062--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f1062--dft.pdf> | `c0fd780deeeced1dabbc2298ebcedbf2ebdd44261c5afe33b5fca7b28ffc4165` |
+| `f1040s1a--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f1040s1a--dft.pdf> | `e22aec7feb2f5b734e16ee74d70acfdfdc0d66a5292f69cf0ced3b87543d95ac` |
+| `f1040s3a--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f1040s3a--dft.pdf> | `787e1ae1eaa3e23a184074d0f437f6b2a8fe3f01290f366201f14eecc82b8db` |
+| `f1040s1--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f1040s1--dft.pdf> | `a017a1b717d1c70ff8d831ef8b73c730e5b24f147c394c37f792035a9df22fad` |
+| `f1065sk1--2026-draft.pdf` | <https://www.irs.gov/pub/irs-dft/f1065sk1--dft.pdf> | `c3e8bc815c3b38cfcd2f583f2b8ee7865d651ff22d012b21ae5f6404a03c5b0a` |
+| `iw2w3--2026.pdf` | <https://www.irs.gov/pub/irs-prior/iw2w3--2026.pdf> | `d16b9f506f039f5af24f01fad699b0b60d392ac7920fcff528c7d97740c792b6` |
+| `tipped-occupations--2026.html` | <https://www.irs.gov/forms-pubs/occupations-that-customarily-and-regularly-received-tips-on-or-before-dec-31-2024> | `2a7b0dc101a0fd38e82119f635769cef0459aa3972c6ce9dc165e9ff42bdd388` |
+
+The final Treasury regulation TD 10044, retained as `irb26-18.pdf`, supplies final qualified-tip definitions, reporting, exclusions, occupation, SSN, cap, and MAGI-phaseout rules for tax years beginning after 2024. The 2026 return forms remain early-release drafts. These return-form draft snapshots support a provisional 2026 Form 8919 lines 1–13 slice, selected Form 8959/W-2 coordination, and a source-bound preview of draft Form 4137 lines 1–13. The matching draft Schedule 1-A Part II source trace preserves reported W-2 code TP and Form 4137 line 1(c) amounts. Separate candidate-line replays have static independent locks for single and joint filing, including the joint spouse employer row; Part I line 3 must reflect line 1 plus all applicable lines 2a–2e, and line 11b alone is not sufficient. The candidate helpers are not connected to reviewed eligibility facts or tax outputs; positive 2026 W-2 box 7 tips, positive box 12 code TP tips, and positive Form 4137 tip income therefore continue to block W-2 tax calculation for review. The owner-scoped W-2 intake retains box 12 code TP as cents and box 14b as up to two three-digit source codes, with unresolved values distinct from confirmed zero/blank; an IRS-snapshot-backed check identifies recognized Tipped Occupation Codes but does not adjudicate a worker's occupation or tip eligibility. Independent comparisons store digests only. The 2026 Form 1040 inventory remains draft-only with all 62 monetary lines unreconciled. The retained Draft Form 1062 and Schedule 3-A identify dependencies for draft Form 1040 lines 24b and 32b; these source mappings do not implement or calculate those lines. The final 2026 W-2/W-3 payroll instructions also support the exact-year Social Security wage-base and multi-employer excess-withholding review lock. None of these slices releases the 2026 annual W-2 return package or RRTA Form 8959, or authorizes filing or active-return calculation.
+
+The retained draft Schedule 1-A and final Section 224 regulation also back Phase 2 Schedule C business-tip arithmetic locks for draft line 6 columns (iii)–(xiii) and line 7. The current IRS draft PDF hash matches the retained snapshot; 2026 remains draft-only, and the trace does not adjudicate eligibility, source completeness, or return use.
+
+The retained draft Schedule 1 and Schedule SE form/instructions support only a provisional 2026 Schedule F form-line comparison. The IRS documents remain draft-only and the review candidate cannot support filing or an active return calculation.
+
+The retained final 2026 Form 1040-ES provides the calendar-year estimated-tax installment dates used by the reference schedule. It does not establish a taxpayer's amount due, payment history, safe-harbor eligibility, or any special due-date exception.
+
+The retained 2026 draft Schedule K-1 form supports draft-layout transcription only; box 20 is labeled “Other information” and refers to separate instructions. The v2 inventory can preserve a provisional code AQ transcription from a supplied statement, but year-specific 2026 partner instructions are not available in this source set, so code AQ meaning and any Schedule SE treatment remain unverified for 2026. A draft-only owner/reviewer evidence ledger can capture CRP payment dates, amounts, recipient attribution, and benefit status at receipt, but those facts do not reconcile to Schedule F line 4b or the unverified K-1 code AQ treatment. All 2026 records remain calculation-disabled; independent matching of listed documents cannot establish omitted-K-1 completeness or tax treatment.

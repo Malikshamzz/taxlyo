@@ -14,6 +14,16 @@ import { formatCurrency } from '@/features/dashboard/utils/format';
 import { Phase2Form4137Workspace } from '@/features/dashboard/components/phase2-form4137-workspace';
 import { Phase2Form8919Workspace } from '@/features/dashboard/components/phase2-form8919-workspace';
 import { Phase2W2RecordWorkspace } from '@/features/dashboard/components/phase2-w2-record-workspace';
+import { Phase2Schedule1AMagiWorkspace } from '@/features/dashboard/components/phase2-schedule1a-magi-workspace';
+import { Phase2Schedule1ABusinessTipInventoryWorkspace } from '@/features/dashboard/components/phase2-schedule1a-business-tip-inventory-workspace';
+import { Phase3ScheduleFReportedFactsWorkspace } from '@/features/dashboard/components/phase3-schedule-f-reported-facts-workspace';
+import { Phase3FarmK1InventoryWorkspace } from '@/features/dashboard/components/phase3-farm-k1-inventory-workspace';
+import { Phase3CrpPaymentTimingWorkspace } from '@/features/dashboard/components/phase3-crp-payment-timing-workspace';
+import { Phase3ScheduleSEReportedFactsWorkspace } from '@/features/dashboard/components/phase3-schedule-se-reported-facts-workspace';
+import { Phase3ScheduleSEOptionalMethodHistoryWorkspace } from '@/features/dashboard/components/phase3-schedule-se-optional-method-history-workspace';
+import { Phase3Schedule1PartIReportedFactsWorkspace } from '@/features/dashboard/components/phase3-schedule1-part-i-reported-facts-workspace';
+import { DashboardTaxYearAlert, DashboardTaxYearSelector } from '@/features/dashboard/components/dashboard-tax-year-selector';
+import { resolveDashboardTaxYear } from '@/features/dashboard/utils/dashboard-tax-year';
 import { Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 
 export const metadata = {
@@ -31,13 +41,24 @@ export default async function IncomePage({
   readonly searchParams: Promise<{ taxYear?: string | string[] }>;
 }) {
   const query = await searchParams;
-  const taxYear = query.taxYear === '2024' ? 2024 : 2025;
-  const entries = await getIncomeEntries();
+  const selection = resolveDashboardTaxYear(query.taxYear);
+  if (selection.status === 'invalid') {
+    return (
+      <DashboardShell>
+        <PageHeader eyebrow="Income Streams" title="Track and classify your income" description="Review tax-year-specific income sources and source-review workspaces." />
+        <DashboardTaxYearSelector selectedTaxYear={null} basePath="/income" />
+        <DashboardTaxYearAlert message={selection.message} />
+      </DashboardShell>
+    );
+  }
+
+  const taxYear = selection.taxYear;
+  const entries = await getIncomeEntries(taxYear);
   const totalIncome = entries.reduce((sum, item) => sum + item.amountCents, 0);
 
   async function handleDelete(formData: FormData) {
     'use server';
-    await deleteIncomeEntry(String(formData.get('id') ?? ''));
+    await deleteIncomeEntry(formData);
   }
 
   async function handleAdd(formData: FormData) {
@@ -55,22 +76,10 @@ export default async function IncomePage({
       <PageHeader
         eyebrow="Income Streams"
         title="Track and classify your income"
-        description="Every source below feeds your tax-intelligence profile. Add, edit, or remove entries at any time."
+        description={`Review tax-year-specific income sources and source-review workspaces for ${taxYear}.`}
       />
 
-      <nav aria-label="W-2 tax year" className="mt-5 flex items-center gap-2 text-sm">
-        <span className="font-medium">W-2 facts tax year:</span>
-        {[2024, 2025].map((year) => (
-          <a
-            key={year}
-            href={`/income?taxYear=${year}`}
-            aria-current={taxYear === year ? 'page' : undefined}
-            className={`rounded-md border px-3 py-1.5 ${taxYear === year ? 'border-primary bg-primary/5 font-semibold' : 'border-border text-muted-foreground'}`}
-          >
-            {year}
-          </a>
-        ))}
-      </nav>
+      <DashboardTaxYearSelector selectedTaxYear={taxYear} basePath="/income" />
 
       <div className="grid gap-6 md:grid-cols-3">
         <div className="col-span-1 rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
@@ -78,7 +87,7 @@ export default async function IncomePage({
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Gross income</span>
             <h3 className="mt-1 text-3xl font-bold text-primary">{formatCurrency(totalIncome / 100)}</h3>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Across {entries.length} income source{entries.length === 1 ? '' : 's'} for tax year 2026.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Across {entries.length} income source{entries.length === 1 ? '' : 's'} for tax year {taxYear}.</p>
         </div>
 
         <div className="col-span-2 flex items-start space-x-4 rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
@@ -111,6 +120,7 @@ export default async function IncomePage({
                     <span className="text-lg font-bold text-foreground">{formatCurrency(item.amountCents / 100)}</span>
                     <form action={handleDelete}>
                       <input type="hidden" name="id" value={item.id} />
+                      <input type="hidden" name="tax_year" value={taxYear} />
                       <Button type="submit" variant="ghost" size="icon" aria-label={`Delete ${item.payerName || item.description || 'income source'}`} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -124,6 +134,7 @@ export default async function IncomePage({
                   </summary>
                   <form action={handleUpdate} className="mt-4 grid gap-4 sm:grid-cols-2">
                     <input type="hidden" name="id" value={item.id} />
+                    <input type="hidden" name="tax_year" value={taxYear} />
                     <IncomeFields item={item} prefix={`income-${item.id}`} />
                     <div className="sm:col-span-2"><Button type="submit">Save changes</Button></div>
                   </form>
@@ -136,6 +147,7 @@ export default async function IncomePage({
         <div className="h-fit rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
           <h3 className="mb-4 text-lg font-semibold">Add income source</h3>
           <form action={handleAdd} className="grid gap-4">
+            <input type="hidden" name="tax_year" value={taxYear} />
             <IncomeFields prefix="new-income" />
             <Button type="submit" className="mt-2 w-full"><Plus className="mr-2 h-4 w-4" /> Add income source</Button>
           </form>
@@ -146,15 +158,47 @@ export default async function IncomePage({
         <Phase2W2RecordWorkspace key={taxYear} taxYear={taxYear} />
       </section>
 
+      {(taxYear === 2025 || taxYear === 2026) && (
+        <section className="mt-6" aria-label={`${taxYear} Schedule 1-A MAGI facts`}>
+          <Phase2Schedule1AMagiWorkspace key={taxYear} taxYear={taxYear} />
+        </section>
+      )}
+
+      <section className="mt-6" aria-label={`${taxYear} business activity and tip-source inventory`}>
+        <Phase2Schedule1ABusinessTipInventoryWorkspace key={taxYear} taxYear={taxYear} />
+      </section>
+
+      <section className="mt-6" aria-label={`${taxYear} Schedule F reported facts`}>
+        <Phase3ScheduleFReportedFactsWorkspace key={taxYear} taxYear={taxYear} />
+      </section>
+
+      <section className="mt-6" aria-label={`${taxYear} farm partnership K-1 inventory`}>
+        <Phase3FarmK1InventoryWorkspace key={taxYear} taxYear={taxYear} />
+      </section>
+
+      <section className="mt-6" aria-label={`${taxYear} CRP payment timing facts`}>
+        <Phase3CrpPaymentTimingWorkspace key={taxYear} taxYear={taxYear} />
+      </section>
+
+      <section className="mt-6" aria-label={`${taxYear} Schedule SE reported facts`}>
+        <Phase3ScheduleSEReportedFactsWorkspace key={taxYear} taxYear={taxYear} />
+      </section>
+
+      <section className="mt-6" aria-label={`${taxYear} Schedule SE optional-method history`}>
+        <Phase3ScheduleSEOptionalMethodHistoryWorkspace key={taxYear} taxYear={taxYear} />
+      </section>
+
+      <section className="mt-6" aria-label={`${taxYear} Schedule 1 Part I reported facts`}>
+        <Phase3Schedule1PartIReportedFactsWorkspace key={taxYear} taxYear={taxYear} />
+      </section>
+
       <section className="mt-6" aria-label={`${taxYear} tip income facts`}>
         <Phase2Form4137Workspace key={taxYear} taxYear={taxYear} />
       </section>
 
-      {taxYear === 2025 && (
-        <section className="mt-6" aria-label="2025 Form 8919 wage facts">
-          <Phase2Form8919Workspace />
-        </section>
-      )}
+      <section className="mt-6" aria-label={`${taxYear} Form 8919 wage facts`}>
+        <Phase2Form8919Workspace key={taxYear} taxYear={taxYear} />
+      </section>
     </DashboardShell>
   );
 }

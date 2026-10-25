@@ -33,6 +33,14 @@ const crossYearMigration = readFileSync(
   path.join(repoRoot, 'supabase', 'migrations', '20261024080000_phase2_form4137_2024_cross_year_tips.sql'),
   'utf8',
 );
+const draftYearMigration = readFileSync(
+  path.join(repoRoot, 'supabase', 'migrations', '20261024120000_phase2_form4137_2026_draft_year_support.sql'),
+  'utf8',
+);
+const serviceRoleRevokeMigration = readFileSync(
+  path.join(repoRoot, 'supabase', 'migrations', '20261024130000_phase2_form4137_revoke_service_role_execute.sql'),
+  'utf8',
+);
 const w2ReviewRoute = readFileSync(
   path.join(repoRoot, 'src', 'app', 'api', 'ms-admin', 'tax-reviews', 'phase2-w2', 'route.ts'),
   'utf8',
@@ -58,8 +66,10 @@ describe('Phase 2 Form 4137 intake security and input contract', () => {
     expect(route).toContain('employerCoverageBlockers(activeW2Rows(w2Data ?? []), payload.records)');
     expect(route).toContain('activeW2EmployerCoverage(w2Result.data ?? [])');
     expect(route).toContain('const supersededIds = new Set(rows.flatMap');
-    expect(route).toContain("{ taxYear: payload.taxYear, records, employers: activeW2EmployerCoverage(w2Result.data ?? []) }");
+    expect(route).toContain('factRecordIds: Object.fromEntries');
+    expect(route).toContain('employers: activeW2EmployerCoverage(w2Result.data ?? [])');
     expect(route).toContain('value === 2024 || value === 2025');
+    expect(route).toContain('value === 2026');
     expect(route).toContain("supabase.rpc('save_tax_form_4137_recipient_facts'");
     expect(route).toContain('p_tax_profile_id: profile.taxProfileId');
     expect(route).toContain("status: 'needs_review'");
@@ -95,7 +105,11 @@ describe('Phase 2 Form 4137 intake security and input contract', () => {
   });
 
   it('links uploaded W-2 documents and records separate, review-only box comparisons', () => {
-    expect(w2SourceLinks).toContain("sourceKind: 'w2'");
+    expect(w2SourceLinks).toContain("useState<'w2' | 'w2_qualified_tip'>('w2')");
+    expect(w2SourceLinks).toContain("const effectiveSourceKind = taxYear >= 2025 ? selectedSourceKind : 'w2';");
+    expect(w2SourceLinks).toContain('sourceKind: effectiveSourceKind');
+    expect(w2SourceLinks).toContain("artifact.source_kind === 'w2_qualified_tip'");
+    expect(w2SourceLinks).toContain('A tip-support source is already linked to this W-2.');
     expect(w2SourceLinks).toContain("sourceRecordTable: 'tax_w2_records'");
     expect(w2ReviewRoute).toContain("requireAdminRole(['tax-reviewer'])");
     expect(w2ReviewRoute).toContain('owner.user_id === actor.actorId');
@@ -120,7 +134,7 @@ describe('Phase 2 Form 4137 intake security and input contract', () => {
   });
 
   it('binds W-2 review digests to the record, box, and nullable source facts', () => {
-    expect(PHASE2_W2_INDEPENDENT_REVIEW_FIELDS).toHaveLength(10);
+    expect(PHASE2_W2_INDEPENDENT_REVIEW_FIELDS).toHaveLength(14);
     const amount = phase2W2ReportedValueDigest({
       w2RecordId: 'w2-record-1',
       sourceField: 'box1_federal_taxable_wages_cents',
@@ -151,6 +165,45 @@ describe('Phase 2 Form 4137 intake security and input contract', () => {
     })).not.toBe(phase2W2ReportedValueDigest({
       w2RecordId: 'w2-record-1', sourceField: 'box14_additional_medicare_tax_withheld_cents', valueCents: 0,
     }));
+    const unresolvedCodes = phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'box14b_tipped_occupation_codes', valueCodes: null,
+    });
+    const blankCodes = phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'box14b_tipped_occupation_codes', valueCodes: [],
+    });
+    expect(unresolvedCodes).toMatch(/^[0-9a-f]{64}$/);
+    expect(blankCodes).toMatch(/^[0-9a-f]{64}$/);
+    expect(unresolvedCodes).not.toBe(blankCodes);
+    expect(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'box14b_tipped_occupation_codes', valueCodes: ['001', '002'],
+    })).toBe(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'box14b_tipped_occupation_codes', valueCodes: ['002', '001'],
+    }));
+    expect(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'box14b_tipped_occupation_codes', valueCodes: ['000'],
+    })).not.toBe(blankCodes);
+    expect(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'box14b_tipped_occupation_codes', valueCodes: ['001', '001'],
+    })).toBeNull();
+    expect(PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find(({ field }) => field === 'box12_code_tp_tips_cents')?.taxYear).toBe(2026);
+    const employerName = phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'employer_name', valueText: '  Willow   Grove Dining LLC  ',
+    });
+    expect(employerName).toBe(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'employer_name', valueText: 'willow grove dining llc',
+    }));
+    expect(employerName).not.toBe(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'employer_name', valueText: null,
+    }));
+    expect(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'employer_ein', valueText: '12-3456789',
+    })).toBe(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'employer_ein', valueText: '123456789',
+    }));
+    expect(phase2W2ReportedValueDigest({
+      w2RecordId: 'w2-record-1', sourceField: 'employer_ein', valueText: '12345678',
+    })).toBeNull();
+    expect(PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find(({ field }) => field === 'employer_ein')?.taxYear).toBeUndefined();
   });
 
   it('rejects unsafe and missing JSON values at the SQL boundary', () => {
@@ -171,9 +224,14 @@ describe('Phase 2 Form 4137 intake security and input contract', () => {
     expect(crossYearMigration).toContain('This Form 4137 fact contract is limited to tax years 2024 and 2025.');
     expect(crossYearMigration).toContain('Form 4137 cross-year totals exceed safe integer cents.');
     expect(crossYearMigration).toContain('Tax year 2024 does not have a Schedule 1-A qualified-tip deduction.');
+    expect(draftYearMigration).toContain('v_tax_year NOT IN (2024, 2025, 2026)');
+    expect(draftYearMigration).toContain('2024, 2025, and provisional 2026');
+    expect(draftYearMigration).toContain('2026 is based on an early-release IRS draft');
+    expect(draftYearMigration).toContain('GRANT EXECUTE ON FUNCTION public.save_tax_form_4137_recipient_facts(uuid, jsonb) TO authenticated;');
+    expect(serviceRoleRevokeMigration).toContain('REVOKE ALL ON FUNCTION public.save_tax_form_4137_recipient_facts(uuid, jsonb) FROM service_role;');
   });
 
-  it('accepts 2024 and 2025 facts with explicit cross-year amounts, twelve-month records, and unique recipients', () => {
+  it('accepts 2024, 2025, and 2026 facts with explicit cross-year amounts, twelve-month records, and unique recipients', () => {
     const employer = {
       employerId: 'employer-1',
       tipsReceivedByMonthCents: Array(12).fill(0),
@@ -196,7 +254,7 @@ describe('Phase 2 Form 4137 intake security and input contract', () => {
 
     expect(saveFederalForm4137FactsSchema.safeParse({ taxYear: 2025, records: [validRecord] }).success).toBe(true);
     expect(saveFederalForm4137FactsSchema.safeParse({ taxYear: 2024, records: [validRecord] }).success).toBe(true);
-    expect(saveFederalForm4137FactsSchema.safeParse({ taxYear: 2026, records: [validRecord] }).success).toBe(false);
+    expect(saveFederalForm4137FactsSchema.safeParse({ taxYear: 2026, records: [validRecord] }).success).toBe(true);
     expect(saveFederalForm4137FactsSchema.safeParse({
       taxYear: 2025,
       records: [validRecord, validRecord],

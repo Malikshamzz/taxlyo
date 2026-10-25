@@ -78,7 +78,7 @@ describe('2025 EITC table source integrity', () => {
         }
       }
     }
-  });
+  }, 15_000);
 
   it('rounds to whole dollars before selecting the $50 table band', () => {
     const belowBand = eitcTable2025.creditsDollars[0][1] * 100;

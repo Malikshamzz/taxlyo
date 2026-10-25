@@ -15,6 +15,18 @@ type Row = Record<string, unknown>;
 
 export interface PersistedPhase2W2IndependentReviewSnapshot {
   readonly summary: Phase2W2IndependentSourceReviewSummary;
+  /** Internal source bindings for downstream review services; never serialize these IDs. */
+  readonly linkedW2Artifacts: readonly {
+    readonly w2RecordId: string;
+    readonly sourceArtifactId: string;
+  }[];
+  /** Only latest, current, matching comparisons are included. */
+  readonly currentMatchingReviews: readonly {
+    readonly w2RecordId: string;
+    readonly sourceArtifactId: string;
+    readonly sourceField: Phase2W2IndependentReviewField;
+    readonly reviewId: string;
+  }[];
 }
 
 function unavailableSummary(blockers: readonly string[] = []): Phase2W2IndependentSourceReviewSummary {
@@ -82,6 +94,53 @@ function getReviewField(value: unknown): Phase2W2IndependentReviewField | null {
     : null;
 }
 
+function digestStoredW2Value(
+  w2RecordId: string,
+  field: Phase2W2IndependentReviewField,
+  record: Row,
+): string | null {
+  const definition = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((candidate) => candidate.field === field);
+  if (!definition) return null;
+  const raw = record[field];
+  if (definition.valueType === 'text') {
+    if (raw === null) {
+      return phase2W2ReportedValueDigest({ w2RecordId, sourceField: field, valueText: null });
+    }
+    return typeof raw === 'string'
+      ? phase2W2ReportedValueDigest({ w2RecordId, sourceField: field, valueText: raw })
+      : null;
+  }
+  if (definition.valueType === 'occupation_codes') {
+    if (raw === null) {
+      return phase2W2ReportedValueDigest({ w2RecordId, sourceField: field, valueCodes: null });
+    }
+    if (!Array.isArray(raw)
+      || raw.length > 2
+      || raw.some((code) => typeof code !== 'string' || !/^\d{3}$/.test(code))
+      || new Set(raw).size !== raw.length) return null;
+    return phase2W2ReportedValueDigest({ w2RecordId, sourceField: field, valueCodes: raw as readonly string[] });
+  }
+  if (raw === null) {
+    const nullableFields: ReadonlySet<Phase2W2IndependentReviewField> = new Set([
+      'box8_allocated_tips_cents',
+      'box12_code_tp_tips_cents',
+      'employer_name',
+      'employer_ein',
+      'box14_rrta_compensation_cents',
+      'box14_additional_medicare_tax_withheld_cents',
+    ]);
+    return nullableFields.has(field)
+      ? phase2W2ReportedValueDigest({ w2RecordId, sourceField: field, valueCents: null })
+      : null;
+  }
+  const value = typeof raw === 'number'
+    ? raw
+    : typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+  return Number.isSafeInteger(value) && value >= 0
+    ? phase2W2ReportedValueDigest({ w2RecordId, sourceField: field, valueCents: value })
+    : null;
+}
+
 function reviewKey(w2RecordId: string, artifactId: string, field: string): string {
   return `${w2RecordId}:${artifactId}:${field}`;
 }
@@ -109,9 +168,13 @@ export async function loadPersistedPhase2W2IndependentReviewSummary(input: {
   };
 }): Promise<PersistedPhase2W2IndependentReviewSnapshot> {
   if (input.sourceArtifacts.loadStatus !== 'loaded') {
-    return { summary: unavailableSummary([
-      'Tax-year source artifacts are unavailable for independent W-2 comparison reconciliation.',
-    ]) };
+    return {
+      summary: unavailableSummary([
+        'Tax-year source artifacts are unavailable for independent W-2 comparison reconciliation.',
+      ]),
+      linkedW2Artifacts: [],
+      currentMatchingReviews: [],
+    };
   }
 
   const blockers: string[] = [];
@@ -153,15 +216,19 @@ export async function loadPersistedPhase2W2IndependentReviewSummary(input: {
   }
 
   if (artifactsById.size === 0) {
-    return { summary: loadedSummary({
-      linkedW2SourceCount: 0,
-      currentComparisonCount: 0,
-      currentMatchCount: 0,
-      currentConflictCount: 0,
-      currentUnreconciledCount: 0,
-      staleComparisonCount: 0,
-      blockers,
-    }) };
+    return {
+      summary: loadedSummary({
+        linkedW2SourceCount: 0,
+        currentComparisonCount: 0,
+        currentMatchCount: 0,
+        currentConflictCount: 0,
+        currentUnreconciledCount: 0,
+        staleComparisonCount: 0,
+        blockers,
+      }),
+      linkedW2Artifacts: [],
+      currentMatchingReviews: [],
+    };
   }
 
   try {
@@ -185,7 +252,9 @@ export async function loadPersistedPhase2W2IndependentReviewSummary(input: {
       const artifactId = typeof row.source_artifact_id === 'string' ? row.source_artifact_id : '';
       const fieldName = typeof row.source_field === 'string' ? row.source_field : '';
       const field = getReviewField(fieldName);
-      const key = w2RecordId && artifactId && field ? reviewKey(w2RecordId, artifactId, fieldName) : null;
+      const definition = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((candidate) => candidate.field === field);
+      const fieldAppliesToYear = definition?.taxYear === undefined || definition.taxYear === input.taxYear;
+      const key = w2RecordId && artifactId && field && fieldAppliesToYear ? reviewKey(w2RecordId, artifactId, fieldName) : null;
       const sequence = integerSequence(row.review_sequence);
       if (!id || seenReviewIds.has(id)) {
         blockers.push('One or more Phase 2 W-2 comparisons have a missing or duplicate identity.');
@@ -212,6 +281,7 @@ export async function loadPersistedPhase2W2IndependentReviewSummary(input: {
     let currentConflictCount = 0;
     let currentUnreconciledCount = 0;
     let staleComparisonCount = 0;
+    const currentMatchingReviews: PersistedPhase2W2IndependentReviewSnapshot['currentMatchingReviews'][number][] = [];
     for (const [key, candidate] of latestCandidates) {
       if (invalidLatestKeys.has(key)) continue;
       const { row } = candidate;
@@ -219,10 +289,12 @@ export async function loadPersistedPhase2W2IndependentReviewSummary(input: {
       const artifactId = String(row.source_artifact_id);
       const fieldName = String(row.source_field);
       const field = getReviewField(fieldName);
+      const definition = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((candidate) => candidate.field === field);
       const record = w2RecordsById.get(w2RecordId);
       const artifact = artifactsById.get(artifactId);
       const sequence = integerSequence(row.review_sequence);
-      if (!field || !record || !artifact || !sequence
+      if (!field || !definition || (definition.taxYear !== undefined && definition.taxYear !== input.taxYear)
+        || !record || !artifact || !sequence
         || row.tax_profile_id !== input.taxProfileId
         || Number(row.tax_year) !== input.taxYear
         || artifact.source_record_id !== w2RecordId
@@ -233,11 +305,7 @@ export async function loadPersistedPhase2W2IndependentReviewSummary(input: {
         continue;
       }
 
-      const expectedReportedDigest = phase2W2ReportedValueDigest({
-        w2RecordId,
-        sourceField: field,
-        valueCents: record[field] as number | null,
-      });
+      const expectedReportedDigest = digestStoredW2Value(w2RecordId, field, record);
       const sourceDigest = artifact.sha256_at_link;
       const observedDigest = row.observed_value_sha256;
       if (!validDigest(sourceDigest)
@@ -268,7 +336,15 @@ export async function loadPersistedPhase2W2IndependentReviewSummary(input: {
       }
 
       currentComparisonCount += 1;
-      if (outcome === 'reviewer_matches_source') currentMatchCount += 1;
+      if (outcome === 'reviewer_matches_source') {
+        currentMatchCount += 1;
+        currentMatchingReviews.push({
+          w2RecordId,
+          sourceArtifactId: artifactId,
+          sourceField: field,
+          reviewId: String(row.id),
+        });
+      }
       if (outcome === 'reviewer_conflicts_with_source') currentConflictCount += 1;
       if (outcome === 'reviewer_unable_to_reconcile') currentUnreconciledCount += 1;
     }
@@ -286,21 +362,33 @@ export async function loadPersistedPhase2W2IndependentReviewSummary(input: {
       blockers.push(`${currentUnreconciledCount} current Phase 2 W-2 comparison(s) could not be reconciled to the linked source.`);
     }
     if (currentComparisonCount > 0) {
-      blockers.push('Selected Phase 2 W-2 box comparisons do not verify compensation classification, tax treatment, eligibility, or complete payroll liability.');
+      blockers.push('Selected Phase 2 W-2 source-field comparisons do not verify compensation classification, tax treatment, eligibility, source completeness, or complete payroll liability.');
     }
 
-    return { summary: loadedSummary({
-      linkedW2SourceCount: artifactsById.size,
-      currentComparisonCount,
-      currentMatchCount,
-      currentConflictCount,
-      currentUnreconciledCount,
-      staleComparisonCount,
-      blockers,
-    }) };
+    return {
+      summary: loadedSummary({
+        linkedW2SourceCount: artifactsById.size,
+        currentComparisonCount,
+        currentMatchCount,
+        currentConflictCount,
+        currentUnreconciledCount,
+        staleComparisonCount,
+        blockers,
+      }),
+      linkedW2Artifacts: [...artifactsById.values()].flatMap((artifact) => (
+        typeof artifact.source_record_id === 'string' && typeof artifact.id === 'string'
+          ? [{ w2RecordId: artifact.source_record_id, sourceArtifactId: artifact.id }]
+          : []
+      )),
+      currentMatchingReviews,
+    };
   } catch {
-    return { summary: unavailableSummary([
-      'The Phase 2 W-2 independent-review ledger query failed or returned an invalid page.',
-    ]) };
+    return {
+      summary: unavailableSummary([
+        'The Phase 2 W-2 independent-review ledger query failed or returned an invalid page.',
+      ]),
+      linkedW2Artifacts: [],
+      currentMatchingReviews: [],
+    };
   }
 }

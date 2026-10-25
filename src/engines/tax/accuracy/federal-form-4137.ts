@@ -36,6 +36,8 @@ export interface FederalForm4137RecipientInput {
   /** Form 4137 line 8 includes the recipient's RRTA compensation. */
   readonly rrtaCompensationCents: number;
   readonly employers: readonly FederalForm4137EmployerInput[];
+  /** Trusted server-side fact-row keys whose current eligibility review was revalidated. */
+  readonly eligibilityAdjudicatedEmployerIds?: readonly string[];
 }
 
 export interface FederalForm4137EmployerLine1Trace {
@@ -55,7 +57,7 @@ export interface FederalForm4137WorksheetLineTrace {
 }
 
 export interface FederalForm4137RecipientCalculation {
-  readonly taxYear: 2024 | 2025;
+  readonly taxYear: 2024 | 2025 | 2026;
   readonly recipient: W2Recipient;
   readonly dataSource: FederalForm4137DataSource;
   readonly employers: readonly FederalForm4137EmployerLine1Trace[];
@@ -76,7 +78,9 @@ export interface FederalForm4137RecipientCalculation {
 }
 
 export interface FederalForm4137Calculation {
-  readonly taxYear: 2024 | 2025;
+  readonly taxYear: 2024 | 2025 | 2026;
+  /** True for 2026 because the retained IRS Form 4137 is an early-release draft. */
+  readonly provisional: boolean;
   readonly recipients: readonly FederalForm4137RecipientCalculation[];
   readonly line4UnreportedTipsCents: number;
   readonly line6MedicareTipsCents: number;
@@ -88,9 +92,11 @@ export interface FederalForm4137Calculation {
 export const FORM_4137_SOCIAL_SECURITY_WAGE_BASE_CENTS_BY_YEAR = {
   2024: 16_860_000,
   2025: 17_610_000,
+  2026: 18_450_000,
 } as const;
 export const FORM_4137_2024_SOCIAL_SECURITY_WAGE_BASE_CENTS = FORM_4137_SOCIAL_SECURITY_WAGE_BASE_CENTS_BY_YEAR[2024];
 export const FORM_4137_2025_SOCIAL_SECURITY_WAGE_BASE_CENTS = FORM_4137_SOCIAL_SECURITY_WAGE_BASE_CENTS_BY_YEAR[2025];
+export const FORM_4137_2026_SOCIAL_SECURITY_WAGE_BASE_CENTS = FORM_4137_SOCIAL_SECURITY_WAGE_BASE_CENTS_BY_YEAR[2026];
 
 function isCents(value: unknown): value is number {
   return Number.isSafeInteger(value) && typeof value === 'number' && value >= 0;
@@ -106,18 +112,48 @@ function checkedSum(values: readonly number[]): number | undefined {
   return Number(total);
 }
 
+/** Derives Form 4137 line 1(c) from the saved employer month facts. */
+export function deriveFederalForm4137EmployerLine1ColumnCCents(
+  employer: Pick<FederalForm4137EmployerInput,
+    | 'tipsReceivedByMonthCents'
+    | 'tipsReportedByMonthCents'
+    | 'tipsReportedFromPriorYearDecemberByDeadlineCents'
+    | 'tipsReportedTimelyByFollowingTaxYearDeadlineCents'>,
+): number | null {
+  if (!Array.isArray(employer.tipsReceivedByMonthCents)
+    || employer.tipsReceivedByMonthCents.length !== 12
+    || !Array.isArray(employer.tipsReportedByMonthCents)
+    || employer.tipsReportedByMonthCents.length !== 12) return null;
+  const received = checkedSum(employer.tipsReceivedByMonthCents);
+  const reported = checkedSum(employer.tipsReportedByMonthCents);
+  const timelyNextYearTips = employer.tipsReportedTimelyByFollowingTaxYearDeadlineCents;
+  const priorYearDecemberTimelyTips = employer.tipsReportedFromPriorYearDecemberByDeadlineCents;
+  const decemberReceived = employer.tipsReceivedByMonthCents[11];
+  const decemberReported = employer.tipsReportedByMonthCents[11];
+  if (received === undefined || reported === undefined
+    || !isCents(timelyNextYearTips) || !isCents(priorYearDecemberTimelyTips)
+    || employer.tipsReportedByMonthCents.some((amount, month) =>
+      !isCents(amount) || amount > employer.tipsReceivedByMonthCents[month])
+    || timelyNextYearTips > decemberReceived
+    || BigInt(decemberReported) + BigInt(timelyNextYearTips) > BigInt(decemberReceived)) return null;
+  const currentYearLine1C = received - timelyNextYearTips;
+  if (reported > currentYearLine1C) return null;
+  return checkedSum([currentYearLine1C, priorYearDecemberTimelyTips]) ?? null;
+}
+
 function multiplyAndRoundCents(amountCents: number, numerator: bigint, denominator: bigint): number {
   const product = BigInt(amountCents) * numerator;
   return Number((product + denominator / 2n) / denominator);
 }
 
 /**
- * Calculates 2024 or 2025 Form 4137 lines from month-level source facts. It does
+ * Calculates 2024–2026 Form 4137 lines from month-level source facts. The 2026
+ * worksheet is provisional because it uses an early-release IRS draft. It does
  * not accept already-computed Form 4137 line 10 as a substitute for the
  * employer, under-$20-month, allocated-tip, and wage-base facts.
  */
 export function calculateFederalForm4137(input: {
-  readonly taxYear: 2024 | 2025;
+  readonly taxYear: 2024 | 2025 | 2026;
   readonly recipients: readonly FederalForm4137RecipientInput[];
   readonly expectedEmployersByRecipient: Readonly<Record<W2Recipient, readonly string[]>>;
   readonly socialSecurityWagesByRecipient: Readonly<Record<W2Recipient, number>>;
@@ -208,10 +244,10 @@ export function calculateFederalForm4137(input: {
       const priorYearDecemberTimelyTips = employer.tipsReportedFromPriorYearDecemberByDeadlineCents;
       const timelyNextYearTips = employer.tipsReportedTimelyByFollowingTaxYearDeadlineCents;
       const decemberReceived = employer.tipsReceivedByMonthCents[11];
-      const decemberReportedFor2025 = employer.tipsReportedByMonthCents[11];
+      const decemberReportedForCurrentYear = employer.tipsReportedByMonthCents[11];
       if (timelyNextYearTips > decemberReceived
-        || BigInt(decemberReportedFor2025) + BigInt(timelyNextYearTips) > BigInt(decemberReceived)) {
-        blockers.push(`Form 4137 employer ${employer.employerId} for ${recipient} has conflicting December tips reported in 2025 and timely in 2026.`);
+        || BigInt(decemberReportedForCurrentYear) + BigInt(timelyNextYearTips) > BigInt(decemberReceived)) {
+        blockers.push(`Form 4137 employer ${employer.employerId} for ${recipient} has conflicting December tips reported in ${input.taxYear} and timely in ${input.taxYear + 1}.`);
         continue;
       }
       const currentYearLine2 = received - timelyNextYearTips;
@@ -219,9 +255,9 @@ export function calculateFederalForm4137(input: {
         blockers.push(`Form 4137 employer ${employer.employerId} for ${recipient} reported tips cannot exceed current-year tips after timely following-year reports.`);
         continue;
       }
-      const line2Employer = checkedSum([currentYearLine2, priorYearDecemberTimelyTips]);
+      const line2Employer = deriveFederalForm4137EmployerLine1ColumnCCents(employer);
       const line3Employer = checkedSum([reported, priorYearDecemberTimelyTips]);
-      if (line2Employer === undefined || line3Employer === undefined) {
+      if (line2Employer === null || line3Employer === undefined) {
         blockers.push(`Form 4137 employer ${employer.employerId} for ${recipient} cross-year tip totals exceed safe integer cents.`);
         continue;
       }
@@ -249,14 +285,15 @@ export function calculateFederalForm4137(input: {
       if (input.taxYear === 2024 && employer.qualifiedUnreportedTipsCents > 0) {
         blockers.push(`Form 4137 employer ${employer.employerId} for ${recipient} cannot claim a Schedule 1-A qualified-tip deduction for tax year 2024.`);
       }
-      if (typeof employer.tippedOccupationIsListed !== 'boolean'
-        || typeof employer.tradeOrBusinessIsNotSpecifiedServiceBusiness !== 'boolean'
-        || typeof employer.supportingStatementAvailable !== 'boolean'
-        || typeof employer.adequateRecordsSupportAllocatedTipsBelowBox8 !== 'boolean') {
+      const eligibilityAdjudicated = recipientInput.eligibilityAdjudicatedEmployerIds?.includes(employer.employerId) === true;
+      if (typeof employer.adequateRecordsSupportAllocatedTipsBelowBox8 !== 'boolean'
+        || (!eligibilityAdjudicated && (typeof employer.tippedOccupationIsListed !== 'boolean'
+          || typeof employer.tradeOrBusinessIsNotSpecifiedServiceBusiness !== 'boolean'
+          || typeof employer.supportingStatementAvailable !== 'boolean'))) {
         blockers.push(`Form 4137 employer ${employer.employerId} for ${recipient} requires explicit qualified-tip, records, and allocated-tip findings.`);
         continue;
       }
-      if (employer.qualifiedUnreportedTipsCents > 0) {
+      if (employer.qualifiedUnreportedTipsCents > 0 && !eligibilityAdjudicated) {
         if (!employer.tippedOccupationIsListed
           || !employer.tradeOrBusinessIsNotSpecifiedServiceBusiness
           || !employer.supportingStatementAvailable
@@ -380,9 +417,9 @@ export function calculateFederalForm4137(input: {
     qualifiedUnreportedTipsCents: checkedSum(recipientResults.map((row) => row.qualifiedUnreportedTipsCents)) ?? 0,
   };
   if (blockers.length > 0) {
-    return { taxYear: input.taxYear, recipients: recipientResults, ...totals, blockers };
+    return { taxYear: input.taxYear, provisional: input.taxYear === 2026, recipients: recipientResults, ...totals, blockers };
   }
-  return { taxYear: input.taxYear, recipients: recipientResults, ...totals, blockers: [] };
+  return { taxYear: input.taxYear, provisional: input.taxYear === 2026, recipients: recipientResults, ...totals, blockers: [] };
 }
 
 /** Backward-compatible entry point for existing 2025 callers. */

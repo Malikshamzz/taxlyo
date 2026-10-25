@@ -2,7 +2,7 @@ import { deepFreeze } from '@/engines/tax/accuracy/integrity';
 import type { FamilyDependentFacts } from '@/engines/tax/accuracy/family-status';
 
 const REGULATION_AUTHORITY = {
-  id: 'irs.td-9803.2017.qualifying-child-residency-regulation',
+  id: 'irs.reg-137604-07.proposed-qualifying-child-rules',
   snapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50',
   snapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
   locatorIncludes: 'adoption/placement periods',
@@ -110,10 +110,10 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
 ];
 
 const LOCK_FINGERPRINTS: Readonly<Record<string, string>> = {
-  'PH1-GOLD-2026-LAWFUL-ADOPTION-PLACEMENT-92-OF-183-001': 'fnv1a-32:c7909903',
-  'PH1-GOLD-2026-LAWFUL-ADOPTION-PLACEMENT-91-OF-183-002': 'fnv1a-32:b674766d',
-  'PH1-GOLD-2026-ELIGIBLE-FOSTER-PLACEMENT-92-OF-183-003': 'fnv1a-32:f2d4a64d',
-  'PH1-GOLD-2026-ELIGIBLE-FOSTER-PLACEMENT-91-OF-183-004': 'fnv1a-32:fa087b6d',
+  'PH1-GOLD-2026-LAWFUL-ADOPTION-PLACEMENT-92-OF-183-001': 'fnv1a-32:f2332f35',
+  'PH1-GOLD-2026-LAWFUL-ADOPTION-PLACEMENT-91-OF-183-002': 'fnv1a-32:0c07d2f3',
+  'PH1-GOLD-2026-ELIGIBLE-FOSTER-PLACEMENT-92-OF-183-003': 'fnv1a-32:e24d8f53',
+  'PH1-GOLD-2026-ELIGIBLE-FOSTER-PLACEMENT-91-OF-183-004': 'fnv1a-32:cec869f3',
 };
 
 export const PHASE1_2026_PLACEMENT_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS: readonly Phase1PlacementResidencyIndependentGoldenLock[] = deepFreeze(

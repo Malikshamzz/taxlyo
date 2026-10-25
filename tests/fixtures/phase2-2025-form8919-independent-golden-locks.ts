@@ -1,5 +1,5 @@
 import type { FederalForm8919RecipientFacts } from '@/schemas/federal-form-8919.schemas';
-import type { FederalForm8919RecipientWageBaseInput } from '@/engines/tax/accuracy/federal-form-8919-2025';
+import type { FederalForm8919RecipientWageBaseInput } from '@/engines/tax/accuracy/federal-form-8919-accuracy';
 
 /**
  * Static expected amounts hand-derived from the cited 2025 IRS form lines.

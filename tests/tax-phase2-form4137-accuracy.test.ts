@@ -6,6 +6,8 @@ import {
   type FederalForm4137EmployerInput,
   type FederalForm4137RecipientInput,
 } from '@/engines/tax/accuracy/federal-form-4137';
+import { createDeterministicFingerprint } from '@/engines/tax/accuracy/integrity';
+import { form4137DecemberReportingDeadline } from '@/features/dashboard/utils/form4137-deadline';
 import {
   assessFederalW2AccuracySupport,
   calculateFederalW2Accuracy,
@@ -13,12 +15,16 @@ import {
   FEDERAL_W2_2024_RULE_PACKAGE,
   FEDERAL_W2_2025_AUTHORITIES,
   FEDERAL_W2_2025_RULE_PACKAGE,
+  FEDERAL_W2_2026_AUTHORITIES,
+  FEDERAL_W2_2026_RULE_PACKAGE,
   type FederalW2AccuracyInput,
   type FederalW2Record,
+  type W2CompensationLine,
 } from '@/engines/tax/accuracy/federal-w2-accuracy';
 import {
   PHASE2_2024_FORM4137_CROSS_YEAR_INDEPENDENT_GOLDEN,
 } from './fixtures/phase2-form4137-independent-golden-locks';
+import { PHASE2_2026_FORM4137_DRAFT_INDEPENDENT_GOLDEN } from './fixtures/phase2-2026-form4137-draft-independent-golden-locks';
 import { expectRetainedTaxAuthorityMatchesSnapshot } from './helpers/expect-retained-tax-authority';
 
 function employerFacts(options: {
@@ -76,8 +82,11 @@ function w2Record(options: {
   readonly box6: number;
   readonly box7?: number;
   readonly box8?: number;
+  readonly box12CodeTp?: number;
+  readonly box14bCodes?: readonly string[];
   readonly box14Rrta?: number;
   readonly box14AdditionalMedicareWithheld?: number;
+  readonly compensationLines?: readonly W2CompensationLine[];
 }): FederalW2Record {
   const box7 = options.box7 ?? 0;
   return {
@@ -94,8 +103,11 @@ function w2Record(options: {
     box6MedicareTaxWithheldCents: options.box6,
     box7SocialSecurityTipsCents: box7,
     box8AllocatedTipsCents: options.box8 ?? 0,
+    ...(options.box12CodeTp !== undefined ? { box12CodeTpTipsCents: options.box12CodeTp } : {}),
+    ...(options.box14bCodes !== undefined ? { box14bTippedOccupationCodes: options.box14bCodes } : {}),
     box14RrtaCompensationCents: options.box14Rrta ?? 0,
     box14AdditionalMedicareTaxWithheldCents: options.box14AdditionalMedicareWithheld ?? 0,
+    ...(options.compensationLines ? { compensationLines: options.compensationLines } : {}),
   };
 }
 
@@ -112,7 +124,7 @@ describe('2025 Form 4137 and W-2 integration', () => {
       });
     }
 
-    expect(FEDERAL_W2_2025_RULE_PACKAGE).toMatchObject({ version: '2025.12.0', status: 'in_review' });
+    expect(FEDERAL_W2_2025_RULE_PACKAGE).toMatchObject({ version: '2025.15.0', status: 'in_review' });
     const employer = employerFacts({
       employerId: 'hotel-1',
       received: { 0: 1_500, 1: 598_500 },
@@ -125,6 +137,15 @@ describe('2025 Form 4137 and W-2 integration', () => {
       filingStatus: 'married_jointly',
       primaryHasValidEmploymentSsn: true,
       spouseHasValidEmploymentSsn: true,
+      schedule1AMagiAddbacks: {
+        puertoRicoExcludedIncomeCents: 0,
+        form2555Line45Cents: 0,
+        form2555Line50Cents: 0,
+        form4563Line15Cents: 0,
+      },
+      // This isolated fixture covers W-2/Form 4137 employee-tip arithmetic;
+      // the production route must establish this out-of-slice zero from review.
+      schedule1ABusinessTipFactsReviewedZero: true,
       w2Records: [w2Record({
         id: 'w2-primary-1',
         employerId: 'hotel-1',
@@ -135,6 +156,15 @@ describe('2025 Form 4137 and W-2 integration', () => {
         box6: 253_750,
         box7: 500_000,
         box8: 100_000,
+        compensationLines: [
+          { kind: 'salary', amountCents: 17_000_000 },
+          {
+            kind: 'qualified_tip',
+            amountCents: 500_000,
+            tippedOccupationIsListed: true,
+            supportingStatementAvailable: true,
+          },
+        ],
       })],
       form4137Facts: [form4137Facts],
     };
@@ -168,7 +198,8 @@ describe('2025 Form 4137 and W-2 integration', () => {
     expect(calculation.outputs.form4137UnreportedTipIncomeCents).toBe(100_000);
     expect(calculation.outputs.form4137MedicareTipsCents).toBe(98_500);
     expect(calculation.outputs.form4137PayrollTaxCents).toBe(7_535);
-    expect(calculation.outputs.qualifiedTipDeductionCents).toBe(50_000);
+    expect(calculation.outputs.qualifiedTipIncomeCents).toBe(550_000);
+    expect(calculation.outputs.qualifiedTipDeductionCents).toBe(550_000);
 
     const form8959 = calculation.worksheets.find(({ form }) => form === 'Form 8959');
     expect(form8959).toMatchObject({
@@ -198,11 +229,63 @@ describe('2025 Form 4137 and W-2 integration', () => {
     )).toMatchObject({
       scope: 'w2-and-form4137-qualified-tips-slice',
       lines: expect.arrayContaining([
-        expect.objectContaining({ line: '4a', amountCents: 0 }),
-        expect.objectContaining({ line: '4b', amountCents: 50_000 }),
-        expect.objectContaining({ line: '4c', amountCents: 50_000 }),
+        expect.objectContaining({ line: '4a', amountCents: 500_000 }),
+        expect.objectContaining({ line: '4b', amountCents: 550_000 }),
+        expect.objectContaining({ line: '4c', amountCents: 550_000 }),
       ]),
     });
+  });
+
+  it('keeps multi-employer Form 4137 qualified tips in review until each qualified subset reconciles', () => {
+    const hotelA = employerFacts({
+      employerId: 'hotel-a',
+      received: { 0: 550_000 },
+      reported: { 0: 500_000 },
+      qualified: 25_000,
+    });
+    const hotelB = employerFacts({
+      employerId: 'hotel-b',
+      received: { 0: 550_000 },
+      reported: { 0: 500_000 },
+      qualified: 25_000,
+    });
+    const tipsForm = {
+      ...recipientFacts({ recipient: 'primary', employer: hotelA }),
+      employers: [hotelA, hotelB],
+    };
+    const calculation = calculateFederalW2Accuracy({
+      taxYear: 2025,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      w2Records: [hotelA, hotelB].map((employer) => w2Record({
+        id: `w2-${employer.employerId}`,
+        employerId: employer.employerId,
+        recipient: 'primary',
+        box1: 6_500_000,
+        box3: 6_000_000,
+        box5: 6_500_000,
+        box6: 94_250,
+        box7: 500_000,
+        compensationLines: [
+          { kind: 'salary', amountCents: 6_000_000 },
+          {
+            kind: 'qualified_tip',
+            amountCents: 500_000,
+            tippedOccupationIsListed: true,
+            supportingStatementAvailable: true,
+          },
+        ],
+      })),
+      form4137Facts: [tipsForm],
+    });
+
+    expect(calculation.status).toBe('needs_review');
+    expect(calculation.blockers).toContain(
+      'Qualified unreported tips from more than one employer remain needs_review until each employer’s qualified subset included in Form 4137 line 1(c) is independently reconciled to the 2025 multiple-employer worksheet.',
+    );
+    expect(calculation.outputs.returnTaxCents).toBeNull();
+    expect(calculation.outputs.refundCents).toBeNull();
+    expect(calculation.outputs.balanceDueCents).toBeNull();
   });
 
   it('applies the Social Security wage base independently to each spouse', () => {
@@ -459,7 +542,7 @@ describe('2024 Form 4137 cross-year December treatment', () => {
       immutableSnapshotRef: authority!.immutableSnapshotRef,
     });
     expect(FEDERAL_W2_2024_RULE_PACKAGE.ruleIds).toContain('federal.2024.w2.form-4137-unreported-tip-tax');
-    expect(FEDERAL_W2_2024_RULE_PACKAGE).toMatchObject({ version: '2024.6.0', status: 'in_review' });
+    expect(FEDERAL_W2_2024_RULE_PACKAGE).toMatchObject({ version: '2024.8.0', status: 'in_review' });
 
     const form4137 = calculateFederalForm4137({
       taxYear: 2024,
@@ -513,5 +596,172 @@ describe('2024 Form 4137 cross-year December treatment', () => {
       lines: golden.expectedLines,
     });
     expect(calculation.worksheets.some(({ form }) => form === 'Schedule 1-A (Form 1040)')).toBe(false);
+  });
+});
+
+describe('2026 draft Form 4137 review slice', () => {
+  it('matches a source-bound independent line lock and keeps draft-year tip deductions blocked', () => {
+    const golden = PHASE2_2026_FORM4137_DRAFT_INDEPENDENT_GOLDEN;
+    const { fixtureFingerprint, ...fingerprintBody } = golden;
+    expect(createDeterministicFingerprint(fingerprintBody)).toBe(fixtureFingerprint);
+    expect(FEDERAL_W2_2026_RULE_PACKAGE).toMatchObject({ version: '2026.8.0', status: 'in_review' });
+
+    for (const source of golden.sourceAuthorities) {
+      const authority = FEDERAL_W2_2026_AUTHORITIES.find(({ id }) => id === source.id);
+      expect(authority, source.id).toBeDefined();
+      expect(authority).toMatchObject({
+        contentSha256: source.sha256,
+        immutableSnapshotRef: source.immutableSnapshotRef,
+        sourceEvidenceStatus: 'verified_snapshot',
+      });
+      expectRetainedTaxAuthorityMatchesSnapshot({
+        id: source.id,
+        sourceEvidenceStatus: authority!.sourceEvidenceStatus,
+        contentSha256: authority!.contentSha256,
+        immutableSnapshotRef: authority!.immutableSnapshotRef,
+      });
+    }
+
+    const result = calculateFederalForm4137({
+      taxYear: 2026,
+      recipients: [golden.input],
+      expectedEmployersByRecipient: { primary: ['golden-hotel-2026'], spouse: [] },
+      socialSecurityWagesByRecipient: { primary: 18_400_000, spouse: 0 },
+      allocatedTipsByRecipientEmployer: { 'primary:golden-hotel-2026': 0 },
+    });
+    expect(result).toMatchObject({ taxYear: 2026, provisional: true, blockers: [] });
+    expect(result.recipients[0]).toMatchObject({
+      line2TipsReceivedCents: 100_000,
+      line3TipsReportedCents: 40_000,
+      line4UnreportedTipsCents: 60_000,
+      line5UnderTwentyDollarTipsCents: 0,
+      line6MedicareTipsCents: 60_000,
+      line7SocialSecurityWageBaseCents: 18_450_000,
+      line8WagesAndRailroadCompensationCents: 18_400_000,
+      line9RemainingSocialSecurityWageBaseCents: 50_000,
+      line10SocialSecurityTipsCents: 50_000,
+      line11SocialSecurityTaxCents: 3_100,
+      line12MedicareTaxCents: 870,
+      line13Schedule2TaxCents: 3_970,
+    });
+    const recipient = result.recipients[0];
+    expect([
+      { line: '2', amountCents: recipient.line2TipsReceivedCents },
+      { line: '3', amountCents: recipient.line3TipsReportedCents },
+      { line: '4', amountCents: recipient.line4UnreportedTipsCents },
+      { line: '5', amountCents: recipient.line5UnderTwentyDollarTipsCents },
+      { line: '6', amountCents: recipient.line6MedicareTipsCents },
+      { line: '7', amountCents: recipient.line7SocialSecurityWageBaseCents },
+      { line: '8', amountCents: recipient.line8WagesAndRailroadCompensationCents },
+      { line: '9', amountCents: recipient.line9RemainingSocialSecurityWageBaseCents },
+      { line: '10', amountCents: recipient.line10SocialSecurityTipsCents },
+      { line: '11', amountCents: recipient.line11SocialSecurityTaxCents },
+      { line: '12', amountCents: recipient.line12MedicareTaxCents },
+      { line: '13', amountCents: recipient.line13Schedule2TaxCents },
+    ]).toEqual(golden.expectedLines);
+
+    const blocked = calculateFederalW2Accuracy({
+      taxYear: 2026,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      w2Records: [w2Record({
+        id: 'w2-2026-form4137', employerId: 'golden-hotel-2026', recipient: 'primary',
+        box1: 18_400_000, box3: 18_400_000, box5: 18_400_000, box6: 266_800,
+        box12CodeTp: 0, box14bCodes: [],
+      })],
+      form4137Facts: [golden.input],
+    });
+    expect(blocked).toMatchObject({
+      status: 'needs_review',
+      blockers: expect.arrayContaining([expect.stringContaining('draft Schedule 1-A qualified-tip worksheet')]),
+    });
+    expect(blocked.outputs.returnTaxCents).toBeNull();
+    expect(blocked.outputs.refundCents).toBeNull();
+    expect(blocked.outputs.balanceDueCents).toBeNull();
+    const schedule1ATipReview = blocked.worksheets.find((worksheet) =>
+      worksheet.form === 'Schedule 1-A (Form 1040)' && worksheet.taxYear === 2026,
+    );
+    expect(schedule1ATipReview).toMatchObject({
+      status: 'needs_review',
+      scope: 'source-reported-tip-input-review-only',
+      sourceRows: [{
+        employerId: 'golden-hotel-2026',
+        w2Box12CodeTpReportedTipsCents: 0,
+        form4137Line1ColumnCReportedTipsCents: 100_000,
+      }],
+      candidateLines: [],
+    });
+
+    const zeroTipFacts = {
+      ...golden.input,
+      employers: [{
+        ...golden.input.employers[0],
+        tipsReceivedByMonthCents: Array(12).fill(0),
+        tipsReportedByMonthCents: Array(12).fill(0),
+      }],
+    };
+    const preview = calculateFederalW2Accuracy({
+      taxYear: 2026,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      w2Records: [w2Record({
+        id: 'w2-2026-zero-tips', employerId: 'golden-hotel-2026', recipient: 'primary',
+        box1: 18_400_000, box3: 18_400_000, box5: 18_400_000, box6: 266_800,
+        box12CodeTp: 0, box14bCodes: [],
+      })],
+      form4137Facts: [zeroTipFacts],
+    });
+    expect(preview.status).toBe('needs_review');
+    expect('worksheets' in preview).toBe(true);
+    if ('worksheets' in preview) {
+      expect(preview.worksheets.find((worksheet) => worksheet.form === 'Form 4137')).toMatchObject({
+        status: 'needs_review',
+        authorityIds: expect.arrayContaining([
+          'irs.form-4137.2026-draft',
+          'irs.form-1040.2026-draft',
+          'irs.schedule-1-a.additional-deductions.2026-draft',
+        ]),
+      });
+    }
+  });
+
+  it('labels the cross-year December tip-reporting deadlines, including weekend adjustments', () => {
+    expect(form4137DecemberReportingDeadline(2023)).toBe('January 10, 2024');
+    expect(form4137DecemberReportingDeadline(2024)).toBe('January 10, 2025');
+    expect(form4137DecemberReportingDeadline(2025)).toBe('January 12, 2026');
+    expect(form4137DecemberReportingDeadline(2026)).toBe('January 11, 2027');
+  });
+});
+
+describe('Form 4137 source-adjudicated qualified-tip handoff', () => {
+  it('requires a revalidated employer key before independent findings can supersede legacy taxpayer attestations', () => {
+    const employer = {
+      ...employerFacts({
+        employerId: 'reviewed-restaurant',
+        received: { 2: 100_000 },
+        qualified: 10_000,
+      }),
+      tippedOccupationIsListed: false,
+      tradeOrBusinessIsNotSpecifiedServiceBusiness: false,
+      supportingStatementAvailable: false,
+    };
+    const facts = recipientFacts({ recipient: 'primary', employer });
+    const input = {
+      taxYear: 2025 as const,
+      recipients: [facts],
+      expectedEmployersByRecipient: { primary: ['reviewed-restaurant'], spouse: [] },
+      socialSecurityWagesByRecipient: { primary: 0, spouse: 0 },
+      allocatedTipsByRecipientEmployer: { 'primary:reviewed-restaurant': 0 },
+    };
+
+    const withoutAdjudication = calculateFederalForm4137(input);
+    expect(withoutAdjudication.blockers.join(' ')).toContain('qualified tips require an eligible occupation');
+
+    const withRevalidatedAdjudication = calculateFederalForm4137({
+      ...input,
+      recipients: [{ ...facts, eligibilityAdjudicatedEmployerIds: ['reviewed-restaurant'] }],
+    });
+    expect(withRevalidatedAdjudication.blockers).toEqual([]);
+    expect(withRevalidatedAdjudication.qualifiedUnreportedTipsCents).toBe(10_000);
   });
 });

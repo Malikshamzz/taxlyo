@@ -131,12 +131,12 @@ function recordsFromDrafts(drafts: readonly RecipientDraft[]): SaveFederalForm89
   }));
 }
 
-async function readWorkspace() {
-  const response = await fetch('/api/tax-accuracy/federal-w2/form-8919?taxYear=2025', { cache: 'no-store' });
+async function readWorkspace(taxYear: 2024 | 2025 | 2026) {
+  const response = await fetch(`/api/tax-accuracy/federal-w2/form-8919?taxYear=${taxYear}`, { cache: 'no-store' });
   const payload = await response.json() as StoredWorkspaceResponse & { error?: string | { message?: string } };
   if (!response.ok) {
     const apiError = typeof payload.error === 'string' ? payload.error : payload.error?.message;
-    throw new Error(apiError || '2025 Form 8919 facts could not be loaded.');
+    throw new Error(apiError || `${taxYear} Form 8919 facts could not be loaded.`);
   }
   return payload;
 }
@@ -176,11 +176,13 @@ function SourceSelect({
 
 function EmployerFields({
   recipient,
+  taxYear,
   employer,
   onChange,
   onRemove,
 }: {
   recipient: Recipient;
+  taxYear: 2024 | 2025 | 2026;
   employer: EmployerDraft;
   onChange: (next: EmployerDraft) => void;
   onRemove: () => void;
@@ -190,7 +192,7 @@ function EmployerFields({
     A: 'You filed Form SS-8 and received an IRS determination letter stating you are an employee of this firm.',
     C: 'You received other IRS correspondence stating you are an employee of this firm.',
     G: 'You filed Form SS-8 with the IRS and have not received a reply. The IRS may still disagree with this worker-status claim.',
-    H: 'You received a W-2 and a 1099-MISC or 1099-NEC from this firm for 2025, and the 1099 amount should have been included on the W-2. Do not file Form SS-8 for reason H.',
+    H: `You received a W-2 and a 1099-MISC or 1099-NEC from this firm for ${taxYear}, and the 1099 amount should have been included on the W-2. Do not file Form SS-8 for reason H.`,
   };
 
   return (
@@ -266,7 +268,7 @@ function EmployerFields({
   );
 }
 
-export function Phase2Form8919Workspace() {
+export function Phase2Form8919Workspace({ taxYear }: { readonly taxYear: 2024 | 2025 | 2026 }) {
   const [drafts, setDrafts] = useState<readonly RecipientDraft[]>([
     blankRecipient('primary'),
     blankRecipient('spouse'),
@@ -280,7 +282,7 @@ export function Phase2Form8919Workspace() {
 
   useEffect(() => {
     let cancelled = false;
-    void readWorkspace().then((payload) => {
+    void readWorkspace(taxYear).then((payload) => {
       if (cancelled) return;
       setDrafts(toDrafts(payload.records ?? []));
       setFactIdsByRecipient(payload.factIdsByRecipient ?? {});
@@ -288,12 +290,12 @@ export function Phase2Form8919Workspace() {
         setError('Saved Form 8919 facts are malformed. Review and save the complete recipient facts to replace them.');
       }
     }).catch((cause: unknown) => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : '2025 Form 8919 facts could not be loaded.');
+      if (!cancelled) setError(cause instanceof Error ? cause.message : `${taxYear} Form 8919 facts could not be loaded.`);
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [taxYear]);
 
   function changeRecipient(recipient: Recipient, update: (record: RecipientDraft) => RecipientDraft) {
     setAttested(false);
@@ -330,7 +332,7 @@ export function Phase2Form8919Workspace() {
     try {
       if (!attested) throw new Error('Confirm that you reviewed each status, reason code, wage, and supporting reference against your own records.');
       const records = recordsFromDrafts(drafts);
-      const parsed = saveFederalForm8919FactsSchema.safeParse({ taxYear: 2025, records });
+      const parsed = saveFederalForm8919FactsSchema.safeParse({ taxYear, records });
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'Form 8919 facts are incomplete or invalid.');
 
       const response = await fetch('/api/tax-accuracy/federal-w2/form-8919', {
@@ -347,7 +349,7 @@ export function Phase2Form8919Workspace() {
         const apiError = typeof payload.error === 'string' ? payload.error : payload.error?.message;
         throw new Error(payload.blockers?.join(' ') || apiError || 'Form 8919 facts could not be saved.');
       }
-      setNotice('Saved as taxpayer-entered 2025 facts. This does not verify the source documents or determine worker status.');
+      setNotice(`Saved as taxpayer-entered ${taxYear} facts. This does not verify the source documents or determine worker status.`);
       setFactIdsByRecipient(payload.factIdsByRecipient ?? {});
       setAttested(false);
     } catch (cause) {
@@ -360,9 +362,10 @@ export function Phase2Form8919Workspace() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>2025 Form 8919</CardTitle>
+        <CardTitle>{taxYear} Form 8919</CardTitle>
         <CardDescription>
           Record filed/not-filed status for each person on a joint return, or for the primary taxpayer on another return. Reason codes and wage amounts remain taxpayer claims; this workspace does not decide employee status.
+          {taxYear === 2026 && ' The retained 2026 IRS forms are drafts, so this year remains provisional and is not ready to file.'}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -376,7 +379,7 @@ export function Phase2Form8919Workspace() {
                     <p className="mt-1 text-xs text-muted-foreground">A separate Form 8919 is completed for each spouse who files one.</p>
                   </div>
                   <div className="w-full space-y-2 sm:max-w-64">
-                    <Label htmlFor={`form8919-${record.recipient}-status`}>Did this person file Form 8919 for 2025?</Label>
+                    <Label htmlFor={`form8919-${record.recipient}-status`}>Did this person file Form 8919 for {taxYear}?</Label>
                     <select
                       id={`form8919-${record.recipient}-status`}
                       value={record.filingStatus}
@@ -403,6 +406,7 @@ export function Phase2Form8919Workspace() {
                       <EmployerFields
                         key={employer.key}
                         recipient={record.recipient}
+                        taxYear={taxYear}
                         employer={employer}
                         onChange={(next) => changeEmployer(record.recipient, employer.key, () => next)}
                         onRemove={() => removeEmployer(record.recipient, employer.key)}
@@ -413,7 +417,7 @@ export function Phase2Form8919Workspace() {
                     </Button>
                     {record.employers.length === 0 && <p className="text-sm text-muted-foreground">Add at least one firm to complete the filed Form 8919.</p>}
                     {factIdsByRecipient[record.recipient] && (
-                      <Phase2Form8919SourceLinks recipientFactId={factIdsByRecipient[record.recipient]!} />
+                      <Phase2Form8919SourceLinks recipientFactId={factIdsByRecipient[record.recipient]!} taxYear={taxYear} />
                     )}
                   </div>
                 )}

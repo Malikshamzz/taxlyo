@@ -8,17 +8,63 @@ import { Input } from '@/components/ui/input';
 import {
   buildPhase6PtcReviewAdjudication,
   createBlankPhase6PtcAdjudicationForm,
+  createBlankPhase6PtcSharedPolicyAllocation,
   phase6PtcAdjudicationToFormState,
   type Phase6PtcAdjudicationFormState,
+  type Phase6PtcAllocationBasis,
+  type Phase6PtcAllocationSituation,
   type Phase6PtcMonthlyFormEntry,
 } from '@/features/admin/phase6-ptc-adjudication-form';
-import type { Phase6PtcReviewAdjudication } from '@/engines/tax/accuracy/phase6-ptc-review-adjudication-contract';
+import type {
+  Phase6PtcAllocationSourceStatement,
+  Phase6PtcReviewAdjudication,
+} from '@/engines/tax/accuracy/phase6-ptc-review-adjudication-contract';
 
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
+const allocationSituations: readonly { value: Phase6PtcAllocationSituation; label: string }[] = [
+  { value: 'divorced_or_legally_separated_situation_1', label: 'Situation 1 · divorced or legally separated' },
+  { value: 'married_filing_separately_situation_2', label: 'Situation 2 · married, filing separately' },
+  { value: 'two_tax_families_situation_3', label: 'Situation 3 · two tax families, no APTC' },
+  { value: 'two_tax_families_situation_4', label: 'Situation 4 · other shared-policy cases' },
+];
 const priorTaxYears = [2022, 2023, 2024] as const;
+
+function allocationBasesForSituation(
+  situation: Phase6PtcAllocationSituation,
+): readonly { value: Phase6PtcAllocationBasis; label: string }[] {
+  switch (situation) {
+    case 'divorced_or_legally_separated_situation_1':
+      return [
+        { value: 'agreed', label: 'Agreed percentage' },
+        { value: 'equal_split_no_agreement', label: '50/50 because there is no agreement' },
+      ];
+    case 'married_filing_separately_situation_2':
+      return [{ value: 'required_equal_split_situation_2', label: 'Required 50/50 allocation' }];
+    case 'two_tax_families_situation_3':
+      return [{ value: 'proportional_coverage_family_slcsp_situation_3', label: 'Proportional to each tax family’s applicable SLCSP premiums' }];
+    case 'two_tax_families_situation_4':
+      return [
+        { value: 'agreed', label: 'Agreed percentage' },
+        { value: 'proportional_enrolled_individuals', label: 'Proportional to enrolled individuals' },
+      ];
+  }
+}
+
+function allocationSituationsForFilingStatus(
+  filingStatus: Phase6PtcAdjudicationFormState['filingStatus'],
+) {
+  if (filingStatus === 'married_separately') {
+    return allocationSituations.filter((situation) =>
+      situation.value === 'married_filing_separately_situation_2',
+    );
+  }
+  return allocationSituations.filter((situation) =>
+    situation.value !== 'married_filing_separately_situation_2',
+  );
+}
 
 interface QueueClaim {
   readonly id: string;
@@ -38,6 +84,7 @@ interface ClaimOption {
 interface AdjudicationResponse {
   readonly reviewStatus: 'not_recorded' | 'current' | 'stale';
   readonly adjudication?: Phase6PtcReviewAdjudication;
+  readonly allocationSources?: readonly Phase6PtcAllocationSourceStatement[];
   readonly reviewSequence?: string;
   readonly calculationPermitted: false;
   readonly verifiedFactCount: 0;
@@ -45,6 +92,30 @@ interface AdjudicationResponse {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isAllocationSourceStatement(value: unknown): value is Phase6PtcAllocationSourceStatement {
+  if (!isRecord(value)
+    || Object.keys(value).some((key) => !['statementRecordKey', 'policyNumberReviewed', 'monthlyAmounts'].includes(key))
+    || typeof value.statementRecordKey !== 'string'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.statementRecordKey)
+    || typeof value.policyNumberReviewed !== 'boolean'
+    || !Array.isArray(value.monthlyAmounts)
+    || value.monthlyAmounts.length !== 12) return false;
+
+  return value.monthlyAmounts.every((month, index) => isRecord(month)
+    && Object.keys(month).every((key) => [
+      'month',
+      'columnAEnrollmentPremiumDollars',
+      'columnBSLCSPPremiumDollars',
+      'columnCAdvancePremiumTaxCreditDollars',
+    ].includes(key))
+    && month.month === index + 1
+    && [
+      month.columnAEnrollmentPremiumDollars,
+      month.columnBSLCSPPremiumDollars,
+      month.columnCAdvancePremiumTaxCreditDollars,
+    ].every((amount) => amount === null || (typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 0)));
 }
 
 function errorText(body: unknown): string {
@@ -111,6 +182,7 @@ export function Phase6PtcAdjudication() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [selectedClaimId, setSelectedClaimId] = useState('');
   const [form, setForm] = useState<Phase6PtcAdjudicationFormState>(createBlankPhase6PtcAdjudicationForm);
+  const [allocationSources, setAllocationSources] = useState<readonly Phase6PtcAllocationSourceStatement[]>([]);
   const [queueLoading, setQueueLoading] = useState(true);
   const [recordLoading, setRecordLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -124,6 +196,13 @@ export function Phase6PtcAdjudication() {
   const claimOptions = useMemo(() => claims
     .map(({ id }) => ({ id } satisfies ClaimOption))
     .sort((left, right) => left.id.localeCompare(right.id)), [claims]);
+
+  const allocationSourceOptions = useMemo(() => allocationSources
+    .filter((source) => source.policyNumberReviewed)
+    .map((source, index) => ({
+      ...source,
+      label: `Active Form 1095-A statement ${index + 1} · ${source.statementRecordKey.slice(0, 8)}`,
+    })), [allocationSources]);
 
   const loadQueue = useCallback(async (afterId?: string, append = false) => {
     setQueueLoading(true);
@@ -165,6 +244,7 @@ export function Phase6PtcAdjudication() {
       setSourceReady(false);
       setReviewStatus(null);
       setSourceError('');
+      setAllocationSources([]);
       setForm(createBlankPhase6PtcAdjudicationForm());
       return false;
     }
@@ -172,6 +252,7 @@ export function Phase6PtcAdjudication() {
     setSourceReady(false);
     setReviewStatus(null);
     setSourceError('');
+    setAllocationSources([]);
     setFormErrors([]);
     setNotice('');
     try {
@@ -187,7 +268,11 @@ export function Phase6PtcAdjudication() {
         || !['not_recorded', 'current', 'stale'].includes(result.reviewStatus)) {
         throw new Error('The adjudication service returned an unexpected evidence status.');
       }
+      if (!Array.isArray(result.allocationSources) || !result.allocationSources.every(isAllocationSourceStatement)) {
+        throw new Error('The adjudication service returned invalid Form 1095-A allocation source options.');
+      }
       setReviewStatus(result.reviewStatus);
+      setAllocationSources(result.allocationSources);
       setForm(result.adjudication
         ? phase6PtcAdjudicationToFormState(result.adjudication)
         : createBlankPhase6PtcAdjudicationForm());
@@ -196,6 +281,7 @@ export function Phase6PtcAdjudication() {
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return false;
       setSourceError(error instanceof Error ? error.message : 'Current source evidence could not be verified.');
+      setAllocationSources([]);
       setForm(createBlankPhase6PtcAdjudicationForm());
       return false;
     } finally {
@@ -221,6 +307,29 @@ export function Phase6PtcAdjudication() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  function updateFilingStatus(value: Phase6PtcAdjudicationFormState['filingStatus']) {
+    setForm((current) => ({
+      ...current,
+      filingStatus: value,
+      ...(value !== current.filingStatus && current.sharedPolicyAllocations.length > 0 ? {
+        sharedPolicyAllocationPresent: false,
+        sharedPolicyAllocationFactsVerified: false,
+        sharedPolicyAllocations: [],
+      } : {}),
+    }));
+  }
+
+  function createAllocationForFilingStatus(
+    filingStatus: Phase6PtcAdjudicationFormState['filingStatus'],
+  ) {
+    const allocation = createBlankPhase6PtcSharedPolicyAllocation();
+    if (filingStatus === 'married_separately') {
+      allocation.allocationSituation = 'married_filing_separately_situation_2';
+      allocation.allocationBasis = 'required_equal_split_situation_2';
+    }
+    return allocation;
+  }
+
   function updateMonth(index: number, key: keyof Omit<Phase6PtcMonthlyFormEntry, 'month'>, value: string) {
     setForm((current) => ({
       ...current,
@@ -239,10 +348,99 @@ export function Phase6PtcAdjudication() {
     }));
   }
 
+  function updateAllocation(
+    allocationReference: string,
+    patch: Partial<Phase6PtcAdjudicationFormState['sharedPolicyAllocations'][number]>,
+  ) {
+    setForm((current) => ({
+      ...current,
+      sharedPolicyAllocations: current.sharedPolicyAllocations.map((allocation) =>
+        allocation.allocationReference === allocationReference ? { ...allocation, ...patch } : allocation,
+      ),
+    }));
+  }
+
+  function updateSharedPolicyAllocationPresent(present: boolean) {
+    setForm((current) => ({
+      ...current,
+      sharedPolicyAllocationPresent: present,
+      sharedPolicyAllocations: present
+        ? current.sharedPolicyAllocations.length > 0
+          ? current.sharedPolicyAllocations
+          : [createAllocationForFilingStatus(current.filingStatus)]
+        : [],
+      sharedPolicyAllocationFactsVerified: present && current.sharedPolicyAllocations.length > 0
+        ? current.sharedPolicyAllocationFactsVerified
+        : false,
+    }));
+  }
+
+  function removeAllocation(allocationReference: string) {
+    setForm((current) => {
+      const sharedPolicyAllocations = current.sharedPolicyAllocations.filter(
+        (allocation) => allocation.allocationReference !== allocationReference,
+      );
+      return {
+        ...current,
+        sharedPolicyAllocations,
+        sharedPolicyAllocationPresent: sharedPolicyAllocations.length > 0,
+        sharedPolicyAllocationFactsVerified: sharedPolicyAllocations.length > 0
+          ? current.sharedPolicyAllocationFactsVerified
+          : false,
+      };
+    });
+  }
+
+  function updateAllocationBasis(
+    allocationReference: string,
+    allocationBasis: Phase6PtcAllocationBasis,
+  ) {
+    updateAllocation(allocationReference, {
+      allocationBasis,
+      allocationPercentage: '',
+      coveredIndividualsInTaxFamily: '',
+      totalEnrolledIndividuals: '',
+    });
+  }
+
+  function updateAllocationSituation(
+    allocationReference: string,
+    situation: Phase6PtcAllocationSituation,
+  ) {
+    const allocationBasis: Phase6PtcAllocationBasis = situation === 'married_filing_separately_situation_2'
+      ? 'required_equal_split_situation_2'
+      : situation === 'two_tax_families_situation_3'
+        ? 'proportional_coverage_family_slcsp_situation_3'
+        : 'agreed';
+    updateAllocation(allocationReference, {
+      allocationSituation: situation,
+      allocationBasis,
+      allocationPercentage: '',
+      coveredIndividualsInTaxFamily: '',
+      totalEnrolledIndividuals: '',
+      otherTaxFamilyApplicableSlcspPremiumDollars: monthNames.map(() => ''),
+    });
+  }
+
+  function updateOtherFamilySlcsp(allocationReference: string, monthIndex: number, value: string) {
+    setForm((current) => ({
+      ...current,
+      sharedPolicyAllocations: current.sharedPolicyAllocations.map((allocation) => {
+        if (allocation.allocationReference !== allocationReference) return allocation;
+        return {
+          ...allocation,
+          otherTaxFamilyApplicableSlcspPremiumDollars: allocation.otherTaxFamilyApplicableSlcspPremiumDollars.map((amount, index) =>
+            index === monthIndex ? value : amount,
+          ),
+        };
+      }),
+    }));
+  }
+
   async function saveAdjudication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedClaimId || !sourceReady) return;
-    const built = buildPhase6PtcReviewAdjudication(form);
+    const built = buildPhase6PtcReviewAdjudication(form, allocationSources);
     if (!built.success) {
       setFormErrors(built.errors);
       setNotice('');
@@ -280,8 +478,7 @@ export function Phase6PtcAdjudication() {
     }
   }
 
-  const unsupportedCase = form.sharedPolicyAllocationPresent
-    || form.alternativeCalculationForYearOfMarriageElected
+  const unsupportedCase = form.alternativeCalculationForYearOfMarriageElected
     || form.healthReimbursementArrangementPresent
     || form.selfEmployedHealthInsuranceDeductionClaimed
     || form.nonLawfullyPresentCoveredIndividual;
@@ -362,7 +559,7 @@ export function Phase6PtcAdjudication() {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="phase6-filing-status" className="text-sm font-medium">Filing status</label>
-                <select id="phase6-filing-status" className={controlClassName()} value={form.filingStatus} onChange={(event) => updateForm('filingStatus', event.currentTarget.value as Phase6PtcAdjudicationFormState['filingStatus'])}>
+                <select id="phase6-filing-status" className={controlClassName()} value={form.filingStatus} onChange={(event) => updateFilingStatus(event.currentTarget.value as Phase6PtcAdjudicationFormState['filingStatus'])}>
                   <option value="">Choose status</option>
                   <option value="single">Single</option>
                   <option value="married_jointly">Married filing jointly</option>
@@ -456,16 +653,175 @@ export function Phase6PtcAdjudication() {
               <CheckField id="phase6-coverage-verified" checked={form.coverageEligibilityAndPremiumPaymentVerified} label="I reviewed qualified-plan coverage, monthly coverage, minimum-essential-coverage, employer/Medicaid eligibility, and premium-payment requirements." onChange={(value) => updateForm('coverageEligibilityAndPremiumPaymentVerified', value)} />
             </div>
             <div className="max-w-2xl space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="phase6-shared-policy">Does a policy require allocation between different tax families?</label>
-              <select id="phase6-shared-policy" className={controlClassName()} value={form.sharedPolicyAllocationPresent ? 'yes' : 'no'} onChange={(event) => updateForm('sharedPolicyAllocationPresent', event.currentTarget.value === 'yes')}>
+              <label className="text-sm font-medium" htmlFor="phase6-shared-policy">Does a policy require allocation under Form 8962 Part IV?</label>
+              <select id="phase6-shared-policy" className={controlClassName()} value={form.sharedPolicyAllocationPresent ? 'yes' : 'no'} onChange={(event) => updateSharedPolicyAllocationPresent(event.currentTarget.value === 'yes')}>
                 <option value="no">No shared-policy allocation</option>
                 <option value="yes">Yes, allocation is required</option>
               </select>
             </div>
             {form.sharedPolicyAllocationPresent ? (
-              <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-                This ledger cannot yet bind a shared-policy allocation to its exact Form 1095-A policy source. Clear this case from the current review path; it cannot be recorded here.
-              </p>
+              <div className="space-y-4 rounded-lg border border-border p-3">
+                <p className="text-sm text-muted-foreground">
+                  Each Part IV row must identify one active Form 1095-A statement and an inclusive month range. Columns A, B, and C for those months are copied from that statement; review the other tax family’s SLCSP separately when Situation 3 applies.
+                </p>
+                {allocationSourceOptions.length === 0 ? (
+                  <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+                    No active Form 1095-A statement with a reviewed policy-number fingerprint is available for allocation. The reviewer cannot save a shared-policy finding until that source is current and reviewed.
+                  </p>
+                ) : null}
+                <CheckField
+                  id="phase6-shared-policy-facts-verified"
+                  checked={form.sharedPolicyAllocationFactsVerified}
+                  label="I independently reviewed the applicable Form 8962 situation, the tax-family facts, and the allocation method for every row."
+                  onChange={(value) => updateForm('sharedPolicyAllocationFactsVerified', value)}
+                />
+                <div className="space-y-4">
+                  {form.sharedPolicyAllocations.map((allocation, allocationIndex) => {
+                    const selectedSource = allocationSourceOptions.find(
+                      (source) => source.statementRecordKey === allocation.policyStatementRecordKey,
+                    );
+                    const basisOptions = allocationBasesForSituation(allocation.allocationSituation);
+                    const firstMonth = Number(allocation.firstMonth);
+                    const lastMonth = Number(allocation.lastMonth);
+
+                    return (
+                      <fieldset key={allocation.allocationReference} className="space-y-4 rounded-lg border border-border p-3">
+                        <legend className="px-1 text-sm font-semibold">Part IV allocation {allocationIndex + 1}</legend>
+                        <div className="grid gap-3 md:grid-cols-2">
+                          <div className="space-y-1.5">
+                            <label className="text-sm font-medium" htmlFor={`phase6-allocation-source-${allocation.allocationReference}`}>Active Form 1095-A statement</label>
+                            <select
+                              id={`phase6-allocation-source-${allocation.allocationReference}`}
+                              className={controlClassName()}
+                              value={allocation.policyStatementRecordKey}
+                              onChange={(event) => updateAllocation(allocation.allocationReference, { policyStatementRecordKey: event.currentTarget.value })}
+                            >
+                              <option value="">Choose reviewed statement</option>
+                              {allocationSourceOptions.map((source) => (
+                                <option key={source.statementRecordKey} value={source.statementRecordKey}>{source.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-sm font-medium" htmlFor={`phase6-allocation-situation-${allocation.allocationReference}`}>Allocation situation</label>
+                            <select
+                              id={`phase6-allocation-situation-${allocation.allocationReference}`}
+                              className={controlClassName()}
+                              value={allocation.allocationSituation}
+                              onChange={(event) => updateAllocationSituation(allocation.allocationReference, event.currentTarget.value as Phase6PtcAllocationSituation)}
+                            >
+                              {allocationSituationsForFilingStatus(form.filingStatus).map((situation) => (
+                                <option key={situation.value} value={situation.value}>{situation.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-sm font-medium" htmlFor={`phase6-allocation-basis-${allocation.allocationReference}`}>Allocation method</label>
+                            <select
+                              id={`phase6-allocation-basis-${allocation.allocationReference}`}
+                              className={controlClassName()}
+                              value={allocation.allocationBasis}
+                              onChange={(event) => updateAllocationBasis(allocation.allocationReference, event.currentTarget.value as Phase6PtcAllocationBasis)}
+                            >
+                              {basisOptions.map((basis) => (
+                                <option key={basis.value} value={basis.value}>{basis.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                              <label className="text-sm font-medium" htmlFor={`phase6-allocation-first-${allocation.allocationReference}`}>First month</label>
+                              <Input id={`phase6-allocation-first-${allocation.allocationReference}`} type="text" inputMode="numeric" pattern="(?:[1-9]|1[0-2])" value={allocation.firstMonth} onChange={(event) => updateAllocation(allocation.allocationReference, { firstMonth: event.currentTarget.value })} />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label className="text-sm font-medium" htmlFor={`phase6-allocation-last-${allocation.allocationReference}`}>Last month</label>
+                              <Input id={`phase6-allocation-last-${allocation.allocationReference}`} type="text" inputMode="numeric" pattern="(?:[1-9]|1[0-2])" value={allocation.lastMonth} onChange={(event) => updateAllocation(allocation.allocationReference, { lastMonth: event.currentTarget.value })} />
+                            </div>
+                          </div>
+                        </div>
+
+                        {allocation.allocationBasis === 'agreed' ? (
+                          <div className="max-w-sm space-y-1.5">
+                            <label className="text-sm font-medium" htmlFor={`phase6-allocation-percent-${allocation.allocationReference}`}>Agreed share allocated to this tax family (%)</label>
+                            <Input id={`phase6-allocation-percent-${allocation.allocationReference}`} type="text" inputMode="numeric" pattern="(?:100|[0-9]{1,2})" value={allocation.allocationPercentage} onChange={(event) => updateAllocation(allocation.allocationReference, { allocationPercentage: event.currentTarget.value })} placeholder="0–100" />
+                          </div>
+                        ) : null}
+
+                        {allocation.allocationBasis === 'proportional_enrolled_individuals' ? (
+                          <div className="grid gap-3 md:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <label className="text-sm font-medium" htmlFor={`phase6-allocation-family-count-${allocation.allocationReference}`}>Enrolled people in this tax family</label>
+                              <Input id={`phase6-allocation-family-count-${allocation.allocationReference}`} type="text" inputMode="numeric" pattern="[0-9]+" value={allocation.coveredIndividualsInTaxFamily} onChange={(event) => updateAllocation(allocation.allocationReference, { coveredIndividualsInTaxFamily: event.currentTarget.value })} />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label className="text-sm font-medium" htmlFor={`phase6-allocation-total-count-${allocation.allocationReference}`}>Total people enrolled in the policy</label>
+                              <Input id={`phase6-allocation-total-count-${allocation.allocationReference}`} type="text" inputMode="numeric" pattern="[0-9]+" value={allocation.totalEnrolledIndividuals} onChange={(event) => updateAllocation(allocation.allocationReference, { totalEnrolledIndividuals: event.currentTarget.value })} />
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {allocation.allocationSituation === 'two_tax_families_situation_3' ? (
+                          <div className="space-y-2">
+                            <p className="text-sm font-medium">Other tax family’s applicable SLCSP for allocated months</p>
+                            <p className="text-xs text-muted-foreground">Enter the separately reviewed monthly amount from the Form 8962 Part IV instructions. This value is not on the selected Form 1095-A and remains a reviewer finding.</p>
+                            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                              {monthNames.map((monthName, monthIndex) => (
+                                monthIndex + 1 >= firstMonth && monthIndex + 1 <= lastMonth ? (
+                                  <div key={monthName} className="space-y-1">
+                                    <label className="text-xs font-medium" htmlFor={`phase6-allocation-slscp-${allocation.allocationReference}-${monthIndex + 1}`}>{monthName}</label>
+                                    <Input
+                                      id={`phase6-allocation-slscp-${allocation.allocationReference}-${monthIndex + 1}`}
+                                      type="text"
+                                      inputMode="numeric"
+                                      pattern="[0-9]+"
+                                      value={allocation.otherTaxFamilyApplicableSlcspPremiumDollars[monthIndex] ?? ''}
+                                      onChange={(event) => updateOtherFamilySlcsp(allocation.allocationReference, monthIndex, event.currentTarget.value)}
+                                      placeholder="Whole dollars"
+                                    />
+                                  </div>
+                                ) : null
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {selectedSource ? (
+                          <div className="overflow-x-auto rounded-md border border-border">
+                            <table className="w-full min-w-[520px] border-collapse text-xs">
+                              <caption className="sr-only">Selected Form 1095-A source amounts for allocation {allocationIndex + 1}</caption>
+                              <thead className="bg-muted/50 text-left"><tr><th scope="col" className="p-2">Month</th><th scope="col" className="p-2">Column A · enrollment premiums</th><th scope="col" className="p-2">Column B · SLCSP</th><th scope="col" className="p-2">Column C · advance PTC</th></tr></thead>
+                              <tbody>
+                                {selectedSource.monthlyAmounts.map((sourceMonth, sourceIndex) => (
+                                  sourceMonth.month >= firstMonth && sourceMonth.month <= lastMonth ? (
+                                    <tr key={sourceMonth.month} className="border-t border-border">
+                                      <th scope="row" className="p-2 font-medium">{monthNames[sourceIndex]}</th>
+                                      <td className="p-2">{sourceMonth.columnAEnrollmentPremiumDollars ?? 'Not reported'}</td>
+                                      <td className="p-2">{sourceMonth.columnBSLCSPPremiumDollars ?? 'Not reported'}</td>
+                                      <td className="p-2">{sourceMonth.columnCAdvancePremiumTaxCreditDollars ?? 'Not reported'}</td>
+                                    </tr>
+                                  ) : null
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : null}
+                        <div className="flex justify-end">
+                          <Button type="button" variant="outline" onClick={() => removeAllocation(allocation.allocationReference)}>Remove allocation</Button>
+                        </div>
+                      </fieldset>
+                    );
+                  })}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={allocationSourceOptions.length === 0 || form.sharedPolicyAllocations.length >= 4}
+                  onClick={() => setForm((current) => ({
+                    ...current,
+                    sharedPolicyAllocations: [...current.sharedPolicyAllocations, createAllocationForFilingStatus(current.filingStatus)],
+                  }))}
+                >Add another Part IV allocation</Button>
+              </div>
             ) : null}
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full min-w-[760px] border-collapse text-sm">

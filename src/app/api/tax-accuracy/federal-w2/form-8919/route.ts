@@ -11,7 +11,7 @@ import type { Database, Json } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
-const taxYearQuerySchema = z.object({ taxYear: z.coerce.number().int().refine((value) => value === 2025) });
+const taxYearQuerySchema = z.object({ taxYear: z.coerce.number().int().refine((value) => value === 2024 || value === 2025 || value === 2026) });
 
 type StoredForm8919Row = Database['public']['Tables']['tax_form_8919_recipient_facts']['Row'];
 
@@ -37,6 +37,7 @@ export const GET = withApiSecurity(
       .from('tax_form_8919_recipient_facts')
       .select('*')
       .eq('tax_profile_id', profile.taxProfileId)
+      .eq('tax_year', payload.taxYear)
       .order('recipient');
     if (error) throw error;
 
@@ -45,7 +46,7 @@ export const GET = withApiSecurity(
       .filter((record): record is FederalForm8919RecipientFacts => record !== null);
     return NextResponse.json(
       {
-        taxYear: 2025,
+        taxYear: payload.taxYear,
         records,
         factIdsByRecipient: Object.fromEntries(rows.map((row) => [row.recipient, row.id])),
         invalidPersistedRecordCount: rows.length - records.length,
@@ -72,7 +73,7 @@ export const POST = withApiSecurity(
     const savedRows = (data ?? []) as Array<{ readonly id: string; readonly recipient: string }>;
     return NextResponse.json(
       {
-        taxYear: 2025,
+        taxYear: payload.taxYear,
         records: data ?? [],
         factIdsByRecipient: Object.fromEntries(savedRows.map((row) => [row.recipient, row.id])),
         savedRecipientCount: data?.length ?? 0,

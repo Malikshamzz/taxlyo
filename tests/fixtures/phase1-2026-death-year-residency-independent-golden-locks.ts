@@ -1,7 +1,7 @@
 import { deepFreeze } from '@/engines/tax/accuracy/integrity';
 
 const REGULATION_AUTHORITY = {
-  id: 'irs.td-9803.2017.qualifying-child-residency-regulation',
+  id: 'irs.reg-137604-07.proposed-qualifying-child-rules',
   snapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50',
   snapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
   locatorIncludes: 'birth/death',
@@ -83,9 +83,9 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
 ];
 
 const LOCK_FINGERPRINTS: Readonly<Record<string, string>> = {
-  'PH1-GOLD-2026-DEATH-ALIVE-PERIOD-92-OF-183-001': 'fnv1a-32:06d7bebb',
-  'PH1-GOLD-2026-DEATH-ALIVE-PERIOD-91-OF-183-002': 'fnv1a-32:1818d874',
-  'PH1-GOLD-2026-DEATH-CONTRADICTORY-LIVENESS-003': 'fnv1a-32:824ef359',
+  'PH1-GOLD-2026-DEATH-ALIVE-PERIOD-92-OF-183-001': 'fnv1a-32:a20b4739',
+  'PH1-GOLD-2026-DEATH-ALIVE-PERIOD-91-OF-183-002': 'fnv1a-32:813d6b34',
+  'PH1-GOLD-2026-DEATH-CONTRADICTORY-LIVENESS-003': 'fnv1a-32:7d15ccd3',
 };
 
 export const PHASE1_2026_DEATH_YEAR_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS: readonly Phase1DeathYearResidencyIndependentGoldenLock[] = deepFreeze(

@@ -13,6 +13,7 @@ export const runtime = "nodejs";
 
 const exportReportSchema = z.object({
   format: z.enum(["pdf", "json"]).default("pdf"),
+  taxYear: z.enum(["2024", "2025", "2026"]).default("2026"),
   report_type: z
     .enum(["annual_summary", "quarterly", "deduction", "business_health", "audit_risk", "comparison"])
     .default("annual_summary"),
@@ -35,7 +36,7 @@ export const GET = withApiSecurity(
       throw new ValidationError("Authenticated user context was not available.");
     }
 
-    const profile = await loadFullProfile(supabase, user.id, 2026);
+    const profile = await loadFullProfile(supabase, user.id, Number(payload.taxYear));
     const taxProfile = getTaxProfileFromIntelligenceProfile(profile);
     const bundle = buildEnterpriseReportBundle(taxProfile, payload.report_type);
     const fileBase = `taxlayer-${bundle.reportType}-${bundle.compliance.taxYear}`;

@@ -4,6 +4,8 @@ These PDFs were retained from the canonical IRS URLs; the authority records carr
 
 | Snapshot | Canonical IRS URL | SHA-256 |
 | --- | --- | --- |
+| `f1040es--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f1040es--2025.pdf> | `a6e94741c8fc559a668e3d73c5b2680132ad1f54d233782e2af7f2325905cfb7` |
+| `f1040--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f1040--2025.pdf> | `3d31c226df0d189ced80e039d01cf0f8820c1019681a0f0ca6264de277b7e982` |
 | `i1040sd--2025.pdf` | <https://www.irs.gov/pub/irs-prior/i1040sd--2025.pdf> | `650643a686378b7573e4f4476ee4e7c9f9bab1384314dca32dc336f7b2276002` |
 | `i1040sc--2025.pdf` | <https://www.irs.gov/pub/irs-prior/i1040sc--2025.pdf> | `b5536db91498a450572e37078d7d5ee8fdc400e385d4fee3a26c230a33e399b6` |
 | `f1040sc--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f1040sc--2025.pdf> | `ddf401dbe060467d39f90ad2abf645df1de31512821a150dc68a3882bbf19716` |
@@ -35,6 +37,9 @@ These PDFs were retained from the canonical IRS URLs; the authority records carr
 | `f4952--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f4952--2025.pdf> | `5113c1669c7ca4ab49b3e6322c675e14f53d6053b49e59fea27677dbc210df03` |
 | `p550--2025.pdf` | <https://www.irs.gov/pub/irs-prior/p550--2025.pdf> | `83552968a07e63d1c81e5b4f311fc0e54728b5ff9654b5a0d2ba6292c5574317` |
 | `f1040s1a--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f1040s1a--2025.pdf> | `64f97b38ff4218e2f188fd55a8aab7043556687487c82bbefe0b6dd1a956ecd4` |
+| `f1040s1--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f1040s1--2025.pdf> | `8dafec719f6a4716c259a2bdaca546d9bb9e262d1eabef885fe116a7327458fa` |
+| `f1065sk1--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f1065sk1--2025.pdf> | `66098d4d48537ce2dac1f093d6351567957896e5843d8c524823b380068f6547` |
+| `i1065sk1--2025.pdf` | <https://www.irs.gov/pub/irs-prior/i1065sk1--2025.pdf> | `659063e0aaa36e445cc58409c164c3376054eeb05f9184ef142392942bf2cfbb` |
 | `n-25-69.pdf` | <https://www.irs.gov/pub/irs-drop/n-25-69.pdf> | `e405c12d18c8a23524fbc822b61ec32e7885ace7caf01c433d6dbd9a42c8caef` |
 | `f1040s8--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f1040s8--2025.pdf> | `6936462d67e2309d14a795aa0b88ef613cc6d79617431cfda3a2edf44aea52db` |
 | `i1040s8--2025.pdf` | <https://www.irs.gov/pub/irs-prior/i1040s8--2025.pdf> | `bb9788cdf068f9d3a666b2fc351b6bd963e1e848f295d0d01df63848628e1794` |
@@ -48,3 +53,11 @@ These PDFs were retained from the canonical IRS URLs; the authority records carr
 | `f1095a--2025.pdf` | <https://www.irs.gov/pub/irs-prior/f1095a--2025.pdf> | `df83be599d3bdcda826862aa5125868c2f481191a53c8417ed5fba91eccc7473` |
 | `i1095a--2025.pdf` | <https://www.irs.gov/pub/irs-prior/i1095a--2025.pdf> | `6bc30a974c86df473721922f8baa47689b1327f90be5b542f9fc6c9e70213f99` |
 | `irb24-45.pdf` | <https://www.irs.gov/pub/irs-irbs/irb24-45.pdf> | `fdf2fd0c5cdc2ac067bb3cf2de99c7f637e10e6db7c84f157479b02ceac4f304` |
+
+The retained 2025 Form 1040-ES provides the calendar-year estimated-tax installment dates used by the reference schedule. It does not establish a taxpayer's amount due, payment history, safe-harbor eligibility, or any special due-date exception.
+
+The retained 2025 Form 1040 instructions and Schedule 1-A also back the independent Phase 2 business-tip worksheet locks. The locks reproduce the IRS multiple-business examples 1–3, including the per-business lesser-of calculation and line 5 aggregate. They are arithmetic evidence only; source sufficiency, qualified-tip eligibility, other Schedule 1-A limitations, and Form 1040 reconciliation remain separate review gates.
+
+The retained 2025 Schedule 1 form and Schedule SE form/instructions support the Schedule F line 34 to Schedule 1 line 6 map, Schedule SE line 1a farm-income carry, and line 1b CRP exclusion. Source scope and the taxpayer's optional-method election still require explicit evidence.
+
+The retained final Schedule K-1 and partner instructions support the 2025 box 14 code A/B/C and box 20 code AQ transcription contract and source-bound farm partnership inventory only. The owner/reviewer evidence ledger now records exact CRP payment dates, amounts, recipient attribution, and Social Security retirement/disability status at receipt, with private source-page links and independent transcription digests. A matching event ledger does not reconcile its amounts to Schedule F line 4b or K-1 box 20 code AQ and does not calculate Schedule SE line 1b. Partner-level adjustments and loss limits remain unresolved; a source match cannot prove that no K-1 was omitted.

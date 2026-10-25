@@ -30,6 +30,15 @@ const rrtaMigration = readFileSync(
   ),
   'utf8',
 );
+const tipReportingMigration = readFileSync(
+  path.join(
+    repoRoot,
+    'supabase',
+    'migrations',
+    '20261024140000_phase2_w2_2026_tip_reporting.sql',
+  ),
+  'utf8',
+);
 
 describe('Phase 2 W-2 RPC security hardening', () => {
   it('leaves the definer writer callable only by authenticated users', () => {
@@ -75,5 +84,23 @@ describe('Phase 2 W-2 RPC security hardening', () => {
     expect(rrtaMigration).toContain(') TO authenticated;');
     expect(rrtaMigration).toContain("'box14_rrta_compensation_cents'");
     expect(rrtaMigration).toContain("'box14_additional_medicare_tax_withheld_cents'");
+  });
+
+  it('persists 2026 code TP and occupation codes without backfills and keeps the writer owner/year scoped', () => {
+    expect(tipReportingMigration).toContain('ADD COLUMN box12_code_tp_tips_cents bigint');
+    expect(tipReportingMigration).toContain('ADD COLUMN box14b_tipped_occupation_codes jsonb');
+    expect(tipReportingMigration).not.toMatch(/box12_code_tp_tips_cents\s+bigint\s+NOT NULL/i);
+    expect(tipReportingMigration).not.toMatch(/box12_code_tp_tips_cents\s+DEFAULT\s+0/i);
+    expect(tipReportingMigration).toContain('jsonb_array_length(p_codes) > 2');
+    expect(tipReportingMigration).toContain("(entry.value #>> '{}') !~ '^[0-9]{3}$'");
+    expect(tipReportingMigration).toContain('CREATE OR REPLACE FUNCTION public.save_tax_w2_record_with_2026_tip_reporting(');
+    expect(tipReportingMigration).toContain('public.can_access_tax_profile(p_tax_profile_id)');
+    expect(tipReportingMigration).toContain('IF v_tax_year <> 2026');
+    expect(tipReportingMigration).toContain('REVOKE ALL ON FUNCTION public.save_tax_w2_record_with_2026_tip_reporting(');
+    expect(tipReportingMigration).toContain(') FROM service_role;');
+    expect(tipReportingMigration).toContain(') TO authenticated;');
+    expect(tipReportingMigration).toContain("'box12_code_tp_tips_cents'");
+    expect(tipReportingMigration).toContain("'box14b_tipped_occupation_codes'");
+    expect(tipReportingMigration).toContain('NEW.tax_year <> 2026');
   });
 });

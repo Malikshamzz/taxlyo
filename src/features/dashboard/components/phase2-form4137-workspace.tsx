@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { form4137DecemberReportingDeadline } from '@/features/dashboard/utils/form4137-deadline';
+import { Phase2Form4137SourceLinks } from '@/features/dashboard/components/phase2-form4137-source-links';
 import {
   saveFederalForm4137FactsSchema,
   storedFederalForm4137RecipientFactsSchema,
@@ -45,6 +47,7 @@ interface RecipientDraft {
 interface WorkspaceResponse {
   readonly taxYear: number;
   readonly records: readonly unknown[];
+  readonly factRecordIds: Partial<Record<Recipient, string>>;
   readonly employers: readonly EmployerCoverage[];
 }
 
@@ -156,7 +159,7 @@ function toBoolean(value: YesNo, label: string): boolean {
 
 function recordsFromDrafts(
   drafts: readonly RecipientDraft[],
-  taxYear: 2024 | 2025,
+  taxYear: 2024 | 2025 | 2026,
 ): readonly FederalForm4137RecipientFactsBody[] {
   return drafts.map((recipient) => ({
     recipient: recipient.recipient,
@@ -170,19 +173,20 @@ function recordsFromDrafts(
         dollarsToCents(amount, `${employer.employerId} ${MONTHS[month]} tips reported in ${taxYear}`)),
       tipsReportedFromPriorYearDecemberByDeadlineCents: dollarsToCents(
         employer.tipsReportedFromPriorYearDecemberByDeadlineDollars,
-        `${employer.employerId} December ${taxYear - 1} tips reported by January 10, ${taxYear}`,
+        `${employer.employerId} December ${taxYear - 1} tips reported by ${form4137DecemberReportingDeadline(taxYear - 1)}`,
       ),
       tipsReportedTimelyByFollowingTaxYearDeadlineCents: dollarsToCents(
         employer.tipsReportedTimelyByFollowingTaxYearDeadlineDollars,
         `${employer.employerId} December ${taxYear} tips reported by the following-year deadline`,
       ),
       qualifiedUnreportedTipsCents: taxYear === 2025
+        || taxYear === 2026
         ? dollarsToCents(employer.qualifiedUnreportedTipsDollars, `${employer.employerId} qualified unreported tips`)
         : 0,
-      tippedOccupationIsListed: taxYear === 2025
+      tippedOccupationIsListed: taxYear === 2025 || taxYear === 2026
         ? toBoolean(employer.tippedOccupationIsListed, `${employer.employerId} listed occupation`)
         : false,
-      tradeOrBusinessIsNotSpecifiedServiceBusiness: taxYear === 2025
+      tradeOrBusinessIsNotSpecifiedServiceBusiness: taxYear === 2025 || taxYear === 2026
         ? toBoolean(employer.tradeOrBusinessIsNotSpecifiedServiceBusiness, `${employer.employerId} business classification`)
         : false,
       supportingStatementAvailable: toBoolean(employer.supportingStatementAvailable, `${employer.employerId} supporting records`),
@@ -199,7 +203,7 @@ function recordsFromDrafts(
   }));
 }
 
-async function readWorkspace(taxYear: 2024 | 2025): Promise<WorkspaceResponse> {
+async function readWorkspace(taxYear: 2024 | 2025 | 2026): Promise<WorkspaceResponse> {
   const response = await fetch(`/api/tax-accuracy/federal-w2/form-4137?taxYear=${taxYear}`, { cache: 'no-store' });
   const payload = await response.json() as WorkspaceResponse & { error?: string | { message?: string } };
   if (!response.ok) {
@@ -209,13 +213,24 @@ async function readWorkspace(taxYear: 2024 | 2025): Promise<WorkspaceResponse> {
   if (payload.taxYear !== taxYear || !Array.isArray(payload.records) || !Array.isArray(payload.employers)) {
     throw new Error(`The ${taxYear} Form 4137 response had an invalid shape.`);
   }
+  if (payload.factRecordIds === null || typeof payload.factRecordIds !== 'object' || Array.isArray(payload.factRecordIds)) {
+    throw new Error('The Form 4137 recipient fact identity map has an invalid shape.');
+  }
+  const factRecordIds: Partial<Record<Recipient, string>> = {};
+  for (const [recipient, id] of Object.entries(payload.factRecordIds as Record<string, unknown>)) {
+    if ((recipient !== 'primary' && recipient !== 'spouse') || typeof id !== 'string'
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      throw new Error('The Form 4137 recipient fact identity map has an invalid row identity.');
+    }
+    factRecordIds[recipient] = id;
+  }
   for (const employer of payload.employers) {
     if ((employer.recipient !== 'primary' && employer.recipient !== 'spouse')
       || typeof employer.employerId !== 'string' || employer.employerId.length === 0) {
       throw new Error('The saved W-2 employer list has an invalid shape.');
     }
   }
-  return payload;
+  return { ...payload, factRecordIds };
 }
 
 function moneyInput(
@@ -264,8 +279,9 @@ function triStateInput(
   );
 }
 
-export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 2025 }) {
+export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 2025 | 2026 }) {
   const [coverage, setCoverage] = useState<readonly EmployerCoverage[]>([]);
+  const [factRecordIds, setFactRecordIds] = useState<Partial<Record<Recipient, string>>>({});
   const [drafts, setDrafts] = useState<readonly RecipientDraft[]>([]);
   const [staleEmployers, setStaleEmployers] = useState<readonly string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -273,12 +289,18 @@ export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 
   const [attested, setAttested] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const priorYearDecemberDeadline = form4137DecemberReportingDeadline(taxYear - 1);
+  const followingYearDecemberDeadline = form4137DecemberReportingDeadline(taxYear);
+  const form4137SourceUrl = taxYear === 2026
+    ? 'https://www.irs.gov/pub/irs-dft/f4137--dft.pdf'
+    : `https://www.irs.gov/pub/irs-prior/f4137--${taxYear}.pdf`;
 
   async function load() {
     const payload = await readWorkspace(taxYear);
     const storedRecords = parseStoredRecords(payload.records);
     const next = buildDrafts(payload.employers, storedRecords);
     setCoverage(payload.employers);
+    setFactRecordIds(payload.factRecordIds);
     setDrafts(next.drafts);
     setStaleEmployers(next.staleEmployers);
   }
@@ -295,6 +317,7 @@ export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 
         const storedRecords = parseStoredRecords(payload.records);
         const next = buildDrafts(payload.employers, storedRecords);
         setCoverage(payload.employers);
+        setFactRecordIds(payload.factRecordIds);
         setDrafts(next.drafts);
         setStaleEmployers(next.staleEmployers);
       }).catch((cause: unknown) => {
@@ -396,9 +419,17 @@ export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 
         <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
           <p className="font-medium">A saved answer is not verified.</p>
           <p className="mt-1 text-muted-foreground">
-            Tip amounts, answers, and source references are your reported claims. No verified facts or filing-ready result is produced here. Enter timely December {taxYear - 1} tips reported by January 10, {taxYear} in the prior-year field below; those amounts are included in both this year&apos;s received and reported totals. Enter timely December {taxYear} tips reported by {taxYear === 2024 ? 'January 10, 2025' : 'January 12, 2026'} in the following-year field; do not include those in this year&apos;s Form 4137.
+            Tip amounts, answers, and source references are your reported claims. No verified facts or filing-ready result is produced here. Enter timely December {taxYear - 1} tips reported by {priorYearDecemberDeadline} in the prior-year field below; those amounts are included in both this year&apos;s received and reported totals. Enter timely December {taxYear} tips reported by {followingYearDecemberDeadline} in the following-year field; do not include those in this year&apos;s Form 4137.
           </p>
         </div>
+        {taxYear === 2026 && (
+          <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+            <p className="font-medium">2026 draft-year review only</p>
+            <p className="mt-1 text-muted-foreground">
+              The IRS Form 4137 and Schedule 1-A are early-release drafts. Qualified-tip eligibility and the Schedule 1-A deduction are not calculated here. When W-2 box 7 or Form 4137 includes tips, the W-2 tax calculation remains blocked for review; no 2026 return amount is released.
+            </p>
+          </div>
+        )}
 
         {loading ? (
           <p role="status" className="text-sm text-muted-foreground">Loading your {taxYear} W-2 employers and saved tip facts…</p>
@@ -491,19 +522,19 @@ export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 
                           {moneyInput(
                             `${employerKey}-prior-year-tips`,
                             employer.tipsReportedFromPriorYearDecemberByDeadlineDollars,
-                            `December ${taxYear - 1} tips reported by January 10, ${taxYear}`,
+                            `December ${taxYear - 1} tips reported by ${priorYearDecemberDeadline}`,
                             (value) => updateEmployer(recipientDraft.recipient, employer.employerId, (row) => ({ ...row, tipsReportedFromPriorYearDecemberByDeadlineDollars: value })),
                           )}
                           {moneyInput(
                             `${employerKey}-next-year-tips`,
                             employer.tipsReportedTimelyByFollowingTaxYearDeadlineDollars,
-                            `December ${taxYear} tips reported by ${taxYear === 2024 ? 'January 10, 2025' : 'January 12, 2026'}`,
+                            `December ${taxYear} tips reported by ${followingYearDecemberDeadline}`,
                             (value) => updateEmployer(recipientDraft.recipient, employer.employerId, (row) => ({ ...row, tipsReportedTimelyByFollowingTaxYearDeadlineDollars: value })),
                           )}
-                          {taxYear === 2025 && moneyInput(
+                          {(taxYear === 2025 || taxYear === 2026) && moneyInput(
                             `${employerKey}-qualified-tips`,
                             employer.qualifiedUnreportedTipsDollars,
-                            'Qualified unreported tips claimed for Schedule 1-A',
+                            `Qualified unreported tips reported for ${taxYear === 2026 ? 'draft Schedule 1-A' : 'Schedule 1-A'} (not verified)`,
                             (value) => updateEmployer(recipientDraft.recipient, employer.employerId, (row) => ({ ...row, qualifiedUnreportedTipsDollars: value })),
                           )}
                           {moneyInput(
@@ -512,16 +543,16 @@ export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 
                             'Government tips subject to Medicare only',
                             (value) => updateEmployer(recipientDraft.recipient, employer.employerId, (row) => ({ ...row, medicareOnlyGovernmentTipsDollars: value })),
                           )}
-                          {taxYear === 2025 && triStateInput(
+                          {(taxYear === 2025 || taxYear === 2026) && triStateInput(
                             `${employerKey}-listed-occupation`,
                             employer.tippedOccupationIsListed,
-                            'Is the tipped occupation listed in the 2025 rules?',
+                            `Is the tipped occupation listed on the ${taxYear} qualified-tip list?`,
                             (value) => updateEmployer(recipientDraft.recipient, employer.employerId, (row) => ({ ...row, tippedOccupationIsListed: value })),
                           )}
-                          {taxYear === 2025 && triStateInput(
+                          {(taxYear === 2025 || taxYear === 2026) && triStateInput(
                             `${employerKey}-business-type`,
                             employer.tradeOrBusinessIsNotSpecifiedServiceBusiness,
-                            'Do your records show this is not a specified service business?',
+                            `Do your records show this is not a specified service business for ${taxYear}?`,
                             (value) => updateEmployer(recipientDraft.recipient, employer.employerId, (row) => ({ ...row, tradeOrBusinessIsNotSpecifiedServiceBusiness: value })),
                           )}
                           {triStateInput(
@@ -553,6 +584,20 @@ export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 
                     </details>
                   );
                 })}
+                {factRecordIds[recipientDraft.recipient] && (
+                  <Phase2Form4137SourceLinks
+                    recipientFactId={factRecordIds[recipientDraft.recipient]!}
+                    taxYear={taxYear}
+                    purpose="employer-identity"
+                  />
+                )}
+                {(taxYear === 2025 || taxYear === 2026) && factRecordIds[recipientDraft.recipient] && (
+                  <Phase2Form4137SourceLinks
+                    recipientFactId={factRecordIds[recipientDraft.recipient]!}
+                    taxYear={taxYear}
+                    purpose="qualified-tip"
+                  />
+                )}
               </section>
             ))}
             <label className="flex items-start gap-2 rounded-md border border-border p-3 text-sm">
@@ -573,7 +618,11 @@ export function Phase2Form4137Workspace({ taxYear }: { readonly taxYear: 2024 | 
             </div>
           </form>
         )}
-        <p className="text-xs text-muted-foreground">Form 4137 facts for {taxYear} remain taxpayer-reported and review-only. See the <a className="underline" href={`https://www.irs.gov/pub/irs-prior/f4137--${taxYear}.pdf`} target="_blank" rel="noreferrer">{taxYear} IRS Form 4137</a> and discuss uncertain facts with a qualified tax professional.</p>
+        <p className="text-xs text-muted-foreground">
+          Form 4137 facts for {taxYear} remain taxpayer-reported and review-only. See the <a className="underline" href={form4137SourceUrl} target="_blank" rel="noreferrer">{taxYear} {taxYear === 2026 ? 'draft IRS Form 4137' : 'IRS Form 4137'}</a>
+          {taxYear === 2026 && <> and the <a className="underline" href="https://www.irs.gov/pub/irs-dft/f1040s1a--dft.pdf" target="_blank" rel="noreferrer">2026 draft Schedule 1-A</a></>}.
+          {' '}Discuss uncertain facts with a qualified tax professional.
+        </p>
       </CardContent>
     </Card>
   );

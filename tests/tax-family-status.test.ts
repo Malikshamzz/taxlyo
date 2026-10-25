@@ -32,7 +32,8 @@ import { PHASE1_PARTIAL_LIFE_TEMPORARY_ABSENCE_LOCKS } from './fixtures/phase1-p
 import { PHASE1_HOSPITAL_TEMPORARY_ABSENCE_INDEPENDENT_GOLDEN_LOCKS } from './fixtures/phase1-hospital-temporary-absence-independent-golden-locks';
 import { PHASE1_HOSPITAL_DEATH_INDEPENDENT_GOLDEN_LOCKS } from './fixtures/phase1-hospital-death-independent-golden-locks';
 import { PHASE1_PLACEMENT_TEMPORARY_ABSENCE_INDEPENDENT_GOLDEN_LOCKS } from './fixtures/phase1-placement-temporary-absence-independent-golden-locks';
-import { PHASE1_2025_QUALIFYING_CHILD_AGE_INDEPENDENT_GOLDEN_LOCKS } from './fixtures/phase1-2025-qualifying-child-age-independent-golden-locks';
+import { PHASE1_DEATH_YEAR_PLACEMENT_INDEPENDENT_GOLDEN_LOCKS } from './fixtures/phase1-death-year-placement-independent-golden-locks';
+import { PHASE1_ALL_QUALIFYING_CHILD_AGE_INDEPENDENT_GOLDEN_LOCKS } from './fixtures/phase1-2024-2026-qualifying-child-age-independent-golden-locks';
 import { adaptPersistedFederalInputFacts } from '../src/services/tax-engine/persisted-federal-input-adapter';
 import type { TaxIntelligenceProfile } from '../src/types/profile.types';
 import {
@@ -132,7 +133,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
       expect(rule?.authorityIds).toContain('usc.26.2.filing-status-special-rules');
       expect(rule?.authorityIds).toContain('usc.26.152.dependents');
       expect(rule?.authorityIds).toContain('usc.26.7703.marital-status');
-      expect(rule?.authorityIds).toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+      expect(rule?.authorityIds).toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
     },
   );
 
@@ -258,8 +259,8 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
     expect(persistedReview.facts.household[0]?.qualifyingChildResidencyException).toBeNull();
   });
 
-  it.each(PHASE1_2025_QUALIFYING_CHILD_AGE_INDEPENDENT_GOLDEN_LOCKS)(
-    'replays independent 2025 qualifying-child age lock $id',
+  it.each(PHASE1_ALL_QUALIFYING_CHILD_AGE_INDEPENDENT_GOLDEN_LOCKS)(
+    'replays independent $taxYear qualifying-child age lock $id',
     (lock) => {
       expect(Object.isFrozen(lock)).toBe(true);
       expect(Object.isFrozen(lock.sourceAuthorities)).toBe(true);
@@ -273,9 +274,9 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
         expect(authority?.locator).toContain(source.locatorIncludes);
         expect(authority?.sourceSnapshotSha256).toBe(source.snapshotSha256);
         expect(authority?.immutableSnapshotRef).toBe(source.snapshotRef);
-        expect(getTaxAccuracyRule('federal.2025.dependents.qualifying-child')?.authorityIds)
+        expect(getTaxAccuracyRule(`federal.${lock.taxYear}.dependents.qualifying-child`)?.authorityIds)
           .toContain(source.id);
-        expect(getTaxAccuracyRule('federal.2025.dependents.qualifying-relative')?.authorityIds)
+        expect(getTaxAccuracyRule(`federal.${lock.taxYear}.dependents.qualifying-relative`)?.authorityIds)
           .toContain(source.id);
         expectRetainedTaxAuthorityMatchesSnapshot({
           id: source.id,
@@ -406,7 +407,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
     expect(checkResidency(2026, '2026-07-02', 92, true)).toBe('needs_review');
 
     const regulation = TAX_ACCURACY_AUTHORITIES.find((item) =>
-      item.id === 'irs.td-9803.2017.qualifying-child-residency-regulation');
+      item.id === 'irs.reg-137604-07.proposed-qualifying-child-rules');
     expect(regulation?.locator).toContain('birth/death');
     expectRetainedTaxAuthorityMatchesSnapshot({
       id: regulation!.id,
@@ -415,7 +416,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
       immutableSnapshotRef: regulation!.immutableSnapshotRef,
     });
     expect(getTaxAccuracyRule('federal.2026.dependents.qualifying-child')?.authorityIds)
-      .toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+      .toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
 
     const childDiedBeforeNineteenthBirthdayButFailsYearEndAge = resolveFederalFamilyStatus({
       ...baseFacts,
@@ -901,7 +902,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
 
       const rule = getTaxAccuracyRule(`federal.${lock.kidnappingYear}.dependents.qualifying-child-tests`);
       const childResidencyAuthority = lock.sourceAuthorities.find((source) => source.id.endsWith('.qualifying-child-residency'));
-      const regulationAuthority = lock.sourceAuthorities.find((source) => source.id === 'irs.td-9803.2017.qualifying-child-residency-regulation');
+      const regulationAuthority = lock.sourceAuthorities.find((source) => source.id === 'irs.reg-137604-07.proposed-qualifying-child-rules');
       expect(childResidencyAuthority).toBeDefined();
       expect(regulationAuthority).toBeDefined();
       expect(rule?.authorityIds).toContain(childResidencyAuthority!.id);
@@ -922,12 +923,12 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
     const childRule = getTaxAccuracyRule('federal.2026.dependents.qualifying-child-tests');
     const relativeRule = getTaxAccuracyRule('federal.2026.dependents.qualifying-relative');
     expect(childRule?.authorityIds).toContain('usc.26.152.dependents');
-    expect(childRule?.authorityIds).toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+    expect(childRule?.authorityIds).toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
     expect(childRule?.authorityIds).toContain('irs.pub-501.2024.qualifying-child-residency');
     expect(childRule?.authorityIds).toContain('irs.pub-501.2025.qualifying-child-residency');
     expect(relativeRule?.authorityIds).toContain('irs.pub-501.2024.qualifying-relative-kidnapping');
     expect(relativeRule?.authorityIds).toContain('irs.pub-501.2025.qualifying-relative-kidnapping');
-    expect(relativeRule?.authorityIds).toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+    expect(relativeRule?.authorityIds).toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
     expect(TAX_ACCURACY_AUTHORITIES.some((authority) => authority.id.startsWith('irs.pub-501.2026.'))).toBe(false);
 
     for (const lock of PHASE1_2026_KIDNAPPING_CARRYOVER_INDEPENDENT_GOLDEN_LOCKS) {
@@ -988,15 +989,15 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
       if (lock.kidnappingYear === 2026) {
         expect(lock.sourceAuthorities.map((source) => source.id)).toContain('usc.26.152.dependents');
         expect(lock.sourceAuthorities.map((source) => source.id))
-          .toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+          .toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
         const eventYearRule = getTaxAccuracyRule('federal.2026.dependents.qualifying-child-tests');
         expect(eventYearRule?.authorityIds).toContain('usc.26.152.dependents');
         expect(eventYearRule?.authorityIds)
-          .toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+          .toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
         if (lock.expected.classification === 'qualifying_relative') {
           expect(relativeRule?.authorityIds).toContain('usc.26.152.dependents');
           expect(relativeRule?.authorityIds)
-            .toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+            .toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
         }
       }
       const eventYearRelativeSource = lock.sourceAuthorities.find((source) => source.id.includes('qualifying-relative-kidnapping'));
@@ -1162,7 +1163,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
       });
       const relativeRule = getTaxAccuracyRule(`federal.${taxYear}.dependents.qualifying-relative`);
       expect(relativeRule?.authorityIds).toContain(authorityId);
-      expect(relativeRule?.authorityIds).toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+      expect(relativeRule?.authorityIds).toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
       expect(relativeRule?.version).toBe(`${taxYear}.3.0`);
       expect(relativeRule?.implementation.formulaId)
         .toBe('qualifying-relative-tests-v3-reviewed-kidnapping-exception-death-determination-cutoff');
@@ -1171,7 +1172,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
     const rule2026Relative = getTaxAccuracyRule('federal.2026.dependents.qualifying-relative');
     expect(rule2026Relative?.authorityIds).toContain('irs.pub-501.2024.qualifying-relative-kidnapping');
     expect(rule2026Relative?.authorityIds).toContain('irs.pub-501.2025.qualifying-relative-kidnapping');
-    expect(rule2026Relative?.authorityIds).toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+    expect(rule2026Relative?.authorityIds).toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
     expect(rule2026Relative?.authorityIds).toContain('usc.26.152.dependents');
     expect(rule2026Relative?.implementation.formulaId)
       .toBe('qualifying-relative-tests-v5-reviewed-kidnapping-carryover-event-year-death-determination-cutoff');
@@ -1428,7 +1429,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
       expect(rule?.authorityIds).toContain('usc.26.7703.marital-status');
       expect(rule?.authorityIds).toContain('usc.26.7703.marital-status-2026');
       expect(rule?.authorityIds).toContain('usc.26.152.dependents');
-      expect(rule?.authorityIds).toContain('irs.td-9803.2017.qualifying-child-residency-regulation');
+      expect(rule?.authorityIds).toContain('irs.reg-137604-07.proposed-qualifying-child-rules');
       expect(rule?.authorityIds).not.toContain('irs.pub-501.2026.kidnapped-child-filing-status');
       expect(rule?.version).toBe('2026.12.0');
     }
@@ -1444,11 +1445,13 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
   it('applies the required post-birth hospital-stay residency rule without double-counting nights', () => {
     const baseFacts = scenario('FED-FAM-031').facts;
     const residencyRegulationAuthority = TAX_ACCURACY_AUTHORITIES.find((item) => (
-      item.id === 'irs.td-9803.2017.qualifying-child-residency-regulation'
+      item.id === 'irs.reg-137604-07.proposed-qualifying-child-rules'
     ));
     expect(residencyRegulationAuthority?.locator).toContain('1.152-4(c)(1)–(3)');
     expect(residencyRegulationAuthority?.locator).toContain('(d)(1)–(2)');
-    expect(residencyRegulationAuthority?.locator).toContain('after publication on January 19, 2017');
+    expect(residencyRegulationAuthority?.kind).toBe('proposed_regulation');
+    expect(residencyRegulationAuthority?.locator).toContain('not a final regulation');
+    expect(residencyRegulationAuthority?.locator).toContain('any open taxable year');
     expectRetainedTaxAuthorityMatchesSnapshot({
       id: residencyRegulationAuthority!.id,
       sourceEvidenceStatus: 'verified_snapshot',
@@ -1482,12 +1485,12 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
       const baseTestsRule = getTaxAccuracyRule(`federal.${taxYear}.dependents.qualifying-child-tests`);
       expect(baseTestsRule?.authorityIds).toContain(authorityId);
       expect(baseTestsRule?.implementation.formulaId)
-        .toBe('qualifying-child-tests-v14-reviewed-partial-life-temporary-absence-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-death-determination-cutoff');
-      expect(baseTestsRule?.version).toBe(`${taxYear}.9.0`);
+        .toBe('qualifying-child-tests-v15-reviewed-partial-life-temporary-absence-placement-temporary-absence-hospital-temporary-absence-death-death-placement-intersection-kidnapping-death-determination-cutoff');
+      expect(baseTestsRule?.version).toBe(`${taxYear}.10.0`);
       const finalEntitlementRule = getTaxAccuracyRule(`federal.${taxYear}.dependents.qualifying-child`);
       expect(finalEntitlementRule?.implementation.formulaId)
-        .toBe('qualifying-child-entitlement-v14-reviewed-partial-life-temporary-absence-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-death-determination-cutoff');
-      expect(finalEntitlementRule?.version).toBe(`${taxYear}.9.0`);
+        .toBe('qualifying-child-entitlement-v15-reviewed-partial-life-temporary-absence-placement-temporary-absence-hospital-temporary-absence-death-death-placement-intersection-kidnapping-death-determination-cutoff');
+      expect(finalEntitlementRule?.version).toBe(`${taxYear}.10.0`);
       expect(finalEntitlementRule?.dependencies).toContain(`federal.${taxYear}.dependents.qualifying-child-tests`);
       expect(finalEntitlementRule?.dependencies).toContain(`federal.${taxYear}.dependents.qualifying-child-tiebreaker`);
       expect(getTaxAccuracyRule(`federal.${taxYear}.filing.head-of-household`)).toMatchObject({
@@ -1541,12 +1544,12 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
       expect(checkHospitalResidency(84, { residencyNightsWithTaxpayer: 1 })?.classification).toBe('needs_review');
     }
     expect(getTaxAccuracyRule('federal.2026.dependents.qualifying-child-tests')).toMatchObject({
-      version: '2026.12.0',
-      implementation: { formulaId: 'qualifying-child-tests-v16-reviewed-partial-life-temporary-absence-kidnapping-carryover-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-event-year-death-determination-cutoff' },
+      version: '2026.13.0',
+      implementation: { formulaId: 'qualifying-child-tests-v17-reviewed-partial-life-temporary-absence-kidnapping-carryover-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-event-year-death-placement-intersection-death-determination-cutoff' },
     });
     expect(getTaxAccuracyRule('federal.2026.dependents.qualifying-child')).toMatchObject({
-      version: '2026.12.0',
-      implementation: { formulaId: 'qualifying-child-entitlement-v16-reviewed-partial-life-temporary-absence-kidnapping-carryover-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-event-year-death-determination-cutoff' },
+      version: '2026.13.0',
+      implementation: { formulaId: 'qualifying-child-entitlement-v17-reviewed-partial-life-temporary-absence-kidnapping-carryover-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-event-year-death-placement-intersection-death-determination-cutoff' },
     });
     expect(getTaxAccuracyRule('federal.2026.filing.head-of-household')).toMatchObject({
       version: '2026.12.0',
@@ -1830,7 +1833,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
     );
   });
 
-  it('replays 2026 death-year qualifying-child residency locks from the current statute and final regulation', () => {
+  it('replays 2026 death-year qualifying-child residency locks from the current statute and proposed regulation', () => {
     expect(PHASE1_2026_DEATH_YEAR_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS).toHaveLength(3);
 
     for (const lock of PHASE1_2026_DEATH_YEAR_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS) {
@@ -1870,7 +1873,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
     }
   });
 
-  it('replays 2026 adoption and foster placement residency locks from the final regulation', () => {
+  it('replays 2026 adoption and foster placement residency locks from proposed regulation REG-137604-07', () => {
     expect(PHASE1_2026_PLACEMENT_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS).toHaveLength(4);
 
     for (const lock of PHASE1_2026_PLACEMENT_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS) {
@@ -1956,7 +1959,7 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
       }
     }
   });
-  it('replays 2026 temporary-absence residency locks from the final regulation', () => {
+  it('replays 2026 temporary-absence residency locks from proposed regulation REG-137604-07', () => {
     expect(PHASE1_2026_TEMPORARY_ABSENCE_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS).toHaveLength(4);
 
     for (const lock of PHASE1_2026_TEMPORARY_ABSENCE_RESIDENCY_INDEPENDENT_GOLDEN_LOCKS) {
@@ -2045,8 +2048,10 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
     }
   });
 
-  it('locks unresolved birth/death, placement, and overlapping-absence interactions as review-only', () => {
-    expect(PHASE1_UNRESOLVED_RESIDENCY_INTERACTION_LOCKS).toHaveLength(6);
+  it('locks unresolved birth-hospital/death and overlapping-absence interactions as review-only', () => {
+    expect(PHASE1_UNRESOLVED_RESIDENCY_INTERACTION_LOCKS).toHaveLength(14);
+    expect(new Set(PHASE1_UNRESOLVED_RESIDENCY_INTERACTION_LOCKS.map((lock) => lock.taxYear)))
+      .toEqual(new Set([2024, 2025, 2026]));
 
     for (const lock of PHASE1_UNRESOLVED_RESIDENCY_INTERACTION_LOCKS) {
       expect(Object.isFrozen(lock)).toBe(true);
@@ -2070,11 +2075,12 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
         });
       }
 
-      if (lock.id.startsWith('PH1-UNRESOLVED-DEATH-YEAR-PLACEMENT-')) {
-        const rule = getTaxAccuracyRule(`federal.${lock.taxYear}.dependents.qualifying-child-tests`);
-        for (const source of lock.sourceAuthorities) {
-          expect(rule?.authorityIds).toContain(source.id);
-        }
+      for (const source of lock.sourceAuthorities) {
+        const ruleSuffix = source.id.includes('section152e') || source.id.includes('form-8332')
+          ? 'qualifying-child-section152e'
+          : 'qualifying-child-tests';
+        expect(getTaxAccuracyRule(`federal.${lock.taxYear}.dependents.${ruleSuffix}`)?.authorityIds)
+          .toContain(source.id);
       }
 
       const baseFacts = scenario('FED-FAM-031').facts;
@@ -2090,6 +2096,48 @@ describe('Phase 1 taxpayer identity, filing status, and household accuracy', () 
 
       expect(dependent?.classification).toBe(lock.expected.classification);
       expect(dependent?.reasons.join(' ')).toContain(lock.expected.reasonIncludes);
+    }
+  });
+
+  it('resolves death-year placement source locks for 2024 through 2026 at the strict half boundary', () => {
+    expect(PHASE1_DEATH_YEAR_PLACEMENT_INDEPENDENT_GOLDEN_LOCKS).toHaveLength(6);
+
+    for (const lock of PHASE1_DEATH_YEAR_PLACEMENT_INDEPENDENT_GOLDEN_LOCKS) {
+      expect(Object.isFrozen(lock)).toBe(true);
+      expect(Object.isFrozen(lock.sourceAuthorities)).toBe(true);
+      expect(Object.isFrozen(lock.dependentFacts)).toBe(true);
+      expect(Object.isFrozen(lock.expected)).toBe(true);
+      const { fixtureFingerprint, ...fingerprintedLock } = lock;
+      expect(createDeterministicFingerprint(fingerprintedLock)).toBe(fixtureFingerprint);
+
+      const rule = getTaxAccuracyRule(`federal.${lock.taxYear}.dependents.qualifying-child-tests`);
+      for (const source of lock.sourceAuthorities) {
+        const authority = TAX_ACCURACY_AUTHORITIES.find((entry) => entry.id === source.id);
+        expect(authority?.sourceSnapshotSha256).toBe(source.snapshotSha256);
+        expect(authority?.immutableSnapshotRef).toBe(source.snapshotRef);
+        expect(authority?.locator).toContain(source.locatorIncludes);
+        expect(rule?.authorityIds).toContain(source.id);
+        expectRetainedTaxAuthorityMatchesSnapshot({
+          id: source.id,
+          sourceEvidenceStatus: 'verified_snapshot',
+          contentSha256: source.snapshotSha256,
+          immutableSnapshotRef: source.snapshotRef,
+        });
+      }
+
+      const baseFacts = scenario('FED-FAM-031').facts;
+      const baseDependent = baseFacts.dependents[0]!;
+      const result = resolveFederalFamilyStatus({
+        ...baseFacts,
+        taxYear: lock.taxYear,
+        dependents: [{ ...baseDependent, ...lock.dependentFacts }],
+      });
+      const dependent = result.dependents[0];
+      expect(dependent?.classification).toBe(lock.expected.classification);
+      expect(dependent?.reasons.join(' ')).toContain(lock.expected.reasonIncludes);
+      if (lock.expected.headOfHousehold !== undefined) {
+        expect(dependent?.isQualifyingPersonForHeadOfHousehold).toBe(lock.expected.headOfHousehold);
+      }
     }
   });
 });

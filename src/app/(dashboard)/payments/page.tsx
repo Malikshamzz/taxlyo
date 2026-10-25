@@ -1,42 +1,39 @@
 import { DashboardShell, PageHeader } from '@/features/dashboard';
-import { getTaxIntelligenceProfile } from '@/features/settings';
-import { getTaxProfileFromIntelligenceProfile } from '@/features/dashboard';
-import { runTaxCalculationPipeline } from '@/services/tax-engine';
 import { createClient } from '@/services/supabase/server';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/features/dashboard/utils/format';
-import { CreditCard, Calendar, ArrowUpRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { CreditCard, Calendar, ArrowUpRight, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
+import { DashboardTaxYearAlert, DashboardTaxYearSelector } from '@/features/dashboard/components/dashboard-tax-year-selector';
+import { resolveDashboardTaxYear } from '@/features/dashboard/utils/dashboard-tax-year';
+import { getEstimatedPaymentDueDates, getEstimatedPaymentSourceUrl } from '@/features/dashboard/utils/estimated-payment-due-dates';
 
 interface Payment { id: string; provider?: string; amount: number; created_at: string; }
 export const metadata = {
   title: 'Payments & Estimated Payments | Taxlyo',
-  description: 'Track your subscription billing history and quarterly estimated tax payment schedule.',
+  description: 'Review IRS estimated-tax due dates by year and your Taxlyo subscription billing history.',
 };
 
-export default async function PaymentsPage() {
+export default async function PaymentsPage({ searchParams }: {
+  readonly searchParams: Promise<{ readonly taxYear?: string | string[] }>;
+}) {
+  const selection = resolveDashboardTaxYear((await searchParams).taxYear);
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
 
-  // 1. Get profile and run tax projections
-  let taxProfile = null;
-  try {
-    taxProfile = getTaxProfileFromIntelligenceProfile(await getTaxIntelligenceProfile(2026));
-  } catch {
-    // No fallback taxpayer: payments remain review-only when facts cannot load.
+  if (selection.status === 'invalid') {
+    return (
+      <DashboardShell>
+        <PageHeader eyebrow="Payments" title="Estimated Payments & Subscription Billing" description="Review federal estimated-tax due dates and subscription billing history." />
+        <DashboardTaxYearSelector selectedTaxYear={null} basePath="/payments" />
+        <DashboardTaxYearAlert message={selection.message} />
+      </DashboardShell>
+    );
   }
 
-  const output = taxProfile ? runTaxCalculationPipeline(taxProfile) : null;
-  // A generic planning model cannot determine an IRS safe-harbor payment.
-  // Never turn its annual tax estimate (or a static fallback) into a payment
-  // instruction before an approved, filing-ready calculation exists.
-  const paymentCalculationReady = output?.calculationScope.filingReady === true;
-  const quarterlyPaymentValue = paymentCalculationReady && output
-    ? Math.round(output.taxLiability.total / 4)
-    : null;
-
-  // 2. Fetch payments history
+  const taxYear = selection.taxYear;
+  // This table contains Taxlyo subscription billing only; it is not IRS payment history.
   const { data: dbPayments } = await supabase
     .from('payments')
     .select('*')
@@ -45,35 +42,32 @@ export default async function PaymentsPage() {
 
   const paymentsList: Payment[] = (dbPayments as Payment[]) || [];
 
-  // 3. Define quarterly estimates calendar
-  const ESTIMATED_CALENDAR = [
-    { period: 'Q1 Estimated Payment', due: 'April 15, 2026', amount: quarterlyPaymentValue, status: paymentCalculationReady ? 'paid' : 'review' },
-    { period: 'Q2 Estimated Payment', due: 'June 15, 2026', amount: quarterlyPaymentValue, status: paymentCalculationReady ? 'pending' : 'review' },
-    { period: 'Q3 Estimated Payment', due: 'September 15, 2026', amount: quarterlyPaymentValue, status: paymentCalculationReady ? 'pending' : 'review' },
-    { period: 'Q4 Estimated Payment', due: 'January 15, 2027', amount: quarterlyPaymentValue, status: paymentCalculationReady ? 'pending' : 'review' },
-  ];
+  const estimatedCalendar = getEstimatedPaymentDueDates(taxYear).map((item) => ({
+    ...item,
+    amount: null,
+    status: 'review' as const,
+  }));
 
   return (
     <DashboardShell>
       <PageHeader
         eyebrow="Payments"
         title="Estimated Payments & Subscription Billing"
-        description="Monitor your quarterly tax payment timeline and manage your active Taxlyo subscription."
+        description="Review year-specific federal estimated-tax due dates and manage your active Taxlyo subscription."
       />
+      <DashboardTaxYearSelector selectedTaxYear={taxYear} basePath="/payments" />
 
       <div className="grid gap-6 md:grid-cols-3">
         {/* Safe harbor card */}
         <div className="rounded-xl border bg-card text-card-foreground p-6 shadow-sm col-span-1 space-y-4">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Safe Harbor Estimator</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Safe harbor amount</span>
             <h3 className="text-3xl font-bold mt-1 text-primary">
-              {quarterlyPaymentValue === null ? 'Review required' : formatCurrency(quarterlyPaymentValue * 4)}
+              Review required
             </h3>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            {quarterlyPaymentValue === null
-              ? 'A planning estimate cannot establish a safe-harbor obligation. Complete source-reconciled income, withholding, prior-year tax, and payment facts before using a quarterly payment amount.'
-              : `Your reviewed annual obligation is split into four equal quarterly payments of ${formatCurrency(quarterlyPaymentValue)}.`}
+            A payment amount cannot be determined without source-reconciled income, withholding, prior-year tax, and payment facts under the applicable IRS worksheet.
           </p>
         </div>
 
@@ -83,15 +77,16 @@ export default async function PaymentsPage() {
             <Calendar className="h-5 w-5" />
           </div>
           <div className="flex-1">
-            <h4 className="font-semibold">Estimated Payment Calendar</h4>
+            <h4 className="font-semibold">Federal estimated tax due dates</h4>
             <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-              {paymentCalculationReady
-                ? 'Reviewed payment amounts are shown for planning. Confirm IRS and state due dates before paying.'
-                : 'Dates are shown for reference only. Payment amounts remain unavailable until a filing-ready calculation is released.'}
+              Reference dates for most calendar-year individual taxpayers. Special rules and next-business-day changes can apply. Amounts and paid status are not determined here because IRS payment history is not connected.
             </p>
             <div className="mt-4 flex items-center space-x-3">
-              <Link href="/reports" className="text-xs font-bold text-primary flex items-center gap-1 hover:underline">
-                View Reports & Vouchers <ArrowUpRight className="h-3.5 w-3.5" />
+              <a href={getEstimatedPaymentSourceUrl(taxYear)} target="_blank" rel="noreferrer" className="text-xs font-bold text-primary hover:underline">
+                IRS Form 1040-ES ({taxYear})
+              </a>
+              <Link href={`/reports?taxYear=${taxYear}`} className="text-xs font-bold text-primary flex items-center gap-1 hover:underline">
+                View Reports <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>
@@ -103,31 +98,23 @@ export default async function PaymentsPage() {
         <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-border bg-muted/45 flex justify-between items-center">
             <h3 className="font-semibold">Payment Deadlines</h3>
-            <span className="text-xs text-muted-foreground">Tax Year 2026</span>
+            <span className="text-xs text-muted-foreground">Tax Year {taxYear}</span>
           </div>
           <div className="divide-y divide-border">
-            {ESTIMATED_CALENDAR.map((item, idx) => (
-              <div key={idx} className="p-6 flex items-center justify-between gap-4">
+            {estimatedCalendar.map((item) => (
+              <div key={item.installment} className="p-6 flex items-center justify-between gap-4">
                 <div className="flex items-center space-x-3">
-                  {item.status === 'paid' ? (
-                    <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-                  ) : (
-                    <AlertCircle className="h-5 w-5 text-muted-foreground/55" />
-                  )}
+                  <AlertCircle className="h-5 w-5 text-muted-foreground/55" />
                   <div>
-                    <p className="font-semibold text-foreground">{item.period}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Due date: {item.due}</p>
+                    <p className="font-semibold text-foreground">{item.installment}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Due date: {item.dueDate}</p>
                   </div>
                 </div>
                 <div className="flex items-center space-x-4">
                   <span className="font-bold text-foreground">
-                    {item.amount === null ? 'Review required' : formatCurrency(item.amount)}
+                    {item.amount === null ? 'Not determined' : formatCurrency(item.amount)}
                   </span>
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize border ${
-                    item.status === 'paid'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
-                      : 'bg-muted text-muted-foreground border-border'
-                  }`}>
+                  <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold capitalize text-muted-foreground">
                     {item.status}
                   </span>
                 </div>

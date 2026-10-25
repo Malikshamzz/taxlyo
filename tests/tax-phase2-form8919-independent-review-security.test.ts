@@ -12,6 +12,8 @@ const sourceLinks = read('src', 'features', 'dashboard', 'components', 'phase2-f
 const intakeWorkspace = read('src', 'features', 'dashboard', 'components', 'phase2-form8919-workspace.tsx');
 const reviewerComponent = read('src', 'features', 'admin', 'components', 'phase2-form8919-independent-review.tsx');
 const readinessService = read('src', 'services', 'tax-engine', 'persisted-federal-return-readiness-service.ts');
+const yearSupportMigration = read('supabase', 'migrations', '20261024100100_phase2_form8919_2024_year_support.sql');
+const draftYearSupportMigration = read('supabase', 'migrations', '20261024110000_phase2_form8919_2026_draft_year_support.sql');
 
 describe('Phase 2 Form 8919 source-review boundary', () => {
   it('adds a stable owner/year-scoped 2025 fact identity and permits only filed Form 8919 source links', () => {
@@ -55,5 +57,22 @@ describe('Phase 2 Form 8919 source-review boundary', () => {
     expect(readinessService).toContain('recipientFacts: form8919Rows');
     expect(readinessService).toContain('phase2Form8919IndependentSourceReview: phase2Form8919IndependentSourceReview.summary');
     expect(reviewerComponent).not.toContain('federalIdentificationNumber: employer.');
+  });
+
+  it('keeps the 2024–2026 intake, source review, and readiness rows bound to the selected profile year', () => {
+    expect(yearSupportMigration).toContain('CHECK (tax_year IN (2024, 2025))');
+    expect(yearSupportMigration).toContain('NEW.tax_year NOT IN (2024, 2025)');
+    expect(yearSupportMigration).toContain('v_tax_year NOT IN (2024, 2025)');
+    expect(draftYearSupportMigration).toContain('CHECK (tax_year IN (2024, 2025, 2026))');
+    expect(draftYearSupportMigration).toContain('NEW.tax_year NOT IN (2024, 2025, 2026)');
+    expect(draftYearSupportMigration).toContain('v_tax_year NOT IN (2024, 2025, 2026)');
+    expect(ownerRoute).toContain(".eq('tax_year', payload.taxYear)");
+    expect(reviewerRoute).toContain('record.tax_year !== payload.taxYear');
+    expect(reviewerRoute).toContain('tax_year: payload.taxYear');
+    expect(sourceLinks).toContain('taxYear=${taxYear}');
+    expect(intakeWorkspace).toContain('readWorkspace(taxYear)');
+    expect(reviewerComponent).toContain('new URLSearchParams({ taxYear: String(taxYear) })');
+    expect(readinessService).toContain('taxYear === 2024 || taxYear === 2025 || taxYear === 2026');
+    expect(readinessService).toContain("{ column: 'tax_year', operator: 'eq', value: taxYear }");
   });
 });

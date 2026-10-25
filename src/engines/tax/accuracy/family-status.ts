@@ -1118,9 +1118,9 @@ function evaluateQualifyingChildResidency(
       || dependent.qualifyingChildSection152eFacts != null) {
       return needsReview('Temporary absence combined with another qualifying-child residency exception needs a dedicated interaction analysis.');
     }
-    // Final Treas. Reg. § 1.152-4(c)(2)–(3)(ii)(D) provides the temporary-
-    // absence and night-count rules and applies to tax years beginning after
-    // January 19, 2017 under § 1.152-1(c). When a child is born or dies during
+    // Proposed REG-137604-07 § 1.152-4(c)(2)–(3)(ii)(D) provides the temporary-
+    // absence and night-count rules. Its preamble says taxpayers may choose the
+    // proposed rules in any open taxable year while final regulations are pending. When a child is born or dies during
     // the year, § 1.152-4(d)(1) limits that same residency test to the portion
     // of the year the child was alive, so absence nights are bounded to that
     // window. Other exception combinations remain gated above.
@@ -1247,15 +1247,13 @@ function evaluateQualifyingChildResidency(
   if (kidnappingFactsPresent || dependent.qualifyingChildSection152eFacts != null) {
     return needsReview('Adoption or foster placement combined with kidnapping or an IRC § 152(e) claim needs a dedicated interaction analysis.');
   }
-  // Final Treas. Reg. § 1.152-4(d)(2) applies to taxable years beginning
-  // after its January 19, 2017 publication and supplies the placement-period
-  // test for 2026 as well as the retained 2024/2025 Publication 501 guidance.
-  // The interaction gates above remain in force for death, kidnapping, and
-  // § 152(e). Reviewed temporary-absence nights can be counted inside the
-  // post-placement period under § 1.152-4(c)(2)–(3)(ii)(D).
-  if (dependent.dateOfDeath != null || dependent.wasAliveAtTaxYearEnd !== true) {
-    return needsReview('Adoption or foster placement combined with death-year residency needs a dedicated interaction analysis.');
-  }
+  // Proposed REG-137604-07 § 1.152-4(d)(2) supplies the post-placement
+  // qualifying-child residency period. Its preamble says taxpayers may elect
+  // to apply the proposal in any open taxable year. When the child dies in
+  // that year, § 1.152-4(d)(1) shortens the applicable period to the time alive;
+  // the placement window is therefore the intersection of those two periods.
+  // Reviewed temporary absences may count within that window under proposed
+  // § 1.152-4(c)(2)–(3)(ii)(D). These calculations remain review-only.
   const placementType = dependent.qualifyingChildPlacementType ?? null;
   if (placementType === null) {
     return needsReview('The qualifying adoption or eligible foster-placement basis is required.');
@@ -1277,11 +1275,24 @@ function evaluateQualifyingChildResidency(
   if (birthMs === undefined || placementMs < birthMs) {
     return needsReview('The placement date must be on or after a valid date of birth.');
   }
+  const dateOfDeath = dependent.dateOfDeath ?? null;
+  const deathMs = dateOfDeath === null ? undefined : dateToUtcMs(dateOfDeath);
+  if (dateOfDeath === null) {
+    if (dependent.wasAliveAtTaxYearEnd !== true) {
+      return needsReview('Year-end liveness must be confirmed when no death date is recorded for the placement period.');
+    }
+  } else if (deathMs === undefined
+    || !dateOfDeath.startsWith(`${facts.taxYear}-`)
+    || dependent.wasAliveAtTaxYearEnd !== false
+    || deathMs < placementMs) {
+    return needsReview('A placement-period death case requires a valid death date in the tax year, after placement, with consistent year-end liveness facts.');
+  }
   if (hospitalFactsPresent
     && !hasRequiredBirthHospitalStayBeforePlacement(dependent, facts.taxYear, placementMs)) {
     return needsReview('A birth-hospital stay may be combined with placement only when the reviewed required stay ends before the legal placement period begins.');
   }
-  const placementPeriodDays = Math.floor((yearEndMs - placementMs) / (24 * 60 * 60 * 1_000)) + 1;
+  const placementPeriodEndMs = deathMs ?? yearEndMs;
+  const placementPeriodDays = Math.floor((placementPeriodEndMs - placementMs) / (24 * 60 * 60 * 1_000)) + 1;
   const placementNights = dependent.residencyNightsWithTaxpayerSincePlacement;
   if (placementNights === null || placementNights === undefined || !Number.isInteger(placementNights) || placementNights < 0) {
     return needsReview('Exact taxpayer-home nights since adoption or foster placement are required.');
@@ -1302,6 +1313,7 @@ function evaluateQualifyingChildResidency(
   let unresolvedPlacementAbsenceNights = 0;
   let homeEligiblePlacementAbsenceNights = 0;
   let possibleHomePlacementAbsenceNights = 0;
+  const placementPeriodEndDescription = deathMs === undefined ? 'year end' : 'the child’s death date';
   if (temporaryAbsenceFactsPresent) {
     if (facts.taxYear < 2024 || facts.taxYear > 2026) {
       return needsReview('Source-bound adoption or foster-placement temporary-absence rules are supported only for tax years 2024 through 2026.');
@@ -1319,8 +1331,11 @@ function evaluateQualifyingChildResidency(
       const firstNightMs = dateToUtcMs(period.firstNight);
       const lastNightMs = dateToUtcMs(period.lastNight);
       if (firstNightMs === undefined || lastNightMs === undefined
-        || firstNightMs < placementMs || lastNightMs > yearEndMs || lastNightMs < firstNightMs) {
-        return needsReview('Post-placement temporary-absence nights must be valid, ordered nights from the placement date through year end.');
+        || firstNightMs < placementMs || lastNightMs > placementPeriodEndMs || lastNightMs < firstNightMs) {
+        return needsReview(`Post-placement temporary-absence nights must be valid, ordered nights from the placement date through ${placementPeriodEndDescription}.`);
+      }
+      if (deathMs !== undefined && lastNightMs >= deathMs) {
+        return needsReview('Post-placement temporary-absence nights on or after the child’s death date remain review-only.');
       }
       if (previousLastNightMs !== undefined && firstNightMs <= previousLastNightMs) {
         return needsReview('Post-placement temporary-absence periods cannot overlap or be out of order.');

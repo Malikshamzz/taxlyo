@@ -118,7 +118,7 @@ export async function loadPersistedPhase2Form8919IndependentReviewSummary(input:
   readonly recipientFacts: readonly Row[];
   readonly sourceArtifacts: { readonly loadStatus: 'loaded' | 'unavailable'; readonly records: readonly Row[] };
 }): Promise<{ readonly summary: Phase2Form8919IndependentSourceReviewSummary }> {
-  if (input.taxYear !== 2025) {
+  if (input.taxYear !== 2024 && input.taxYear !== 2025 && input.taxYear !== 2026) {
     return { summary: loadedSummary({
       linkedSourceCount: 0,
       currentComparisonCount: 0,
@@ -134,12 +134,15 @@ export async function loadPersistedPhase2Form8919IndependentReviewSummary(input:
   }
 
   const blockers: string[] = [];
+  if (input.taxYear === 2026) {
+    blockers.push('2026 Form 8919 review uses early-release IRS draft forms and is provisional; this source comparison does not authorize filing or calculation.');
+  }
   const recordsById = new Map<string, Row>();
   for (const record of input.recipientFacts) {
     const id = typeof record.id === 'string' ? record.id : '';
     const valid = id.length > 0
       && record.tax_profile_id === input.taxProfileId
-      && Number(record.tax_year) === 2025
+      && Number(record.tax_year) === input.taxYear
       && !recordsById.has(id)
       && federalForm8919RecipientFactsSchema.safeParse({
         recipient: record.recipient,
@@ -171,7 +174,7 @@ export async function loadPersistedPhase2Form8919IndependentReviewSummary(input:
     const valid = id.length > 0
       && !artifactsById.has(id)
       && artifact.tax_profile_id === input.taxProfileId
-      && Number(artifact.tax_year) === 2025
+      && Number(artifact.tax_year) === input.taxYear
       && artifact.source_kind === 'form_8919'
       && artifact.evidence_status === 'uploaded_needs_review'
       && artifact.created_by === input.ownerUserId
@@ -181,7 +184,7 @@ export async function loadPersistedPhase2Form8919IndependentReviewSummary(input:
       && facts?.success === true
       && facts.data.filingStatus === 'filed';
     if (!valid) {
-      blockers.push('One or more Form 8919 source links did not match the owner, 2025 filed fact row, evidence category, or immutable document checksum.');
+      blockers.push(`One or more Form 8919 source links did not match the owner, ${input.taxYear} filed fact row, evidence category, or immutable document checksum.`);
       continue;
     }
     artifactsById.set(id, artifact);
@@ -210,7 +213,7 @@ export async function loadPersistedPhase2Form8919IndependentReviewSummary(input:
       'id,review_sequence,tax_profile_id,tax_year,recipient_fact_id,source_artifact_id,employer_page,employer_line,source_field,reported_value_sha256,observed_value_sha256,source_document_sha256,review_outcome,reviewer_role,reviewed_by',
       [
         { column: 'tax_profile_id', operator: 'eq', value: input.taxProfileId },
-        { column: 'tax_year', operator: 'eq', value: 2025 },
+        { column: 'tax_year', operator: 'eq', value: input.taxYear },
       ],
       { orderColumn: 'review_sequence' },
     );
@@ -276,7 +279,7 @@ export async function loadPersistedPhase2Form8919IndependentReviewSummary(input:
       if (!record || !artifact || !expectedDigest || !validDigest(sourceDigest)
         || sourceDigest !== artifact.document_checksum_sha256
         || row.tax_profile_id !== input.taxProfileId
-        || Number(row.tax_year) !== 2025
+        || Number(row.tax_year) !== input.taxYear
         || artifact.source_record_id !== recordId
         || row.reviewed_by === input.ownerUserId
         || typeof row.reviewed_by !== 'string'

@@ -15,11 +15,12 @@ const recipientFactId = '00000000-0000-4000-8000-000000000201';
 const artifactId = '00000000-0000-4000-8000-000000000301';
 const sourceDigest = 'a'.repeat(64);
 
-function fact(input: { readonly id?: string; readonly wages?: number } = {}) {
+function fact(input: { readonly id?: string; readonly wages?: number; readonly taxYear?: 2024 | 2025 | 2026 } = {}) {
+  const taxYear = input.taxYear ?? 2025;
   return {
     id: input.id ?? recipientFactId,
     tax_profile_id: profileId,
-    tax_year: 2025,
+    tax_year: input.taxYear ?? 2025,
     recipient: 'primary',
     filing_status: 'filed',
     data_source: 'user_entered',
@@ -29,7 +30,7 @@ function fact(input: { readonly id?: string; readonly wages?: number } = {}) {
       firmName: 'Example Employer',
       federalIdentificationNumber: '12-3456789',
       reasonCode: 'A',
-      irsCorrespondenceDate: '2025-04-10',
+      irsCorrespondenceDate: `${taxYear}-04-10`,
       received1099MiscOrNec: false,
       wagesWithoutFicaWithholdingCents: input.wages ?? 420_000,
     }],
@@ -45,11 +46,12 @@ function artifact(input: {
   readonly linkedDigest?: string;
   readonly documentDigest?: string;
   readonly kind?: string;
+  readonly taxYear?: 2024 | 2025 | 2026;
 } = {}) {
   return {
     id: input.id ?? artifactId,
     tax_profile_id: input.profile ?? profileId,
-    tax_year: 2025,
+    tax_year: input.taxYear ?? 2025,
     source_record_table: 'tax_form_8919_recipient_facts',
     source_record_id: input.factId ?? recipientFactId,
     source_kind: input.kind ?? 'form_8919',
@@ -74,6 +76,7 @@ function review(input: {
   readonly reviewer?: string;
   readonly role?: string;
   readonly sourceDocumentDigest?: string;
+  readonly taxYear?: 2024 | 2025 | 2026;
 } = {}) {
   const field = input.field ?? 'firm_name';
   const page = 1;
@@ -101,7 +104,7 @@ function review(input: {
     id: input.id ?? '00000000-0000-4000-8000-000000000401',
     review_sequence: input.sequence ?? 1,
     tax_profile_id: input.profile ?? profileId,
-    tax_year: 2025,
+    tax_year: input.taxYear ?? 2025,
     recipient_fact_id: input.factId ?? recipientFactId,
     source_artifact_id: input.artifact ?? artifactId,
     employer_page: page,
@@ -121,6 +124,7 @@ function load(input: {
   readonly artifacts?: readonly Record<string, unknown>[];
   readonly artifactLoadStatus?: 'loaded' | 'unavailable';
   readonly reviews?: readonly Record<string, unknown>[];
+  readonly taxYear?: 2024 | 2025 | 2026;
 } = {}) {
   const { client, queries } = createPaginatedSupabaseDouble({
     tax_phase2_form8919_independent_reviews: input.reviews ?? [],
@@ -130,7 +134,7 @@ function load(input: {
     promise: loadPersistedPhase2Form8919IndependentReviewSummary({
       supabase: client,
       taxProfileId: profileId,
-      taxYear: 2025,
+      taxYear: input.taxYear ?? 2025,
       ownerUserId,
       recipientFacts: input.facts ?? [fact()],
       sourceArtifacts: {
@@ -182,6 +186,31 @@ describe('Phase 2 Form 8919 independent source comparison', () => {
     expect(queries.map((query) => query.table)).toEqual(['tax_phase2_form8919_independent_reviews']);
     expect(queries[0]?.filters).toContainEqual({ operator: 'eq', column: 'tax_profile_id', value: profileId });
     expect(queries[0]?.filters).toContainEqual({ operator: 'eq', column: 'tax_year', value: 2025 });
+  });
+
+  it('loads and reconciles the requested 2024 Form 8919 comparison year', async () => {
+    const { promise, queries } = load({
+      taxYear: 2024,
+      facts: [fact({ taxYear: 2024 })],
+      artifacts: [artifact({ taxYear: 2024 })],
+      reviews: [review({ taxYear: 2024 })],
+    });
+    const { summary } = await promise;
+    expect(summary).toMatchObject({ loadStatus: 'loaded', linkedSourceCount: 1, currentMatchCount: 1, verifiedFactCount: 0 });
+    expect(queries[0]?.filters).toContainEqual({ operator: 'eq', column: 'tax_year', value: 2024 });
+  });
+
+  it('loads 2026 source comparisons but marks every result provisional because the annual forms are drafts', async () => {
+    const { promise, queries } = load({
+      taxYear: 2026,
+      facts: [fact({ taxYear: 2026 })],
+      artifacts: [artifact({ taxYear: 2026 })],
+      reviews: [review({ taxYear: 2026 })],
+    });
+    const { summary } = await promise;
+    expect(summary).toMatchObject({ loadStatus: 'loaded', linkedSourceCount: 1, currentMatchCount: 1, verifiedFactCount: 0, calculationPermitted: false });
+    expect(summary.blockers).toContain('2026 Form 8919 review uses early-release IRS draft forms and is provisional; this source comparison does not authorize filing or calculation.');
+    expect(queries[0]?.filters).toContainEqual({ operator: 'eq', column: 'tax_year', value: 2026 });
   });
 
   it('marks the latest comparison stale after the employer fact changes and rejects invalid source ownership', async () => {

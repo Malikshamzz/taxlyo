@@ -6,6 +6,7 @@ import {
   createFederalForm1040Line16TaxRuleEvidence,
 } from './federal-ordinary-income-engine';
 import { attachRetainedFederal2025SourceSnapshot } from './federal-source-snapshots-2025';
+import { getScheduleSEOptionalMethodYearRules } from './phase3-schedule-se-optional-method-rule-package';
 import type {
   TaxAuthorityCitation,
   TaxCalculationSupportAssessment,
@@ -19,7 +20,7 @@ import type {
 } from './types';
 
 export const FEDERAL_SCHEDULE_C_ACCURACY_ENGINE_ID = 'federal-schedule-c-accuracy-v1';
-export const FEDERAL_SCHEDULE_C_ACCURACY_ENGINE_VERSION = '1.0.20';
+export const FEDERAL_SCHEDULE_C_ACCURACY_ENGINE_VERSION = '1.0.21';
 export const FEDERAL_SCHEDULE_C_ACCURACY_TAX_YEAR = 2025 as const;
 export const SUPPORTED_FEDERAL_SCHEDULE_C_TAX_YEARS = [2024, 2025, 2026] as const;
 export type SupportedFederalScheduleCTaxYear = (typeof SUPPORTED_FEDERAL_SCHEDULE_C_TAX_YEARS)[number];
@@ -287,7 +288,7 @@ export interface FederalScheduleSEOptionalMethodElection {
   readonly electionReconciliationVerified: boolean;
   /** Confirms all recipient nonfarm SE earnings used for the nonfarm method are reconciled to Schedule C, with no unmodeled source or exemption. */
   readonly scheduleCOnlyIncomeScopeVerified?: boolean;
-  /** Reviewed Schedule F values used only by the 2025 farm optional method. */
+  /** Reviewed Schedule F values used by the year-specific 2024/2025 farm optional method preview. */
   readonly farmOptionalMethodFacts?: FederalScheduleSEFarmOptionalMethodFacts;
   readonly priorThreeTaxYearsEarnings?: readonly FederalScheduleSEPriorYearEarningsRecord[];
   readonly priorNonfarmOptionalMethodYearsUsed?: number;
@@ -405,7 +406,7 @@ export interface SelfEmploymentRecipientOutputs {
   readonly scheduleSeLine8dCents: number;
   /** Schedule SE line 4a for this recipient. */
   readonly netEarningsCents: number;
-  /** Schedule SE line 4b: 2025 farm and nonfarm optional-method amounts. */
+  /** Schedule SE line 4b: year-specific farm and nonfarm optional-method amounts. */
   readonly optionalMethodNetEarningsCents: number;
   /** Schedule SE line 4c; for church-employee income, the under-$400 exception enters zero. */
   readonly scheduleSeLine4cCents: number;
@@ -1181,20 +1182,21 @@ function calculatePositiveRatioCents(amountCents: number, numerator: number, den
   return Number((product + (divisor / 2n)) / divisor);
 }
 
-const SCHEDULE_SE_2025_NONFARM_OPTIONAL_METHOD = {
-  maxEarningsCents: 724_000,
-  netNonfarmProfitLimitCents: 784_000,
-  profitToGrossNumerator: 72_189,
-  profitToGrossDenominator: 100_000,
-  priorYearEarningsThresholdCents: 40_000,
-  maxPriorYearsUsed: 4,
-} as const;
+function formatWholeDollarAmount(cents: number): string {
+  return String(Math.trunc(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
 
-const SCHEDULE_SE_2025_FARM_OPTIONAL_METHOD = {
-  maxEarningsCents: 724_000,
-  grossFarmIncomeLimitCents: 1_086_000,
-  netFarmProfitLimitCents: 784_000,
-} as const;
+function formatSmallInteger(value: number): string {
+  const words: Readonly<Record<number, string>> = {
+    0: 'zero',
+    1: 'one',
+    2: 'two',
+    3: 'three',
+    4: 'four',
+    5: 'five',
+  };
+  return words[value] ?? String(value);
+}
 
 const SCHEDULE_SE_CHURCH_EMPLOYEE_EARNINGS = {
   netEarningsPercentNumerator: 9_235,
@@ -1742,6 +1744,15 @@ export function calculateFederalScheduleCAccuracy(
       warnings: [],
     };
   }
+  const scheduleSeOptionalMethodRules = getScheduleSEOptionalMethodYearRules(input.taxYear);
+  if (!scheduleSeOptionalMethodRules) {
+    return {
+      status: 'unsupported',
+      outputs: createEmptyOutputs(),
+      blockers: [`Schedule SE optional-method rules are not available for tax year ${input.taxYear}; no Schedule C arithmetic was performed.`],
+      warnings: [],
+    };
+  }
   if (!isFederalScheduleCFilingStatus(input.filingStatus)) {
     return {
       status: 'unsupported',
@@ -1979,11 +1990,11 @@ export function calculateFederalScheduleCAccuracy(
         warnings: [],
       };
     }
-    if (input.taxYear !== 2025) {
+    if (scheduleSeOptionalMethodRules.sourceState !== 'final') {
       return {
         status: 'unsupported',
         outputs: createEmptyOutputs(),
-        blockers: [`The Schedule SE ${election.method} optional method is modeled only for tax year 2025; ${input.taxYear} source rules and thresholds are not verified, so no return arithmetic was performed.`],
+        blockers: [`The ${input.taxYear} Schedule SE ${election.method} optional-method authority is draft-only; no optional-method or return arithmetic was performed.`],
         warnings: [],
       };
     }
@@ -2031,13 +2042,13 @@ export function calculateFederalScheduleCAccuracy(
         };
       }
       const farmOptionalMethodEligible = farmFacts.scheduleFLine9GrossIncomeCents
-        <= SCHEDULE_SE_2025_FARM_OPTIONAL_METHOD.grossFarmIncomeLimitCents
-        || netFarmProfitsCents < SCHEDULE_SE_2025_FARM_OPTIONAL_METHOD.netFarmProfitLimitCents;
+        <= scheduleSeOptionalMethodRules.grossFarmIncomeLimitCents
+        || netFarmProfitsCents < scheduleSeOptionalMethodRules.netFarmProfitLimitCents;
       if (!farmOptionalMethodEligible) {
         return {
           status: 'unsupported',
           outputs: createEmptyOutputs(),
-          blockers: [`Schedule SE farm optional method for ${election.recipient} is ineligible: 2025 Schedule F line 9 must be $10,860 or less, or adjusted farm net profits must be less than $7,840.`],
+          blockers: [`Schedule SE farm optional method for ${election.recipient} is ineligible: ${input.taxYear} Schedule F line 9 must be $${formatWholeDollarAmount(scheduleSeOptionalMethodRules.grossFarmIncomeLimitCents)} or less, or adjusted farm net profits must be less than $${formatWholeDollarAmount(scheduleSeOptionalMethodRules.netFarmProfitLimitCents)}.`],
           warnings: [],
         };
       }
@@ -2091,17 +2102,17 @@ export function calculateFederalScheduleCAccuracy(
       election.usageHistoryVerified !== true
       || !Number.isSafeInteger(election.priorNonfarmOptionalMethodYearsUsed)
       || (election.priorNonfarmOptionalMethodYearsUsed as number) < 0
-      || (election.priorNonfarmOptionalMethodYearsUsed as number) > SCHEDULE_SE_2025_NONFARM_OPTIONAL_METHOD.maxPriorYearsUsed
+      || (election.priorNonfarmOptionalMethodYearsUsed as number) > scheduleSeOptionalMethodRules.maxPriorYearsUsed
     ) {
       return {
         status: 'unsupported',
         outputs: createEmptyOutputs(),
-        blockers: [`Schedule SE nonfarm optional-method use history for ${election.recipient} must be verified and show zero through four prior uses; no return arithmetic was performed.`],
+        blockers: [`Schedule SE nonfarm optional-method use history for ${election.recipient} must be verified and show zero through ${formatSmallInteger(scheduleSeOptionalMethodRules.maxPriorYearsUsed)} prior uses; no return arithmetic was performed.`],
         warnings: [],
       };
     }
     const qualifyingPriorYears = priorYears.filter((priorYear) =>
-      priorYear.actualNetEarningsCents >= SCHEDULE_SE_2025_NONFARM_OPTIONAL_METHOD.priorYearEarningsThresholdCents,
+      priorYear.actualNetEarningsCents >= scheduleSeOptionalMethodRules.priorYearEarningsThresholdCents,
     ).length;
     if (qualifyingPriorYears < 2) {
       return {
@@ -2281,12 +2292,12 @@ export function calculateFederalScheduleCAccuracy(
       : undefined;
     const line15Cents = farmFacts
       ? Math.min(
-        SCHEDULE_SE_2025_FARM_OPTIONAL_METHOD.maxEarningsCents,
+        scheduleSeOptionalMethodRules.maxEarningsCents,
         calculatePositiveRatioCents(farmFacts.scheduleFLine9GrossIncomeCents, 2, 3),
       )
       : 0;
     if (election.method === 'farm') {
-      const line16Cents = SCHEDULE_SE_2025_FARM_OPTIONAL_METHOD.maxEarningsCents - line15Cents;
+      const line16Cents = scheduleSeOptionalMethodRules.maxEarningsCents - line15Cents;
       scheduleSeOptionalMethodAmountsByRecipient.set(recipient, {
         method: 'farm',
         line15Cents,
@@ -2295,7 +2306,7 @@ export function calculateFederalScheduleCAccuracy(
         line4bCents: line15Cents,
         farmOptionalMethodFacts: farmFacts!,
       });
-      blockers.push(`The 2025 farm optional method for ${recipient} is calculated for Schedule SE lines 1a–1b skip, 4b, 4c, and 15–16 only; Schedule F/Form 1040 income, QBI, credit, self-employed health-insurance, and downstream worksheet effects are not integrated.`);
+      blockers.push(`The ${input.taxYear} farm optional method for ${recipient} is calculated for Schedule SE lines 1a–1b skip, 4b, 4c, and 15–16 only; Schedule F/Form 1040 income, QBI, credit, self-employed health-insurance, and downstream worksheet effects are not integrated.`);
       continue;
     }
     const netNonfarmProfitsCents = scheduleCIncomeByRecipientCents[recipient];
@@ -2312,23 +2323,23 @@ export function calculateFederalScheduleCAccuracy(
       };
     }
     const belowProfitLimit = netNonfarmProfitsCents
-      < SCHEDULE_SE_2025_NONFARM_OPTIONAL_METHOD.netNonfarmProfitLimitCents;
+      < scheduleSeOptionalMethodRules.netNonfarmProfitLimitCents;
     const belowGrossIncomeRatio = BigInt(netNonfarmProfitsCents)
-      * BigInt(SCHEDULE_SE_2025_NONFARM_OPTIONAL_METHOD.profitToGrossDenominator)
+      * BigInt(scheduleSeOptionalMethodRules.profitToGrossDenominator)
       < BigInt(grossNonfarmIncomeCents)
-      * BigInt(SCHEDULE_SE_2025_NONFARM_OPTIONAL_METHOD.profitToGrossNumerator);
+      * BigInt(scheduleSeOptionalMethodRules.profitToGrossNumerator);
     if (!belowProfitLimit || !belowGrossIncomeRatio) {
       return {
         status: 'unsupported',
         outputs: createEmptyOutputs(),
         blockers: [
           ...PHASE3_PRERELEASE_REASONS,
-          `Schedule SE nonfarm optional method for ${recipient} is ineligible: 2025 Schedule C net nonfarm profits must be less than $7,840 and less than 72.189% of positive gross nonfarm income.`,
+          `Schedule SE nonfarm optional method for ${recipient} is ineligible: ${input.taxYear} Schedule C net nonfarm profits must be less than $${formatWholeDollarAmount(scheduleSeOptionalMethodRules.netNonfarmProfitLimitCents)} and less than 72.189% of positive gross nonfarm income.`,
         ],
         warnings,
       };
     }
-    const line16Cents = SCHEDULE_SE_2025_NONFARM_OPTIONAL_METHOD.maxEarningsCents - line15Cents;
+    const line16Cents = scheduleSeOptionalMethodRules.maxEarningsCents - line15Cents;
     const line17Cents = Math.min(line16Cents, calculatePositiveRatioCents(
       grossNonfarmIncomeCents,
       2,
@@ -2357,9 +2368,9 @@ export function calculateFederalScheduleCAccuracy(
       ...(farmFacts ? { farmOptionalMethodFacts: farmFacts } : {}),
     });
     blockers.push(election.method === 'both'
-      ? 'The 2025 combined farm/nonfarm optional method is calculated for Schedule SE lines 1a–1b skip, 2 skip, 4b–4c, and 15–17 only; Schedule F/Form 1040 income and downstream EITC, ACTC, child-care, self-employed health-insurance, and other worksheet effects are not integrated.'
-      : 'The 2025 nonfarm optional method is calculated for Schedule SE lines 2, 4a–4c, and 16–17 only; its EITC, ACTC, child-care, self-employed health-insurance, and other downstream worksheet effects are not integrated.');
-    if (election.priorNonfarmOptionalMethodYearsUsed === SCHEDULE_SE_2025_NONFARM_OPTIONAL_METHOD.maxPriorYearsUsed) {
+      ? `The ${input.taxYear} combined farm/nonfarm optional method is calculated for Schedule SE lines 1a–1b skip, 2 skip, 4b–4c, and 15–17 only; Schedule F/Form 1040 income and downstream EITC, ACTC, child-care, self-employed health-insurance, and other worksheet effects are not integrated.`
+      : `The ${input.taxYear} nonfarm optional method is calculated for Schedule SE lines 2, 4a–4c, and 16–17 only; its EITC, ACTC, child-care, self-employed health-insurance, and other downstream worksheet effects are not integrated.`);
+    if (election.priorNonfarmOptionalMethodYearsUsed === scheduleSeOptionalMethodRules.maxPriorYearsUsed) {
       warnings.push(`Schedule SE nonfarm optional method for ${recipient} is its fifth permitted use; the reviewed use history must be preserved with the return record.`);
     }
   }
@@ -2970,6 +2981,33 @@ function createTrace(
     outcome: FEDERAL_SCHEDULE_C_ACCURACY_RELEASE_STATUS === 'blocked' ? 'blocked' as const : 'applied' as const,
     authorityIds: def.authorityIds,
   }));
+  const hasOptionalMethodElection = (input.scheduleSeOptionalMethodElections?.length ?? 0) > 0;
+  const optionalMethodYearRules = hasOptionalMethodElection
+    ? getScheduleSEOptionalMethodYearRules(input.taxYear)
+    : null;
+  const optionalMethodAuthorityIds = optionalMethodYearRules
+    ? [optionalMethodYearRules.formAuthorityId, optionalMethodYearRules.instructionsAuthorityId]
+    : [];
+  const traceEvaluatedRules = optionalMethodYearRules
+    ? [...evaluatedRules, {
+      ruleId: optionalMethodYearRules.ruleId,
+      ruleVersion: optionalMethodYearRules.ruleVersion,
+      formulaId: optionalMethodYearRules.formulaId,
+      outcome: 'blocked' as const,
+      authorityIds: optionalMethodAuthorityIds,
+    }]
+    : evaluatedRules;
+  const baseRuleSetFingerprint = createTaxRuleSetFingerprint(FEDERAL_SCHEDULE_C_2025_RULES);
+  const traceRuleSetFingerprint = optionalMethodYearRules
+    ? createDeterministicFingerprint({
+      baseRuleSetFingerprint,
+      optionalMethodRuleId: optionalMethodYearRules.ruleId,
+      optionalMethodRuleVersion: optionalMethodYearRules.ruleVersion,
+      sourceState: optionalMethodYearRules.sourceState,
+      formAuthoritySha256: optionalMethodYearRules.formAuthority.sha256,
+      instructionsAuthoritySha256: optionalMethodYearRules.instructionsAuthority.sha256,
+    })
+    : baseRuleSetFingerprint;
 
   const intermediateValues: readonly TaxTraceValue[] = [
     { key: 'totalGrossBusinessReceipts', label: 'Schedule C Line 1 Gross Receipts', amountCents: outputs.totalGrossBusinessReceiptsCents },
@@ -3042,11 +3080,11 @@ function createTrace(
     taxYear: input.taxYear,
     jurisdiction: FEDERAL_JURISDICTION,
     inputFingerprint: createDeterministicFingerprint(input),
-    ruleSetFingerprint: createTaxRuleSetFingerprint(FEDERAL_SCHEDULE_C_2025_RULES),
-    precisionPolicy: 'prototype integer-cent arithmetic; cents are permitted by the 2025 Form 1040 instructions, but the complete return remains unreconciled and uncertified',
-    evaluatedRules,
+    ruleSetFingerprint: traceRuleSetFingerprint,
+    precisionPolicy: 'prototype integer-cent arithmetic; exact-year form currency instructions are retained separately, but the complete return remains unreconciled and uncertified',
+    evaluatedRules: traceEvaluatedRules,
     intermediateValues,
-    authorityIds: FEDERAL_SCHEDULE_C_2025_AUTHORITIES.map((a) => a.id),
+    authorityIds: [...new Set([...FEDERAL_SCHEDULE_C_2025_AUTHORITIES.map((a) => a.id), ...optionalMethodAuthorityIds])],
     warnings,
   };
 }

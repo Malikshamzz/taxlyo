@@ -16,7 +16,7 @@ type Phase3Table =
 type AmendableTable = Exclude<Phase3Table, 'tax_1099_forms'>;
 
 type FieldKind = 'text' | 'nullableText' | 'uuid' | 'nullableUuid' | 'date' | 'nullableDate'
-  | 'money' | 'nullableMoney' | 'integer' | 'nullableInteger' | 'number' | 'nullableNumber'
+  | 'money' | 'nullableMoney' | 'nullableSignedMoney' | 'integer' | 'nullableInteger' | 'number' | 'nullableNumber'
   | 'percentage' | 'integerPercentage' | 'boolean' | 'nullableBoolean' | 'choice' | 'nullableChoice' | 'business';
 
 interface FieldDefinition {
@@ -174,10 +174,64 @@ type FactValues = Readonly<Record<string, FieldValue>>;
 function isNullableKind(kind: FieldKind): boolean {
   return kind === 'nullableText' || kind === 'nullableDate' || kind === 'nullableUuid'
     || kind === 'nullableNumber' || kind === 'nullableInteger' || kind === 'nullableMoney'
-    || kind === 'nullableBoolean' || kind === 'nullableChoice';
+    || kind === 'nullableSignedMoney' || kind === 'nullableBoolean' || kind === 'nullableChoice';
 }
 
 function fieldsFor(table: Phase3Table, taxYear: number): readonly FieldDefinition[] {
+  if (table === 'tax_businesses' && taxYear !== 2024) {
+    return [
+      ...fieldDefinitions.tax_businesses,
+      {
+        key: 'phase2Schedule1AScheduleCLine31NetProfitCents',
+        label: 'Schedule C line 31 net profit (Schedule 1-A business-tip workpaper)',
+        kind: 'nullableSignedMoney',
+        help: 'Enter the amount from the filed or prepared Schedule C, including a loss, or mark it not provided. This is a reported input and remains review-only.',
+      },
+      {
+        key: 'phase2Schedule1ADeductibleSelfEmploymentTaxCents',
+        label: 'Deductible self-employment tax allocated to this business',
+        kind: 'nullableMoney',
+        help: 'Enter the separately supported portion attributable to this business, or mark it not provided. This is a source fact only; its tax treatment and allocation are not determined here.',
+      },
+      {
+        key: 'phase2Schedule1ASelfEmployedRetirementPlanDeductionCents',
+        label: 'Self-employed retirement-plan deduction allocated to this business',
+        kind: 'nullableMoney',
+        help: 'Enter the separately supported portion attributable to this business, or mark it not provided. This is a source fact only; its tax treatment and allocation are not determined here.',
+      },
+      {
+        key: 'phase2Schedule1ASeHealthInsuranceDeductionCents',
+        label: 'Self-employed health-insurance deduction allocated to this business',
+        kind: 'nullableMoney',
+        help: 'Enter the separately supported portion attributable to this business, or mark it not provided. This is a source fact only; its tax treatment and allocation are not determined here.',
+      },
+      {
+        key: 'phase2Schedule1AOtherAllocableExcludingNamedCents',
+        label: 'Other allocable deductions not included in Schedule C line 31',
+        kind: 'nullableMoney',
+        help: 'Enter only other separately supported deductions allocated to this business that are not already included in Schedule C line 31. Do not repeat Schedule C expenses or the self-employment tax, retirement-plan, or health-insurance deductions listed above. Mark not provided when the amount is unknown; tax treatment and allocation remain under review.',
+      },
+    ];
+  }
+  if (table === 'tax_1099_forms' && taxYear === 2025) {
+    return [
+      ...fieldDefinitions.tax_1099_forms,
+      {
+        key: 'phase2Schedule1AQualifiedTipsCents',
+        label: '2025 qualified-tip amount included in this Form 1099',
+        kind: 'nullableMoney',
+        help: '2025 Forms 1099 did not have a separate qualified-tip box. Use separately retained tip records; do not treat the full reported box amount as tips.',
+      },
+    ];
+  }
+  if (table === 'tax_1099_forms' && taxYear === 2026) {
+    return [
+      ...fieldDefinitions.tax_1099_forms,
+      { key: 'necBox1bQualifiedTipsCents', label: 'Draft 2026 Form 1099-NEC box 1(b) qualified tips', kind: 'nullableMoney' },
+      { key: 'miscBox13aQualifiedTipsCents', label: 'Draft 2026 Form 1099-MISC box 13(a) qualified tips', kind: 'nullableMoney' },
+      { key: 'kBox1cQualifiedTipsCents', label: 'Draft 2026 Form 1099-K box 1(c) qualified tips', kind: 'nullableMoney' },
+    ];
+  }
   if (table !== 'tax_business_receipts' || taxYear !== 2025) return fieldDefinitions[table];
   return [
     ...fieldDefinitions.tax_business_receipts,
@@ -206,6 +260,16 @@ function dollarsToCents(value: string): number {
   return cents;
 }
 
+function dollarsToSignedCents(value: string): number {
+  if (!/^-?\d+(?:\.\d{1,2})?$/.test(value)) throw new Error('Enter a dollar amount, including a minus sign for a loss, with no more than two decimal places.');
+  const negative = value.startsWith('-');
+  const unsigned = negative ? value.slice(1) : value;
+  const [whole, fraction = ''] = unsigned.split('.');
+  const cents = Number(`${whole}${fraction.padEnd(2, '0')}`);
+  if (!Number.isSafeInteger(cents)) throw new Error('This amount is too large to save safely.');
+  return negative && cents !== 0 ? -cents : cents;
+}
+
 function convertValues(table: Phase3Table, values: FactValues, taxYear: number): Record<string, unknown> {
   const fact: Record<string, unknown> = {};
   for (const field of fieldsFor(table, taxYear)) {
@@ -222,6 +286,7 @@ function convertValues(table: Phase3Table, values: FactValues, taxYear: number):
     }
     if (value === null) throw new Error(`${field.label} cannot be left blank.`);
     if (field.kind === 'money' || field.kind === 'nullableMoney') fact[field.key] = dollarsToCents(value);
+    else if (field.kind === 'nullableSignedMoney') fact[field.key] = dollarsToSignedCents(value);
     else if (field.kind === 'integer' || field.kind === 'nullableInteger'
       || field.kind === 'number' || field.kind === 'nullableNumber'
       || field.kind === 'percentage' || field.kind === 'integerPercentage') {
@@ -341,6 +406,14 @@ function dollarsFromCents(value: unknown): string {
   return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 }
 
+function dollarsFromSignedCents(value: unknown): string {
+  const cents = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
+  if (!Number.isSafeInteger(cents)) return '';
+  const sign = cents < 0 ? '-' : '';
+  const absolute = Math.abs(cents);
+  return `${sign}${Math.floor(absolute / 100)}.${String(absolute % 100).padStart(2, '0')}`;
+}
+
 function formValuesFromRecord(
   table: AmendableTable,
   record: Readonly<Record<string, unknown>>,
@@ -352,6 +425,8 @@ function formValuesFromRecord(
     const raw = record[databaseFieldName(field.key)];
     if (raw === null || raw === undefined) {
       values[field.key] = isNullableKind(field.kind) ? '__null__' : '';
+    } else if (field.kind === 'nullableSignedMoney') {
+      values[field.key] = dollarsFromSignedCents(raw);
     } else if (field.kind === 'money' || field.kind === 'nullableMoney') {
       values[field.key] = dollarsFromCents(raw);
     } else if (field.kind === 'boolean' || field.kind === 'nullableBoolean') {
@@ -552,9 +627,19 @@ export function Phase3FactIntakeWorkspace({ taxYear }: { taxYear: number }) {
         <CardDescription>
           Record source figures for tax year {taxYear}. Every required field must be entered explicitly; zero is not assumed.
           Submissions stay in review and are excluded from calculations.
+          {taxYear === 2026 && table === 'tax_1099_forms'
+            ? ' The qualified-tip boxes and Schedule 1-A inputs are based on draft 2026 IRS forms and are not filing-ready.'
+            : taxYear === 2026 && table === 'tax_businesses'
+              ? ' Schedule 1-A business-tip workpaper inputs are draft-year source facts only and are not used in a tax calculation.'
+              : ''}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {taxYear === 2026 && (table === 'tax_businesses' || table === 'tax_1099_forms') && (
+          <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            Draft 2026 only: these amounts are retained for source review. They do not establish occupation eligibility, business income limits, or a filing calculation.
+          </p>
+        )}
         {fields.some((field) => field.kind === 'business') && !loadingBusinesses && visibleBusinesses.length === 0 && (
           <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
             Add business details before entering a Form 1099, receipt reconciliation, expense, vehicle, home office, or asset.
@@ -681,9 +766,9 @@ export function Phase3FactIntakeWorkspace({ taxYear }: { taxYear: number }) {
                     type={field.kind === 'date' || field.kind === 'nullableDate' ? 'date' : 'text'}
                     inputMode={field.kind === 'integer' || field.kind === 'nullableInteger' || field.kind === 'integerPercentage'
                       ? 'numeric'
-                      : field.kind === 'money' || field.kind === 'nullableMoney' || field.kind === 'number'
+                      : field.kind === 'money' || field.kind === 'nullableMoney' || field.kind === 'nullableSignedMoney' || field.kind === 'number'
                         || field.kind === 'nullableNumber' || field.kind === 'percentage' ? 'decimal' : undefined}
-                    placeholder={field.kind === 'money' || field.kind === 'nullableMoney' ? '0.00' : field.kind === 'percentage' ? '0 to 100' : undefined}
+                    placeholder={field.kind === 'money' || field.kind === 'nullableMoney' || field.kind === 'nullableSignedMoney' ? '0.00' : field.kind === 'percentage' ? '0 to 100' : undefined}
                     required={!nullable}
                     disabled={isNull}
                     value={isNull ? '' : value}
@@ -700,9 +785,9 @@ export function Phase3FactIntakeWorkspace({ taxYear }: { taxYear: number }) {
                     Not provided
                   </span>
                 )}
-                {(field.kind === 'money' || field.kind === 'nullableMoney' || field.kind === 'percentage' || field.kind === 'integerPercentage' || field.help) && (
+                {(field.kind === 'money' || field.kind === 'nullableMoney' || field.kind === 'nullableSignedMoney' || field.kind === 'percentage' || field.kind === 'integerPercentage' || field.help) && (
                   <span className="font-normal text-muted-foreground">
-                    {field.help ?? (field.kind === 'money' || field.kind === 'nullableMoney'
+                    {field.help ?? (field.kind === 'money' || field.kind === 'nullableMoney' || field.kind === 'nullableSignedMoney'
                       ? 'Enter dollars; the saved value is converted to exact integer cents.'
                       : field.kind === 'integerPercentage'
                         ? 'Enter a whole percentage from 0 to 100.'

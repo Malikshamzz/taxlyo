@@ -9,8 +9,10 @@ import {
   FEDERAL_W2_2026_RULE_PACKAGE,
   FEDERAL_W2_2024_AUTHORITIES,
   FEDERAL_W2_2025_AUTHORITIES,
+  FEDERAL_W2_2026_AUTHORITIES,
   assessFederalW2AccuracySupport,
   calculateFederalW2Accuracy,
+  calculateFederalW2Schedule1A2026DraftTipCandidate,
   validateFederalW2AnnualRulePackages,
   validateFederalW2RulePackage,
 } from '@/engines/tax/accuracy/federal-w2-accuracy';
@@ -26,6 +28,10 @@ import {
   validateFederalW2Phase2GoldenScenarios,
 } from '@/engines/tax/accuracy/federal-w2-scenarios';
 import { PHASE2_2025_FORM8959_RRTA_SINGLE_GOLDEN } from './fixtures/phase2-2025-rrta-independent-golden-locks';
+import { PHASE2_2025_SCHEDULE1A_MAGI_ADDBACK_GOLDEN } from './fixtures/phase2-2025-schedule1a-magi-addback-independent-golden';
+import { PHASE2_2026_SCHEDULE1A_DRAFT_TIP_GOLDEN_LOCK } from './fixtures/phase2-2026-schedule1a-draft-tip-independent-golden-lock';
+import { PHASE2_2026_SCHEDULE1A_JOINT_TIP_GOLDEN_LOCK } from './fixtures/phase2-2026-schedule1a-joint-tip-independent-golden-lock';
+import { PHASE2_SOCIAL_SECURITY_MULTI_EMPLOYER_INDEPENDENT_GOLDENS } from './fixtures/phase2-social-security-multi-employer-independent-golden-locks';
 import {
   PHASE2_2024_FORM4952_SCHEDULE_D_INDEPENDENT_GOLDEN,
   PHASE2_2025_FORM4952_SCHEDULE_D_INDEPENDENT_GOLDEN,
@@ -36,6 +42,7 @@ import {
   calculateFederalForm4952_2025,
 } from '@/engines/tax/accuracy/federal-form-4952';
 import { createDeterministicFingerprint } from '@/engines/tax/accuracy/integrity';
+import { IRS_2026_TIPPED_OCCUPATION_CODES } from '@/engines/tax/accuracy/treasury-tipped-occupation-codes-2026';
 import { assessTaxRulePackageRelease } from '@/engines/tax/accuracy/release-gate';
 import { expectRetainedTaxAuthorityMatchesSnapshot } from './helpers/expect-retained-tax-authority';
 
@@ -65,6 +72,12 @@ function qualifiedOvertimeW2Input(
     taxYear: 2025,
     filingStatus,
     primaryHasValidEmploymentSsn: true,
+    schedule1AMagiAddbacks: {
+      puertoRicoExcludedIncomeCents: 0,
+      form2555Line45Cents: 0,
+      form2555Line50Cents: 0,
+      form4563Line15Cents: 0,
+    },
     ...(filingStatus === 'married_separately' ? { mfsSpouseItemizes: false } : {}),
     w2Records: [{
       id: recordId,
@@ -133,6 +146,7 @@ function qssW2Input(taxYear: 2024 | 2025 | 2026, box1WagesCents = 6_000_000) {
       box5MedicareWagesCents: box1WagesCents,
       box6MedicareTaxWithheldCents: Math.ceil(box1WagesCents * 0.0145),
       box7SocialSecurityTipsCents: 0,
+      ...(taxYear === 2026 ? { box12CodeTpTipsCents: 0, box14bTippedOccupationCodes: [] as const } : {}),
       box14RrtaCompensationCents: 0,
       box14AdditionalMedicareTaxWithheldCents: 0,
     }],
@@ -180,6 +194,7 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
         box5MedicareWagesCents: 10_000_000,
         box6MedicareTaxWithheldCents: 145_000,
         box7SocialSecurityTipsCents: 0,
+        ...(taxYear === 2026 ? { box12CodeTpTipsCents: 0, box14bTippedOccupationCodes: [] as const } : {}),
         box14RrtaCompensationCents: 0,
         box14AdditionalMedicareTaxWithheldCents: 0,
       }],
@@ -207,8 +222,17 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
     expect(FEDERAL_W2_2024_RULE_PACKAGE.taxYear).toBe(2024);
     expect(FEDERAL_W2_2025_RULE_PACKAGE.taxYear).toBe(2025);
     expect(FEDERAL_W2_2026_RULE_PACKAGE.taxYear).toBe(2026);
-    expect(FEDERAL_W2_2024_RULE_PACKAGE.version).toBe('2024.6.0');
-    expect(FEDERAL_W2_2025_RULE_PACKAGE.version).toBe('2025.12.0');
+    expect(FEDERAL_W2_2024_RULE_PACKAGE.version).toBe('2024.8.0');
+    expect(FEDERAL_W2_2025_RULE_PACKAGE.version).toBe('2025.15.0');
+    expect(FEDERAL_W2_2026_RULE_PACKAGE.version).toBe('2026.8.0');
+    expect(FEDERAL_W2_2026_RULES.find(({ id }) => id.endsWith('.social-security-wage-base'))).toMatchObject({
+      version: '2026.2.0',
+      authorityIds: ['irs.w2-w3-instructions.2026'],
+    });
+    expect(FEDERAL_W2_2026_RULES.find(({ id }) => id.endsWith('.social-security-multiple-employer-credit'))).toMatchObject({
+      version: '2026.2.0',
+      authorityIds: ['irs.w2-w3-instructions.2026'],
+    });
     expect(FEDERAL_W2_2026_RULES.some(({ id }) => id.endsWith('.form-1040-line16-tax-computation'))).toBe(false);
     const line16Rule = FEDERAL_W2_2025_RULES.find(({ id }) => id.endsWith('.form-1040-line16-tax-computation'));
     expect(line16Rule).toMatchObject({
@@ -286,60 +310,46 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
     });
   });
 
-  it('locks 2025 excess Social Security withholding separately for each spouse across multiple employers', () => {
-    for (const authorityId of ['irs.w2-w3-instructions.2025', 'irs.form-1040-instructions.2025']) {
-      const authority = FEDERAL_W2_2025_AUTHORITIES.find(({ id }) => id === authorityId);
-      expect(authority, authorityId).toBeDefined();
-      expectRetainedTaxAuthorityMatchesSnapshot({
-        id: authorityId,
-        sourceEvidenceStatus: authority!.sourceEvidenceStatus,
-        contentSha256: authority!.contentSha256,
-        immutableSnapshotRef: authority!.immutableSnapshotRef,
-      });
+  it('locks excess Social Security withholding per recipient and exact tax year for 2024–2026', () => {
+    const authoritiesByTaxYear = new Map([
+      [2024, FEDERAL_W2_2024_AUTHORITIES],
+      [2025, FEDERAL_W2_2025_AUTHORITIES],
+      [2026, FEDERAL_W2_2026_AUTHORITIES],
+    ] as const);
+
+    expect(PHASE2_SOCIAL_SECURITY_MULTI_EMPLOYER_INDEPENDENT_GOLDENS.map(({ taxYear }) => taxYear))
+      .toEqual([2024, 2025, 2026]);
+
+    for (const golden of PHASE2_SOCIAL_SECURITY_MULTI_EMPLOYER_INDEPENDENT_GOLDENS) {
+      const { inputFingerprint, goldenFingerprint, ...fixtureContent } = golden;
+      expect(createDeterministicFingerprint(golden.input), golden.id).toBe(inputFingerprint);
+      expect(createDeterministicFingerprint(fixtureContent), golden.id).toBe(goldenFingerprint);
+
+      for (const source of golden.sourceAuthorities) {
+        const authority = authoritiesByTaxYear.get(golden.taxYear)?.find(({ id }) => id === source.id);
+        expect(authority, `${golden.id}: missing exact-year authority ${source.id}`).toBeDefined();
+        expect(authority?.contentSha256, `${golden.id}: source digest drifted`).toBe(source.sha256);
+        expect(authority?.immutableSnapshotRef, `${golden.id}: snapshot ref drifted`).toBe(source.immutableSnapshotRef);
+        expectRetainedTaxAuthorityMatchesSnapshot({
+          id: source.id,
+          sourceEvidenceStatus: authority?.sourceEvidenceStatus,
+          contentSha256: authority?.contentSha256,
+          immutableSnapshotRef: authority?.immutableSnapshotRef,
+        });
+      }
+
+      const result = calculateFederalW2Accuracy(golden.input);
+      if (golden.taxYear === 2026) {
+        expect(result.status, golden.id).toBe('needs_review');
+        expect(result.blockers, golden.id).toContain(
+          'Tax year 2026 remains a planning-year result until final 2026 return instructions and complete year-end W-2 facts are available.',
+        );
+      } else {
+        expect(result.status, golden.id).toBe('supported');
+        expect(result.blockers, golden.id).toEqual([]);
+      }
+      expect(result.outputs, golden.id).toMatchObject(golden.expected);
     }
-
-    const wageAndWithholding = (id: string, employerId: string, recipient: 'primary' | 'spouse') => ({
-      id,
-      employerId,
-      employmentRelationshipId: `${id}-employment`,
-      recipient,
-      reportingStatus: 'original' as const,
-      box1FederalTaxableWagesCents: 10_000_000,
-      box2FederalIncomeTaxWithheldCents: 0,
-      box3SocialSecurityWagesCents: 10_000_000,
-      box4SocialSecurityTaxWithheldCents: 620_000,
-      box5MedicareWagesCents: 10_000_000,
-      box6MedicareTaxWithheldCents: 145_000,
-      box7SocialSecurityTipsCents: 0,
-      box14RrtaCompensationCents: 0,
-      box14AdditionalMedicareTaxWithheldCents: 0,
-    });
-    const result = calculateFederalW2Accuracy({
-      taxYear: 2025,
-      filingStatus: 'married_jointly',
-      primaryHasValidEmploymentSsn: true,
-      spouseHasValidEmploymentSsn: true,
-      w2Records: [
-        wageAndWithholding('phase2-primary-first', 'phase2-primary-employer-1', 'primary'),
-        wageAndWithholding('phase2-primary-second', 'phase2-primary-employer-2', 'primary'),
-        wageAndWithholding('phase2-spouse-first', 'phase2-spouse-employer-1', 'spouse'),
-        wageAndWithholding('phase2-spouse-second', 'phase2-spouse-employer-2', 'spouse'),
-      ],
-    });
-
-    // The 2025 wage base is $176,100 and the employee rate is 6.2%:
-    // each spouse has $12,400 withheld, $10,918.20 liability, and $1,481.80 excess.
-    expect(result.status).toBe('supported');
-    expect(result.blockers).toEqual([]);
-    expect(result.outputs).toMatchObject({
-      socialSecurityWagesCents: 40_000_000,
-      socialSecurityTaxWithheldCents: 2_480_000,
-      employeeSocialSecurityTaxCents: 2_183_640,
-      excessSocialSecurityCreditCents: 296_360,
-      employerRefundRequiredForExcessSocialSecurityCents: 0,
-      federalIncomeTaxWithheldCents: 0,
-      totalPaymentsCents: 296_360,
-    });
   });
 
   it('applies QSS-specific filing-status rules without aliasing all provisions to joint treatment', () => {
@@ -664,7 +674,7 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
       standardOrItemizedDeductionCents: 1_460_000,
     });
     expect(FEDERAL_W2_2024_RULE_PACKAGE).toMatchObject({
-      version: '2024.6.0',
+      version: '2024.8.0',
       status: 'in_review',
       ruleIds: expect.arrayContaining([
         'federal.2024.w2.form-4952-schedule-d-integration',
@@ -801,11 +811,11 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
     }
 
     const overtimeRule = FEDERAL_W2_2025_RULES.find(({ id }) => id === 'federal.2025.w2.qualified-overtime-deduction');
-    expect(FEDERAL_W2_2025_RULE_PACKAGE).toMatchObject({ version: '2025.12.0', status: 'in_review' });
+    expect(FEDERAL_W2_2025_RULE_PACKAGE).toMatchObject({ version: '2025.15.0', status: 'in_review' });
     expect(overtimeRule).toMatchObject({
-      version: '2025.3.0',
+      version: '2025.4.0',
       authorityIds: ['irs.schedule-1-a.additional-deductions.2025', 'irs.notice.2025-69'],
-      implementation: { formulaId: 'schedule-1a-qualified-overtime-v3-form8919-magi' },
+      implementation: { formulaId: 'schedule-1a-qualified-overtime-v4-complete-part-i-magi' },
     });
 
     const calculation = supportedCalculation('FED-W2-054');
@@ -866,6 +876,7 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
       'irs.notice.2025-69',
       'irs.form-4137.2025',
       'irs.form-1040-instructions.2025',
+      'irs.treasury-reg.1.224-1.final.2026',
     ]) {
       const authority = FEDERAL_W2_2025_AUTHORITIES.find(({ id }) => id === authorityId);
       expect(authority, authorityId).toBeDefined();
@@ -878,16 +889,17 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
     }
 
     const tipsRule = FEDERAL_W2_2025_RULES.find(({ id }) => id === 'federal.2025.w2.qualified-tips-deduction');
-    expect(FEDERAL_W2_2025_RULE_PACKAGE).toMatchObject({ version: '2025.12.0', status: 'in_review' });
+    expect(FEDERAL_W2_2025_RULE_PACKAGE).toMatchObject({ version: '2025.15.0', status: 'in_review' });
     expect(tipsRule).toMatchObject({
-      version: '2025.6.0',
+      version: '2025.8.0',
       authorityIds: [
         'irs.schedule-1-a.additional-deductions.2025',
         'irs.notice.2025-69',
         'irs.form-4137.2025',
         'irs.form-1040-instructions.2025',
+        'irs.treasury-reg.1.224-1.final.2026',
       ],
-      implementation: { formulaId: 'schedule-1a-qualified-tips-v4-form-4137-form8919-magi' },
+      implementation: { formulaId: 'schedule-1a-qualified-tips-v6-complete-part-i-magi' },
     });
 
     const calculation = supportedCalculation('FED-W2-047');
@@ -906,6 +918,7 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
         'irs.notice.2025-69',
         'irs.form-4137.2025',
         'irs.form-1040-instructions.2025',
+        'irs.treasury-reg.1.224-1.final.2026',
       ],
       lines: [
         { line: '4a', amountCents: 1_000_000 },
@@ -922,10 +935,71 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
         { line: '13', amountCents: 1_000_000 },
       ],
       limitations: expect.arrayContaining([
-        expect.stringContaining('2025 Form 4137 records only'),
+        expect.stringContaining('Form W-2 compensation ledger and employer-specific Form 4137 facts only'),
         expect.stringContaining('Forms 1099-NEC, 1099-MISC, or 1099-K'),
       ]),
     });
+  });
+
+  it('derives 2025 Schedule 1-A MAGI from Part I addbacks and blocks incomplete or unreconciled returns', () => {
+    const { fixtureFingerprint, ...fingerprintBody } = PHASE2_2025_SCHEDULE1A_MAGI_ADDBACK_GOLDEN;
+    expect(createDeterministicFingerprint(fingerprintBody)).toBe(fixtureFingerprint);
+
+    const golden = PHASE2_2025_SCHEDULE1A_MAGI_ADDBACK_GOLDEN;
+    for (const source of golden.sourceAuthorities) {
+      const authority = FEDERAL_W2_2025_AUTHORITIES.find(({ id }) => id === source.id);
+      expect(authority, source.id).toBeDefined();
+      expect(authority).toMatchObject({
+        contentSha256: source.sha256,
+        immutableSnapshotRef: source.immutableSnapshotRef,
+      });
+      expectRetainedTaxAuthorityMatchesSnapshot({
+        id: source.id,
+        sourceEvidenceStatus: authority!.sourceEvidenceStatus,
+        contentSha256: authority!.contentSha256,
+        immutableSnapshotRef: authority!.immutableSnapshotRef,
+      });
+    }
+
+    const calculation = calculateFederalW2Accuracy(golden.input);
+    expect(calculation.status).toBe(golden.expected.status);
+    expect(calculation.outputs).toMatchObject({
+      returnTaxCents: golden.expected.returnTaxCents,
+      refundCents: golden.expected.refundCents,
+      balanceDueCents: golden.expected.balanceDueCents,
+    });
+    const schedule1ATips = calculation.worksheets.find((worksheet) =>
+      worksheet.form === 'Schedule 1-A (Form 1040)' && 'part' in worksheet && worksheet.part === 'II',
+    );
+    expect(schedule1ATips).toMatchObject({
+      status: golden.expected.schedule1ATipStatus,
+      partIMagiLines: golden.expected.partIMagiLines,
+      lines: golden.expected.partIILines,
+    });
+    expect(calculation.blockers.join(' ')).toContain('Nonzero Puerto Rico or foreign-income MAGI addbacks affect NIIT');
+
+    const missingAddbacks = calculateFederalW2Accuracy({
+      ...scenarioInput('FED-W2-047'),
+      schedule1AMagiAddbacks: undefined,
+    });
+    expect(missingAddbacks.status).toBe('needs_review');
+    expect(missingAddbacks.outputs).toMatchObject({
+      returnTaxCents: null,
+      refundCents: null,
+      balanceDueCents: null,
+    });
+    expect(missingAddbacks.blockers.join(' ')).toContain('omitted addbacks are not assumed to be zero');
+    expect(missingAddbacks.worksheets).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        form: 'Schedule 1-A (Form 1040)',
+        part: 'II',
+        status: 'needs_review',
+        lines: [],
+      }),
+    ]));
+    expect(missingAddbacks.worksheets.find((worksheet) =>
+      worksheet.form === 'Schedule 1-A (Form 1040)' && 'part' in worksheet && worksheet.part === 'II',
+    )).not.toHaveProperty('partIMagiLines');
   });
 
   it('traces Form 8959 against the published 2025 joint-filer example and aggregate withholding lines', () => {
@@ -1242,10 +1316,15 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
     expect(result.outputs.saltDeductionCents).toBe(1_250_000);
   });
 
-  it('fails closed for out-of-package years and fact patterns that need a dedicated worksheet', () => {
+  it('uses the 2025 multi-employer qualified-tip worksheet and fails closed for unsupported years', () => {
     const outsideYear = calculateFederalW2Accuracy({
       ...scenarioInput('FED-W2-001'),
       taxYear: 2026,
+      w2Records: scenarioInput('FED-W2-001').w2Records.map((record) => ({
+        ...record,
+        box12CodeTpTipsCents: 0,
+        box14bTippedOccupationCodes: [],
+      })),
     });
     expect(outsideYear.status).toBe('needs_review');
     expect(outsideYear.blockers).toContain('Tax year 2026 remains a planning-year result until final 2026 return instructions and complete year-end W-2 facts are available.');
@@ -1265,8 +1344,66 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
         },
       ],
     });
-    expect(multiEmployerTips.status).toBe('needs_review');
-    expect(multiEmployerTips.blockers.join(' ')).toContain('more than one employer');
+    // Independent IRS worksheet oracle: two employers each report $10,000 of qualified tips,
+    // so line 4c is $20,000; $140,000 MAGI is below the $150,000 phaseout threshold.
+    expect(multiEmployerTips.status).toBe('supported');
+    expect(multiEmployerTips.outputs.federalTaxableWagesCents).toBe(14_000_000);
+    expect(multiEmployerTips.outputs.qualifiedTipIncomeCents).toBe(2_000_000);
+    expect(multiEmployerTips.outputs.qualifiedTipDeductionCents).toBe(2_000_000);
+    const multiEmployerSchedule1A = multiEmployerTips.worksheets.find((worksheet) =>
+      worksheet.form === 'Schedule 1-A (Form 1040)' && 'part' in worksheet && worksheet.part === 'II',
+    );
+    expect(multiEmployerSchedule1A?.status).toBe('calculated');
+    for (const expectedLine of [
+      { line: '4a', amountCents: 0 },
+      { line: '4b', amountCents: 0 },
+      { line: '4c', amountCents: 2_000_000 },
+      { line: '6', amountCents: 2_000_000 },
+      { line: '13', amountCents: 2_000_000 },
+    ]) {
+      expect(multiEmployerSchedule1A?.lines).toContainEqual(expect.objectContaining(expectedLine));
+    }
+    expect(multiEmployerSchedule1A && 'employerRows' in multiEmployerSchedule1A
+      ? multiEmployerSchedule1A.employerRows
+      : undefined).toEqual([
+      {
+        recipient: 'primary',
+        employerId: 'second-qualified-tip-employer',
+        w2QualifiedTipsCents: 1_000_000,
+        form4137Line1ColumnCQualifiedTipsCents: 0,
+        worksheetQualifiedTipsCents: 1_000_000,
+      },
+      {
+        recipient: 'primary',
+        employerId: existingTipW2.employerId,
+        w2QualifiedTipsCents: 1_000_000,
+        form4137Line1ColumnCQualifiedTipsCents: 0,
+        worksheetQualifiedTipsCents: 1_000_000,
+      },
+    ]);
+
+    const unreviewedBusinessTipScope = calculateFederalW2Accuracy({
+      ...qualifiedTipInput,
+      schedule1ABusinessTipFactsReviewedZero: false,
+    });
+    expect(unreviewedBusinessTipScope.status).toBe('needs_review');
+    expect(unreviewedBusinessTipScope.outputs.returnTaxCents).toBeNull();
+    const unreviewedSchedule1A = unreviewedBusinessTipScope.worksheets.find((worksheet) =>
+      worksheet.form === 'Schedule 1-A (Form 1040)' && 'part' in worksheet && worksheet.part === 'II',
+    );
+    expect(unreviewedSchedule1A?.status).toBe('needs_review');
+    expect(unreviewedSchedule1A?.lines).toEqual([]);
+    expect(unreviewedBusinessTipScope.blockers.join(' ')).toContain(
+      'line 5 business tips are unresolved; the W-2 adapter cannot enter zero',
+    );
+
+    const w2WithoutLedger = { ...existingTipW2, compensationLines: undefined };
+    const unresolvedBox7Classification = calculateFederalW2Accuracy({
+      ...qualifiedTipInput,
+      w2Records: [{ ...w2WithoutLedger }],
+    });
+    expect(unresolvedBox7Classification.status).toBe('needs_review');
+    expect(unresolvedBox7Classification.blockers.join(' ')).toContain('positive Form W-2 box 7 tips require a complete compensation ledger');
 
     const jointInput = scenarioInput('FED-W2-005');
     const mfsIncludingSpouseW2 = calculateFederalW2Accuracy({
@@ -1276,6 +1413,258 @@ describe('Phase 2 W-2, compensation, and payroll-tax accuracy', () => {
     });
     expect(mfsIncludingSpouseW2.status).toBe('needs_review');
     expect(mfsIncludingSpouseW2.blockers.join(' ')).toContain('cannot include a spouse Form W-2');
+  });
+
+  it('requires unresolved 2026 code TP and consistent box 14b codes before using a W-2 in tax outputs', () => {
+    const complete = qssW2Input(2026);
+    const sourceRecord = complete.w2Records[0];
+    if (!sourceRecord) throw new Error('The 2026 W-2 fact test needs one record.');
+
+    const unresolvedTp = calculateFederalW2Accuracy({
+      ...complete,
+      w2Records: [{ ...sourceRecord, box12CodeTpTipsCents: null }],
+    });
+    expect(unresolvedTp.status).toBe('needs_review');
+    expect(unresolvedTp.blockers.join(' ')).toContain('box 12 code TP is unresolved');
+    expect(unresolvedTp.outputs.returnTaxCents).toBeNull();
+
+    const tipsWithoutCodes = calculateFederalW2Accuracy({
+      ...complete,
+      w2Records: [{ ...sourceRecord, box12CodeTpTipsCents: 25_000, box14bTippedOccupationCodes: [] }],
+    });
+    expect(tipsWithoutCodes.status).toBe('needs_review');
+    expect(tipsWithoutCodes.blockers.join(' ')).toContain('require one or two source-reported box 14b');
+    expect(tipsWithoutCodes.outputs.returnTaxCents).toBeNull();
+
+    const nonqualifyingCode = calculateFederalW2Accuracy({
+      ...complete,
+      w2Records: [{ ...sourceRecord, box12CodeTpTipsCents: 25_000, box14bTippedOccupationCodes: ['000'] }],
+    });
+    expect(nonqualifyingCode.status).toBe('needs_review');
+    expect(nonqualifyingCode.blockers.join(' ')).toContain('draft Schedule 1-A qualified-tip worksheet');
+    expect(nonqualifyingCode.outputs.returnTaxCents).toBeNull();
+    const sourceReview = nonqualifyingCode.worksheets.find((worksheet) =>
+      worksheet.form === 'Schedule 1-A (Form 1040)' && worksheet.taxYear === 2026,
+    );
+    expect(sourceReview).toMatchObject({
+      part: 'II',
+      scope: 'source-reported-tip-input-review-only',
+      status: 'needs_review',
+      sourceRows: [{
+        recipient: 'primary',
+        w2Box12CodeTpReportedTipsCents: 25_000,
+        box14bOccupationCodes: ['000'],
+      }],
+      candidateLines: [],
+      blockers: expect.arrayContaining([expect.stringContaining('No current independent eligibility adjudication')]),
+    });
+    expect(nonqualifyingCode.outputs.refundCents).toBeNull();
+    expect(nonqualifyingCode.outputs.balanceDueCents).toBeNull();
+
+    const unknownCode = calculateFederalW2Accuracy({
+      ...complete,
+      w2Records: [{ ...sourceRecord, box12CodeTpTipsCents: 25_000, box14bTippedOccupationCodes: ['999'] }],
+    });
+    expect(unknownCode.status).toBe('needs_review');
+    expect(unknownCode.blockers.join(' ')).toContain('not recognized in the retained IRS 2026 Tipped Occupations list');
+    expect(unknownCode.outputs.returnTaxCents).toBeNull();
+  });
+
+  it('locks 2026 draft Schedule 1-A employee-tip worksheet candidates without releasing tax outputs', () => {
+    const { fixtureFingerprint, ...fingerprintBody } = PHASE2_2026_SCHEDULE1A_DRAFT_TIP_GOLDEN_LOCK;
+    expect(createDeterministicFingerprint(fingerprintBody)).toBe(fixtureFingerprint);
+
+    const golden = PHASE2_2026_SCHEDULE1A_DRAFT_TIP_GOLDEN_LOCK;
+    const candidate = calculateFederalW2Schedule1A2026DraftTipCandidate(golden.input);
+    expect(candidate).toMatchObject({
+      status: 'needs_review',
+      employerRows: golden.expected.employerRows,
+      candidateLines: golden.expected.candidateLines,
+      authorityIds: [
+        'irs.schedule-1-a.additional-deductions.2026-draft',
+        'irs.form-1040.2026-draft',
+        'irs.w2-w3-instructions.2026',
+        'irs.form-4137.2026-draft',
+        'irs.treasury-reg.1.224-1.final.2026',
+        'irs.tipped-occupations.list.2026',
+      ],
+      blockers: expect.arrayContaining([expect.stringContaining('draft candidate trace only')]),
+    });
+    expect(candidate.candidateLines.find(({ line }) => line === '15')).toMatchObject({ amountCents: 2_430_000 });
+
+    const incomplete = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...golden.input,
+      employerRows: golden.input.employerRows.map((row, index) => index === 0
+        ? { ...row, qualifiedTipsIncludedInW2Box12CodeTpCents: row.w2Box12CodeTpReportedTipsCents + 1 }
+        : row),
+    });
+    expect(incomplete.status).toBe('needs_review');
+    expect(incomplete.candidateLines).toEqual([]);
+    expect(incomplete.blockers.join(' ')).toContain('no greater than reported code TP tips');
+
+    const businessTips = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...golden.input,
+      qualifiedBusinessTipsCents: 500_000,
+    });
+    expect(businessTips.status).toBe('needs_review');
+    expect(businessTips.candidateLines).toEqual([]);
+    expect(businessTips.blockers.join(' ')).toContain('business-tip rows are outside this W-2/Form 4137 candidate');
+  });
+
+  it('locks the joint-return spouse row and $300,000 phaseout boundary for draft Schedule 1-A', () => {
+    const { fixtureFingerprint, ...fingerprintBody } = PHASE2_2026_SCHEDULE1A_JOINT_TIP_GOLDEN_LOCK;
+    expect(createDeterministicFingerprint(fingerprintBody)).toBe(fixtureFingerprint);
+
+    const golden = PHASE2_2026_SCHEDULE1A_JOINT_TIP_GOLDEN_LOCK;
+    const candidate = calculateFederalW2Schedule1A2026DraftTipCandidate(golden.input);
+    expect(candidate).toMatchObject({
+      status: 'needs_review',
+      employerRows: golden.expected.employerRows,
+      candidateLines: golden.expected.candidateLines,
+      blockers: expect.arrayContaining([expect.stringContaining('draft candidate trace only')]),
+    });
+    expect(candidate.candidateLines.find(({ line }) => line === '11')).toMatchObject({ amountCents: 30_000_000 });
+    expect(candidate.candidateLines.find(({ line }) => line === '13')).toMatchObject({ wholeThousands: 1 });
+    expect(candidate.candidateLines.find(({ line }) => line === '15')).toMatchObject({ amountCents: 290_000 });
+  });
+
+  it('rejects malformed runtime status and recipient combinations before candidate arithmetic', () => {
+    const { input: goldenInput } = PHASE2_2026_SCHEDULE1A_DRAFT_TIP_GOLDEN_LOCK;
+    const invalidStatus = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      filingStatus: 'unsupported' as typeof goldenInput.filingStatus,
+    });
+    expect(invalidStatus.status).toBe('needs_review');
+    expect(invalidStatus.candidateLines).toEqual([]);
+    expect(invalidStatus.blockers.join(' ')).toContain('supported 2026 Form 1040 filing status');
+
+    const spouseOnSingle = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      employerRows: goldenInput.employerRows.map((row, index) => index === 0
+        ? { ...row, recipient: 'spouse' as const }
+        : row),
+    });
+    expect(spouseOnSingle.status).toBe('needs_review');
+    expect(spouseOnSingle.candidateLines).toEqual([]);
+    expect(spouseOnSingle.blockers.join(' ')).toContain('only on a married-filing-jointly return');
+
+    const malformedRow = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      employerRows: [null, ...goldenInput.employerRows] as unknown as typeof goldenInput.employerRows,
+    });
+    expect(malformedRow.status).toBe('needs_review');
+    expect(malformedRow.candidateLines).toEqual([]);
+    expect(malformedRow.blockers.join(' ')).toContain('structured, source-bound record');
+
+    const missingMagiPackage = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      schedule1AMagiPartI: null as unknown as typeof goldenInput.schedule1AMagiPartI,
+    });
+    expect(missingMagiPackage.candidateLines).toEqual([]);
+    expect(missingMagiPackage.blockers.join(' ')).toContain('structured Schedule 1-A Part I MAGI source package');
+
+    const missingMagiComponent = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      schedule1AMagiPartI: {
+        ...goldenInput.schedule1AMagiPartI,
+        form4563Line15Cents: undefined as unknown as number,
+      },
+    });
+    expect(missingMagiComponent.candidateLines).toEqual([]);
+    expect(missingMagiComponent.blockers.join(' ')).toContain('lines 1 and 2a–2d');
+  });
+
+  it('blocks duplicate or over-limit employer rows and malformed review bindings', () => {
+    const { input: goldenInput } = PHASE2_2026_SCHEDULE1A_DRAFT_TIP_GOLDEN_LOCK;
+    const duplicateEmployer = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      employerRows: [goldenInput.employerRows[0]!, {
+        ...goldenInput.employerRows[1]!,
+        employerId: goldenInput.employerRows[0]!.employerId.toUpperCase(),
+      }],
+    });
+    expect(duplicateEmployer.candidateLines).toEqual([]);
+    expect(duplicateEmployer.blockers.join(' ')).toContain('unique, source-bound employer keys');
+
+    const tooManyRows = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      employerRows: Array.from({ length: 6 }, (_, index) => ({
+        ...goldenInput.employerRows[index % goldenInput.employerRows.length]!,
+        employerId: `employer-${index}`,
+      })),
+    });
+    expect(tooManyRows.candidateLines).toEqual([]);
+    expect(tooManyRows.blockers.join(' ')).toContain('has five employee-employer rows');
+
+    const missingEmployerIdentity = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      employerRows: goldenInput.employerRows.map((row, index) => index === 0 ? { ...row, employerEin: '' } : row),
+    });
+    expect(missingEmployerIdentity.candidateLines).toEqual([]);
+    expect(missingEmployerIdentity.blockers.join(' ')).toContain('source-reviewed nine-digit W-2 box b EIN');
+
+    const duplicateEmployerEin = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      employerRows: goldenInput.employerRows.map((row, index) => index === 1
+        ? { ...row, employerEin: goldenInput.employerRows[0]!.employerEin }
+        : row),
+    });
+    expect(duplicateEmployerEin.candidateLines).toEqual([]);
+    expect(duplicateEmployerEin.blockers.join(' ')).toContain('appears more than once');
+
+    const malformedBinding = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      schedule1AMagiPartI: { ...goldenInput.schedule1AMagiPartI, reviewId: 'bad\u0000binding' },
+    });
+    expect(malformedBinding.candidateLines).toEqual([]);
+    expect(malformedBinding.blockers.join(' ')).toContain('Part I source-review binding is required');
+
+    const incompleteMagi = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      schedule1AMagiPartI: {
+        ...goldenInput.schedule1AMagiPartI,
+        form2555Line45Cents: goldenInput.schedule1AMagiPartI.form2555Line45Cents + 1,
+      },
+    });
+    expect(incompleteMagi.candidateLines).toEqual([]);
+    expect(incompleteMagi.blockers.join(' ')).toContain('lines 1 and 2a–2d');
+
+    const overflowingMagi = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      schedule1AMagiPartI: {
+        ...goldenInput.schedule1AMagiPartI,
+        form2555Line45Cents: Number.MAX_SAFE_INTEGER - (Number.MAX_SAFE_INTEGER % 100),
+        form2555Line50Cents: 100,
+      },
+    });
+    expect(overflowingMagi.candidateLines).toEqual([]);
+    expect(overflowingMagi.blockers.join(' ')).toContain('MAGI total exceeds safe integer cents');
+
+    const marriedSeparate = calculateFederalW2Schedule1A2026DraftTipCandidate({
+      ...goldenInput,
+      filingStatus: 'married_separately',
+      employerRows: goldenInput.employerRows.map((row) => ({ ...row, recipient: 'primary' as const })),
+    });
+    expect(marriedSeparate.status).toBe('needs_review');
+    expect(marriedSeparate.candidateLines.find(({ line }) => line === '15')).toMatchObject({ amountCents: 0 });
+    expect(marriedSeparate.blockers.join(' ')).toContain('unavailable to a married-filing-separately taxpayer');
+  });
+
+  it('locks the 2026 Tipped Occupation Code allowlist to the retained IRS source snapshot', () => {
+    const authority = FEDERAL_W2_2026_AUTHORITIES.find(({ id }) => id === 'irs.tipped-occupations.list.2026');
+    expect(authority).toBeDefined();
+    expectRetainedTaxAuthorityMatchesSnapshot({
+      id: authority!.id,
+      sourceEvidenceStatus: authority!.sourceEvidenceStatus,
+      contentSha256: authority!.contentSha256,
+      immutableSnapshotRef: authority!.immutableSnapshotRef,
+    });
+    expect(IRS_2026_TIPPED_OCCUPATION_CODES).toHaveLength(71);
+    expect(IRS_2026_TIPPED_OCCUPATION_CODES).toContain('101');
+    expect(IRS_2026_TIPPED_OCCUPATION_CODES).toContain('810');
+    expect(IRS_2026_TIPPED_OCCUPATION_CODES).not.toContain('111');
+    expect(FEDERAL_W2_2026_RULES.find(({ id }) => id.endsWith('.tipped-occupation-code-recognition'))?.authorityIds)
+      .toEqual(expect.arrayContaining(['irs.w2-w3-instructions.2026', 'irs.tipped-occupations.list.2026']));
   });
 
   it('reports deterministic but unreleased coverage as limited and keeps the TAOS release gate blocked', () => {

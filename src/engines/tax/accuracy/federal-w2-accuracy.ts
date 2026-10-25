@@ -13,18 +13,25 @@ import {
 import type { W2CompensationKind } from './federal-w2-compensation';
 export type { W2CompensationKind } from './federal-w2-compensation';
 import {
+  calculatePhase2Schedule1ACombinedTipCandidate,
+  type Phase2Schedule1ACombinedTipCandidateInput,
+  type Phase2Schedule1ACombinedTipCandidateTrace,
+} from './phase2-schedule1a-combined-tip-candidate';
+import {
   calculateFederalForm4137,
   type FederalForm4137Calculation,
   type FederalForm4137RecipientCalculation,
   type FederalForm4137RecipientInput,
 } from './federal-form-4137';
 import {
-  calculateFederalForm8919_2025,
+  calculateFederalForm8919,
   type FederalForm8919Calculation,
   type FederalForm8919RecipientWageBaseInput,
+  type FederalForm8919SupportedTaxYear,
   type FederalForm8919WorksheetTrace,
-} from './federal-form-8919-2025';
+} from './federal-form-8919-accuracy';
 import type { FederalForm8919RecipientFacts } from '@/schemas/federal-form-8919.schemas';
+import { isRecognized2026TippedOccupationCode } from './treasury-tipped-occupation-codes-2026';
 import type {
   TaxAuthorityCitation,
   TaxCalculationSupportAssessment,
@@ -45,7 +52,8 @@ import type {
  *
  * The executable package covers 2024, 2025, and 2026 with distinct annual
  * rate, deduction, credit, payroll-wage-base, and form-authority packages.
- * 2026 is a planning-year package until the year closes and its final return
+ * 2026 remains a planning-year package. Its Form 8919/Form 8959 worksheet
+ * preview is provisional and bound to retained IRS draft forms until final
  * instructions can reconcile every supported form path. The package's
  * release status remains `in_review` until the
  * independent tax, engineering, and release approvals required by TAOS are
@@ -103,11 +111,16 @@ export interface FederalW2Record {
   readonly box6MedicareTaxWithheldCents: number;
   /**
    * Form W-2 box 7. Box 8 is a separate fact and is reconciled through Form
-   * 4137 for the authenticated 2025 path.
+   * 4137 for the authenticated 2024–2026 paths; 2026 uses an IRS draft and
+   * remains provisional.
    */
   readonly box7SocialSecurityTipsCents: number;
   /** Form W-2 box 8, allocated tips. The persisted path requires an explicit amount. */
   readonly box8AllocatedTipsCents?: number | null;
+  /** 2026 Form W-2 box 12 code TP; NULL/undefined is unresolved. */
+  readonly box12CodeTpTipsCents?: number | null;
+  /** 2026 Form W-2 box 14b codes; source transcription only, not eligibility adjudication. */
+  readonly box14bTippedOccupationCodes?: readonly string[] | null;
   /** Form W-2 box 14 RRTA compensation and tips. NULL/undefined is unresolved. */
   readonly box14RrtaCompensationCents?: number | null;
   /** Form W-2 box 14 Additional Medicare Tax withheld on RRTA compensation. */
@@ -169,9 +182,9 @@ export interface FederalW2AccuracyInput {
   readonly taxYear: number;
   readonly filingStatus: FederalW2FilingStatus;
   readonly w2Records: readonly FederalW2Record[];
-  /** Detailed month-level Form 4137 facts for the retained 2024/2025 calculation and persisted paths. */
+  /** Detailed month-level Form 4137 facts for retained 2024–2026 worksheet paths. */
   readonly form4137Facts?: readonly FederalForm4137RecipientInput[];
-  /** 2025 Form 8919 filed/not-filed claims for each recipient on this return. */
+  /** 2024–2026 Form 8919 filed/not-filed claims for each recipient on this return. */
   readonly form8919Facts?: readonly FederalForm8919RecipientFacts[];
   readonly primaryHasValidEmploymentSsn: boolean;
   readonly spouseHasValidEmploymentSsn?: boolean;
@@ -200,8 +213,25 @@ export interface FederalW2AccuracyInput {
   readonly creditFacts?: FederalW2CreditFacts;
   /** Federal income-tax payments other than W-2/8959/SS-credit sources are intentionally excluded. */
   readonly estimatedTaxPaymentsCents?: number;
-  /** Any §911/931/933 income means the Schedule 1-A MAGI worksheet is not in this adapter's scope. */
-  readonly foreignIncomeExcludedForMagiCents?: number;
+  /**
+   * Schedule 1-A Part I lines 2a–2d for 2025. All four amounts, including
+   * explicit zeros, are required when a 2025 Schedule 1-A deduction applies.
+   */
+  readonly schedule1AMagiAddbacks?: FederalW2Schedule1AMagiAddbacks;
+  /** True only when a server-side, source-complete review establishes that Schedule 1-A line 5 business tips are zero. */
+  readonly schedule1ABusinessTipFactsReviewedZero?: boolean;
+  /** Current, source-reviewed Schedule 1-A line 5 evidence supplied by a server-side adapter; never a client request field. */
+  readonly schedule1ABusinessTipCandidateEvidence?: Omit<
+    Phase2Schedule1ACombinedTipCandidateInput,
+    'taxYear' | 'filingStatus' | 'employeeQualifiedTipsCents'
+  >;
+}
+
+export interface FederalW2Schedule1AMagiAddbacks {
+  readonly puertoRicoExcludedIncomeCents: number;
+  readonly form2555Line45Cents: number;
+  readonly form2555Line50Cents: number;
+  readonly form4563Line15Cents: number;
 }
 
 export type FederalW2PreferentialIncomeWorksheetFacts =
@@ -295,7 +325,8 @@ export type FederalW2WorksheetLineTrace =
       readonly wholeThousands: number;
     }
   | {
-      readonly line: '4a' | '4b' | '4c' | '5' | '6' | '7' | '8' | '9' | '10' | '12' | '13' | '14a' | '14b' | '14c' | '15' | '16' | '17' | '18' | '20' | '21';
+      readonly line: '1' | '2a' | '2b' | '2c' | '2d' | '2e' | '3'
+        | '4a' | '4b' | '4c' | '4d' | '4e' | '5' | '6' | '7' | '8' | '9' | '10' | '12' | '13' | '14' | '14a' | '14b' | '14c' | '15' | '16' | '17' | '18' | '20' | '21';
       /** Engine precision is integer cents; the form's general rounding rules remain external. */
       readonly amountCents: number;
       readonly note?: string;
@@ -307,16 +338,142 @@ export interface FederalW2Schedule1AWorksheetTrace {
   readonly taxYear: 2025;
   /** This is only the W-2 qualified-overtime slice, not the full return worksheet. */
   readonly scope: 'w2-and-form4137-qualified-tips-slice' | 'w2-qualified-overtime-slice';
-  readonly status: 'calculated' | 'ineligible' | 'not_applicable';
+  readonly status: 'calculated' | 'ineligible' | 'not_applicable' | 'needs_review';
   readonly authorityIds: readonly (
     | 'irs.schedule-1-a.additional-deductions.2025'
     | 'irs.notice.2025-69'
     | 'irs.form-4137.2025'
     | 'irs.form-1040-instructions.2025'
+    | 'irs.treasury-reg.1.224-1.final.2026'
   )[];
   readonly lines: readonly FederalW2WorksheetLineTrace[];
+  /** Part I inputs and derived MAGI lines used by the deduction phaseout. */
+  readonly partIMagiLines?: readonly FederalW2WorksheetLineTrace[];
+  /**
+   * The 2025 Schedule 1-A employer worksheet is required when qualified tips
+   * span multiple employers. Values are the qualified portions tied to each
+   * internal employer key; the key is not an EIN and does not replace source
+   * document reconciliation.
+   */
+  readonly employerRows?: readonly FederalW2Schedule1AEmployerRowTrace[];
   readonly limitations: readonly string[];
   readonly reason?: string;
+}
+
+export interface FederalW2Schedule1AEmployerRowTrace {
+  readonly recipient: W2Recipient;
+  readonly employerId: string;
+  readonly w2QualifiedTipsCents: number;
+  /** Qualified tips included in this employer's Form 4137 line 1(c), when that Form 4137 row is filed. */
+  readonly form4137Line1ColumnCQualifiedTipsCents: number;
+  /** The IRS worksheet uses the larger of the W-2 and Form 4137 qualified amounts. */
+  readonly worksheetQualifiedTipsCents: number;
+}
+
+export interface FederalW2Schedule1A2026DraftInputReviewTrace {
+  readonly form: 'Schedule 1-A (Form 1040)';
+  readonly part: 'II';
+  readonly taxYear: 2026;
+  readonly scope: 'source-reported-tip-input-review-only';
+  readonly status: 'needs_review';
+  readonly authorityIds: readonly (
+    | 'irs.schedule-1-a.additional-deductions.2026-draft'
+    | 'irs.form-1040.2026-draft'
+    | 'irs.w2-w3-instructions.2026'
+    | 'irs.form-4137.2026-draft'
+    | 'irs.treasury-reg.1.224-1.final.2026'
+    | 'irs.tipped-occupations.list.2026'
+  )[];
+  readonly lines: readonly [];
+  readonly sourceRows: readonly {
+    readonly recipient: W2Recipient;
+    /** Internal employer key only; not an EIN reconciliation. */
+    readonly employerId: string;
+    readonly w2Box12CodeTpReportedTipsCents: number | null;
+    /** NULL means unresolved; [] is a source-confirmed blank. */
+    readonly box14bOccupationCodes: readonly string[] | null;
+    /** NULL means no validated Form 4137 line 1(c) trace is available yet. */
+    readonly form4137Line1ColumnCReportedTipsCents: number | null;
+    /** Taxpayer-entered Form 4137 classification, not an eligibility decision. */
+    readonly taxpayerReportedQualifiedUnreportedTipsCents: number | null;
+  }[];
+  /** No Schedule 1-A line amount is calculated from unadjudicated source facts. */
+  readonly candidateLines: readonly [];
+  readonly blockers: readonly string[];
+  readonly limitations: readonly string[];
+}
+
+export interface FederalW2Schedule1A2026DraftReviewedEmployerInput {
+  readonly recipient: W2Recipient;
+  readonly employerId: string;
+  /** Exact name from Form W-2 box c, source-reviewed for the linked row. */
+  readonly employerName: string;
+  /** Canonical nine-digit EIN from Form W-2 box b, source-reviewed for the linked row. */
+  readonly employerEin: string;
+  readonly w2Box12CodeTpReportedTipsCents: number;
+  readonly qualifiedTipsIncludedInW2Box12CodeTpCents: number;
+  readonly form4137Line1ColumnCReportedTipsCents: number;
+  readonly qualifiedTipsIncludedInForm4137Line1ColumnCCents: number;
+  /** IDs returned only after the service has revalidated source and eligibility reviews. */
+  readonly sourceReviewId: string;
+  readonly eligibilityReviewId: string;
+}
+
+export interface FederalW2Schedule1A2026DraftTipCandidateTrace {
+  readonly form: 'Schedule 1-A (Form 1040)';
+  readonly part: 'II';
+  readonly taxYear: 2026;
+  readonly scope: 'independently-reviewed-employer-rows-candidate-only';
+  /** Draft-form arithmetic never grants filing or tax-calculation permission. */
+  readonly status: 'needs_review';
+  readonly authorityIds: readonly (
+    | 'irs.schedule-1-a.additional-deductions.2026-draft'
+    | 'irs.form-1040.2026-draft'
+    | 'irs.w2-w3-instructions.2026'
+    | 'irs.form-4137.2026-draft'
+    | 'irs.treasury-reg.1.224-1.final.2026'
+    | 'irs.tipped-occupations.list.2026'
+  )[];
+  readonly employerRows: readonly {
+    readonly recipient: W2Recipient;
+    readonly employerId: string;
+    readonly employerName: string;
+    readonly employerEin: string;
+    readonly qualifiedW2TipsCents: number;
+    readonly qualifiedForm4137Line1ColumnCTipsCents: number;
+    readonly worksheetCandidateCents: number;
+  }[];
+  /** Candidate lines are isolated from filed calculation outputs by name and status. */
+  readonly candidateLines: readonly FederalW2Schedule1A2026DraftCandidateLineTrace[];
+  readonly blockers: readonly string[];
+  readonly limitations: readonly string[];
+}
+
+export type FederalW2Schedule1A2026DraftCandidateLineTrace =
+  | { readonly line: '13'; readonly wholeThousands: number }
+  | {
+      readonly line: '1' | '2a' | '2b' | '2c' | '2d' | '2e' | '3'
+        | '4a' | '4b' | '4c' | '4d' | '4e' | '5' | '7' | '8' | '9' | '10' | '11' | '12' | '14' | '15';
+      readonly amountCents: number;
+      readonly note?: string;
+    };
+
+export interface FederalW2Schedule1A2026DraftTipCandidateInput {
+  readonly filingStatus: FederalW2FilingStatus;
+  /** The source-reviewed Schedule 1-A Part I components; line 3 is calculated from these facts. */
+  readonly schedule1AMagiPartI: {
+    readonly form1040Line11bCents: number;
+    readonly puertoRicoExcludedIncomeCents: number;
+    readonly form2555Line45Cents: number;
+    readonly form2555Line50Cents: number;
+    readonly form4563Line15Cents: number;
+    /** Binds the current source reviews for all five components, including explicit zeros. */
+    readonly reviewId: string;
+  };
+  /** Explicitly source-reviewed zero; business-reported tip worksheet is outside this candidate. */
+  readonly qualifiedBusinessTipsCents: number;
+  readonly businessTipReviewId: string;
+  readonly employerRows: readonly FederalW2Schedule1A2026DraftReviewedEmployerInput[];
 }
 
 export interface FederalW2Form8959WorksheetLineTrace {
@@ -328,11 +485,18 @@ export interface FederalW2Form8959WorksheetLineTrace {
 
 export interface FederalW2Form8959WorksheetTrace {
   readonly form: 'Form 8959';
-  readonly taxYear: 2025;
+  readonly taxYear: 2024 | 2025 | 2026;
   /** W-2 wages and modeled Schedule SE income only; unsupported sources remain outside scope. */
   readonly scope: 'w2-form4137-form8919-and-modeled-schedule-se-slice';
-  readonly status: 'calculated';
-  readonly authorityIds: readonly ['irs.form-8959.2025', 'irs.form-8959-instructions.2025'];
+  readonly status: 'calculated' | 'needs_review';
+  readonly authorityIds: readonly (
+    | 'irs.form-8959.2024'
+    | 'irs.form-8959-instructions.2024'
+    | 'irs.form-8959.2025'
+    | 'irs.form-8959-instructions.2025'
+    | 'irs.form-8959.2026-draft'
+    | 'irs.form-8959-instructions.2026-draft'
+  )[];
   readonly lines: readonly FederalW2Form8959WorksheetLineTrace[];
   readonly limitations: readonly string[];
 }
@@ -382,13 +546,16 @@ export interface FederalW2Form4137WorksheetTrace {
   readonly form: 'Form 4137';
   readonly recipient: W2Recipient;
   readonly dataSource: FederalForm4137RecipientInput['dataSource'];
-  readonly taxYear: 2024 | 2025;
-  readonly status: 'calculated';
+  readonly taxYear: 2024 | 2025 | 2026;
+  readonly status: 'calculated' | 'needs_review';
   readonly authorityIds: readonly (
     | 'irs.form-4137.2024'
     | 'irs.form-1040-instructions.2024'
     | 'irs.form-4137.2025'
     | 'irs.form-1040-instructions.2025'
+    | 'irs.form-4137.2026-draft'
+    | 'irs.form-1040.2026-draft'
+    | 'irs.schedule-1-a.additional-deductions.2026-draft'
   )[];
   readonly employers: FederalForm4137RecipientCalculation['employers'];
   readonly lines: readonly {
@@ -399,11 +566,27 @@ export interface FederalW2Form4137WorksheetTrace {
 }
 
 export interface FederalW2Form8919WorksheetTrace extends FederalForm8919WorksheetTrace {
-  readonly authorityIds: readonly ['irs.form-8919.2025', 'irs.form-8959.2025', 'irs.form-1040-instructions.2025', 'irs.schedule-se-form.2025'];
+  readonly authorityIds: readonly (
+    | 'irs.form-8919.2024'
+    | 'irs.form-8919.2025'
+    | 'irs.form-8959.2024'
+    | 'irs.form-8959.2025'
+    | 'irs.form-1040-instructions.2024'
+    | 'irs.form-1040-instructions.2025'
+    | 'irs.schedule-se-form.2024'
+    | 'irs.schedule-se-form.2025'
+    | 'irs.form-8919.2026-draft'
+    | 'irs.form-8959.2026-draft'
+    | 'irs.form-1040.2026-draft'
+    | 'irs.schedule-1-a.additional-deductions.2026-draft'
+    | 'irs.schedule-se-form.2026-draft'
+  )[];
 }
 
 export type FederalW2WorksheetTrace =
+  | Phase2Schedule1ACombinedTipCandidateTrace
   | FederalW2Schedule1AWorksheetTrace
+  | FederalW2Schedule1A2026DraftInputReviewTrace
   | FederalW2Form8959WorksheetTrace
   | FederalW2Form4137WorksheetTrace
   | FederalW2Form8919WorksheetTrace
@@ -415,7 +598,8 @@ interface Schedule1APhaseoutCalculation {
   readonly status: 'calculated' | 'ineligible' | 'not_applicable' | 'needs_review';
   readonly candidateCents: number;
   readonly cappedCandidateCents: number;
-  readonly adjustedGrossIncomeCents: number;
+  readonly modifiedAdjustedGrossIncomeCents: number;
+  readonly partIMagiLines: readonly FederalW2WorksheetLineTrace[];
   readonly thresholdCents: number;
   readonly excessCents: number;
   readonly phaseoutThousands: number;
@@ -494,11 +678,24 @@ export const FEDERAL_W2_2025_AUTHORITIES: readonly TaxAuthorityCitation[] = deep
     authorityType: 'irs_form_instruction',
     title: 'Schedule 1-A (Form 1040), Additional Deductions, tax year 2025',
     canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f1040s1a--2025.pdf',
-    locator: 'Part III lines 14a-21: qualified overtime compensation included in Form W-2 box 1; cap at line 15; modified AGI threshold at line 17; $100 phaseout per whole $1,000 excess at lines 18-21',
+    locator: 'Part II lines 4a-13: qualified employee tips, Form 4137 line 1(c), qualified-tips-from-more-than-one-employer worksheet carry to line 4c, $25,000 cap and MAGI phaseout; Part III lines 14a-21: qualified overtime compensation and phaseout',
     jurisdiction: FEDERAL_JURISDICTION,
     publishedAt: '2025-11-04',
     retrievedAt: '2026-08-09',
     contentSha256: '64f97b38ff4218e2f188fd55a8aab7043556687487c82bbefe0b6dd1a956ecd4',
+  },
+  {
+    id: 'irs.treasury-reg.1.224-1.final.2026',
+    authorityType: 'treasury_regulation',
+    title: 'TD 10044, Occupations that Customarily and Regularly Received Tips; Definition of Qualified Tips',
+    canonicalUrl: 'https://www.irs.gov/irb/2026-18_IRB',
+    locator: '26 C.F.R. § 1.224-1(a)-(j): definition and reporting of qualified tips, $25,000 cap and $100 per $1,000 MAGI reduction, occupation list, SSN/MFJ rules, applicability to tax years beginning after December 31, 2024; paragraph (g) is reserved and does not finalize SSTB guidance',
+    jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2026-04-13',
+    retrievedAt: '2026-10-24',
+    contentSha256: '7a424e393915da2218968067bcd0a1c1ab758e13102c07796e2ca37a4b1f6cb0',
+    sourceEvidenceStatus: 'verified_snapshot',
+    immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/irb26-18.pdf',
   },
   {
     id: 'irs.notice.2025-69',
@@ -594,7 +791,7 @@ export const FEDERAL_W2_2025_AUTHORITIES: readonly TaxAuthorityCitation[] = deep
     authorityType: 'irs_form_instruction',
     title: 'Instructions for Form 1040, tax computation and QSS standard deduction, tax year 2025',
     canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf',
-    locator: 'Line 16 Tax Table below $100,000 and Tax Computation Worksheet at $100,000 or more; Qualified Dividends and Capital Gain Tax Worksheet; QSS tax-table column; standard deduction',
+    locator: 'Qualified Tips From More Than One Employer Worksheet, columns (b)-(d) and line 2 carry to Schedule 1-A line 4c; lines 4a-4c instructions; Line 16 Tax Table below $100,000 and Tax Computation Worksheet at $100,000 or more; Qualified Dividends and Capital Gain Tax Worksheet; QSS tax-table column; standard deduction',
     jurisdiction: FEDERAL_JURISDICTION,
     publishedAt: '2025-12-01',
     retrievedAt: '2026-10-06',
@@ -750,8 +947,8 @@ export const FEDERAL_W2_2025_RULES: readonly TaxRuleDefinition[] = deepFreeze([
   rule('withholding-reconciliation', ['irs.w2-w3-instructions.2025', 'irs.form-8959.2025', 'irs.form-8959-instructions.2025'], ['federal.2025.w2.additional-medicare'], 'form-8959-lines19-24-w2-box14-rrta-v3', '2025.4.0'),
   rule('form-4137-unreported-tip-tax', ['irs.form-4137.2025', 'irs.form-8959.2025', 'irs.form-1040-instructions.2025'], ['federal.2025.w2.social-security-wage-base'], 'form-4137-lines-1-13-rrta-wage-base-v2', '2025.6.0'),
   rule('form-8919-uncollected-wage-tax', ['irs.form-8919.2025', 'irs.form-8959.2025', 'irs.form-1040-instructions.2025'], ['federal.2025.w2.social-security-wage-base', 'federal.2025.w2.form-4137-unreported-tip-tax'], 'form-8919-lines-1-13-form-1040-form8959-schedule-se-v2', '2025.2.0'),
-  rule('qualified-tips-deduction', ['irs.schedule-1-a.additional-deductions.2025', 'irs.notice.2025-69', 'irs.form-4137.2025', 'irs.form-1040-instructions.2025'], ['federal.2025.w2.compensation-classification', 'federal.2025.w2.form-4137-unreported-tip-tax', 'federal.2025.w2.form-8919-uncollected-wage-tax'], 'schedule-1a-qualified-tips-v4-form-4137-form8919-magi', '2025.6.0'),
-  rule('qualified-overtime-deduction', ['irs.schedule-1-a.additional-deductions.2025', 'irs.notice.2025-69'], ['federal.2025.w2.compensation-classification', 'federal.2025.w2.form-8919-uncollected-wage-tax'], 'schedule-1a-qualified-overtime-v3-form8919-magi', '2025.3.0'),
+  rule('qualified-tips-deduction', ['irs.schedule-1-a.additional-deductions.2025', 'irs.notice.2025-69', 'irs.form-4137.2025', 'irs.form-1040-instructions.2025', 'irs.treasury-reg.1.224-1.final.2026'], ['federal.2025.w2.compensation-classification', 'federal.2025.w2.form-4137-unreported-tip-tax', 'federal.2025.w2.form-8919-uncollected-wage-tax'], 'schedule-1a-qualified-tips-v6-complete-part-i-magi', '2025.8.0'),
+  rule('qualified-overtime-deduction', ['irs.schedule-1-a.additional-deductions.2025', 'irs.notice.2025-69'], ['federal.2025.w2.compensation-classification', 'federal.2025.w2.form-8919-uncollected-wage-tax'], 'schedule-1a-qualified-overtime-v4-complete-part-i-magi', '2025.4.0'),
   rule('schedule-se-coordination', ['irs.schedule-se-form.2025', 'irs.schedule-se-instructions.2025', 'irs.w2-w3-instructions.2025', 'irs.form-4137.2025', 'irs.form-8919.2025'], ['federal.2025.w2.social-security-wage-base', 'federal.2025.w2.form-4137-unreported-tip-tax', 'federal.2025.w2.form-8919-uncollected-wage-tax'], 'schedule-se-lines8a-8d-w2-rrta-form4137-form8919-shared-wage-base-v2'),
   rule('qbi-simple-computation', ['irs.form-8995-instructions.2025'], ['federal.2025.w2.schedule-se-coordination'], 'form-8995-simple-computation-v1'),
   rule('niit', ['irs.form-8960-instructions.2025'], ['federal.2025.w2.form-8919-uncollected-wage-tax'], 'form-8960-niit-wage-income-magi-v2'),
@@ -769,7 +966,7 @@ export const FEDERAL_W2_2025_RULE_IDS = FEDERAL_W2_2025_RULES.map((entry) => ent
 
 export const FEDERAL_W2_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFreeze({
   id: 'federal-w2-compensation-2025',
-  version: '2025.12.0',
+  version: '2025.15.0',
   status: 'in_review',
   jurisdiction: FEDERAL_JURISDICTION,
   taxYear: 2025,
@@ -798,14 +995,14 @@ export const FEDERAL_W2_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFreeze({
   implementation: {
     module: '@/engines/tax/accuracy/federal-w2-accuracy',
     exportName: 'calculateFederalW2Accuracy',
-    calculationRevision: '2025.12.0',
+    calculationRevision: '2025.13.0',
     precisionPolicy: 'integer cents; Schedule 1-A and Schedule A whole-dollar branch inputs are validated explicitly',
   },
   testEvidence: {
     unitTests: ['tests/tax-phase2-w2-accuracy.test.ts'],
     officialExamples: ['Form W-2/W-3 2025 reporting examples', 'Form 4137 2025 lines 1-13', 'Form 8919 2025 lines 1-13', 'Form 8959 2025 published examples 5 and 6, including separate RRTA thresholds', 'Schedule 1-A 2025 lines 1-21'],
-    goldenScenarios: ['FED-W2-001 through FED-W2-060', 'W2-BND-*', 'W2-X-001 through W2-X-008', 'PH2-GOLD-FORM8959-RRTA-SINGLE-001'],
-    crossYearTests: ['Distinct 2024, 2025, and 2026 annual packages; Form 4137 support is bounded to 2024/2025, while Form 8919 and RRTA Form 8959 remain 2025-only.'],
+    goldenScenarios: ['FED-W2-001 through FED-W2-060', 'W2-BND-*', 'W2-X-001 through W2-X-008', 'PH2-GOLD-FORM8959-RRTA-SINGLE-001', 'PH2-GOLD-SS-MULTI-EMPLOYER-2025-MFJ-001'],
+    crossYearTests: ['Distinct 2024, 2025, and 2026 annual packages; source-bound multi-employer Social Security and Additional Medicare vectors for each year; Form 4137 is source-backed for 2024/2025 and provisional from retained 2026 IRS draft forms; Form 8919 is source-backed for 2024/2025 and provisional from retained 2026 IRS draft forms; RRTA Form 8959 remains 2025-only.'],
     worksheetTests: ['Form 4137, Form 8919, Form 8959 including RRTA lines 14-17/23-24, Schedule 1-A, Schedule A SALT, Form 8995 simple computation, Form 8960, Form 8812'],
   },
   authorId: 'taxlayer-phase2-implementation',
@@ -819,13 +1016,36 @@ export const FEDERAL_W2_2025_RULE_PACKAGE: TaxRulePackageManifest = deepFreeze({
 export const FEDERAL_W2_2024_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
   {
     id: 'irs.w2-w3-instructions.2024', authorityType: 'irs_form_instruction', title: '2024 General Instructions for Forms W-2 and W-3',
-    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/iw2w3--2024.pdf', locator: 'Boxes 1 through 8; corrected Forms W-2c', jurisdiction: FEDERAL_JURISDICTION,
-    publishedAt: '2024-12-01', retrievedAt: '2026-08-15', contentSha256: '1eae396d17506e188e6061776730e7610e1a6847fa9683a97b860fa27bc92d79',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/iw2w3--2024.pdf', locator: 'Boxes 1 through 8; $168,600 Social Security wage base; $10,453.20 maximum employee Social Security withholding; excess withholding across multiple employers is claimed on Form 1040', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-12-01', retrievedAt: '2026-10-24', contentSha256: '1eae396d17506e188e6061776730e7610e1a6847fa9683a97b860fa27bc92d79',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/iw2w3--2024.pdf',
   },
   {
     id: 'irs.form-8959.2024', authorityType: 'irs_form_instruction', title: 'Form 8959, Additional Medicare Tax, tax year 2024',
-    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8959--2024.pdf', locator: 'Parts I, II, IV, and V', jurisdiction: FEDERAL_JURISDICTION,
-    publishedAt: '2024-04-30', retrievedAt: '2026-08-15', contentSha256: 'b8375fc44add4ea928d7d5b14e840ef66420cda1f6a41e37d58cc13284c8f00d',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8959--2024.pdf', locator: 'Lines 1–7 (Form 8919 line 6 and Additional Medicare Tax), line 18 Schedule 2 transfer, and lines 19–24 withholding reconciliation', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2024-04-30', retrievedAt: '2026-10-24', contentSha256: 'b8375fc44add4ea928d7d5b14e840ef66420cda1f6a41e37d58cc13284c8f00d',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/f8959--2024.pdf',
+  },
+  {
+    id: 'irs.form-8919.2024', authorityType: 'irs_form_instruction', title: 'Form 8919, Uncollected Social Security and Medicare Tax on Wages, tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f8919--2024.pdf', locator: 'Reason codes A, C, G, and H; lines 1–13; $168,600 wage base; Form 1040 line 1g; Form 8959 line 3; Schedule 2 line 6',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2024-04-30', retrievedAt: '2026-10-24',
+    contentSha256: 'ca35282e384ccc4d4e135286a42a2388df7f13b8a7a52c6c3ce679885937d05a',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/f8919--2024.pdf',
+  },
+  {
+    id: 'irs.schedule-se-form.2024', authorityType: 'irs_form_instruction', title: 'Schedule SE (Form 1040), Self-Employment Tax, tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/f1040sse--2024.pdf', locator: 'Part I line 8c, Form 8919 line 10 wages subject to Social Security tax',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2024-10-22', retrievedAt: '2026-10-24',
+    contentSha256: 'ac8ba97e554b67275d0e888d709e0ecadc9b45634c52cd934fa9bdcfd15179b0',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/f1040sse--2024.pdf',
+  },
+  {
+    id: 'irs.schedule-se-instructions.2024', authorityType: 'irs_form_instruction', title: 'Instructions for Schedule SE (Form 1040), tax year 2024',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/i1040sse--2024.pdf', locator: 'Schedule SE line 8c and shared Social Security wage-base calculations',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2024-10-30', retrievedAt: '2026-10-24',
+    contentSha256: '8cc5629c3032491e06b72c968f7dae958e1473d744d7f0a8fd808c71cda7a30b',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2024/i1040sse--2024.pdf',
   },
   {
     id: 'irs.form-4137.2024', authorityType: 'irs_form_instruction', title: 'Form 4137, Social Security and Medicare Tax on Unreported Tip Income, tax year 2024',
@@ -895,6 +1115,37 @@ export const FEDERAL_W2_2024_AUTHORITIES: readonly TaxAuthorityCitation[] = deep
 
 export const FEDERAL_W2_2026_AUTHORITIES: readonly TaxAuthorityCitation[] = deepFreeze([
   {
+    id: 'irs.w2-w3-instructions.2026', authorityType: 'irs_form_instruction', title: '2026 General Instructions for Forms W-2 and W-3',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-prior/iw2w3--2026.pdf', locator: 'Boxes 3, 4, and 7; box 12 code TP cash tips; box 14b Treasury tipped-occupation codes (up to two; code 000 when any reported tips are from a nonqualifying occupation); $184,500 Social Security wage base; $11,439 maximum employee Social Security withholding; excess withholding across multiple employers is claimed on Form 1040', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2026-01-30', retrievedAt: '2026-10-24', contentSha256: 'd16b9f506f039f5af24f01fad699b0b60d392ac7920fcff528c7d97740c792b6',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/iw2w3--2026.pdf',
+  },
+  {
+    id: 'irs.tipped-occupations.list.2026', authorityType: 'irs_publication', title: 'IRS List of Occupations that Receive Tips for tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/forms-pubs/occupations-that-customarily-and-regularly-received-tips-on-or-before-dec-31-2024', locator: 'Treasury Tipped Occupation Codes 101–810; 71 listed occupations; 2026 W-2/W-3 instructions separately define code 000 for tips from a nonqualifying occupation', jurisdiction: FEDERAL_JURISDICTION,
+    retrievedAt: '2026-10-24', contentSha256: '2a7b0dc101a0fd38e82119f635769cef0459aa3972c6ce9dc165e9ff42bdd388',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/tipped-occupations--2026.html',
+  },
+  {
+    id: 'irs.form-4137.2026-draft', authorityType: 'irs_form_instruction', title: 'Draft Form 4137, Social Security and Medicare Tax on Unreported Tip Income, tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-dft/f4137--dft.pdf', locator: 'Draft lines 1–13 and page 2 instructions; $184,500 wage base; timely December tip reporting; Form 1040 line 1c, Form 8959 line 2, and Schedule 2 line 5 transfers', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2026-04-20', retrievedAt: '2026-10-24', contentSha256: '5aa2841964470753f5106136dc9d505c9301c024ef683f014ea1f6bec852dbc0',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/f4137--2026-draft.pdf',
+  },
+  {
+    id: 'irs.schedule-1-a.additional-deductions.2026-draft', authorityType: 'irs_form_instruction', title: 'Draft Schedule 1-A (Form 1040), Additional Deductions, tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-dft/f1040s1a--dft.pdf', locator: 'Early-release draft; Part II qualified tips inputs, including Form 4137 line 1 column (c), occupation and trade-or-business qualification, and lines 9–15 deduction computation', jurisdiction: FEDERAL_JURISDICTION,
+    publishedAt: '2026-09-04', retrievedAt: '2026-10-24', contentSha256: 'e22aec7feb2f5b734e16ee74d70acfdfdc0d66a5292f69cf0ced3b87543d95ac',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/f1040s1a--2026-draft.pdf',
+  },
+  {
+    id: 'irs.treasury-reg.1.224-1.final.2026', authorityType: 'treasury_regulation', title: 'TD 10044, Occupations that Customarily and Regularly Received Tips; Definition of Qualified Tips',
+    canonicalUrl: 'https://www.irs.gov/irb/2026-18_IRB', locator: '26 C.F.R. § 1.224-1(a)-(j): qualified-tip definition, reporting condition, $25,000 cap and MAGI phaseout; occupation list; valid SSN and joint-return conditions; paragraph (g) reserved; applicable to tax years beginning after December 31, 2024',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2026-04-13', retrievedAt: '2026-10-24',
+    contentSha256: '7a424e393915da2218968067bcd0a1c1ab758e13102c07796e2ca37a4b1f6cb0',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/irb26-18.pdf',
+  },
+  {
     id: 'irs.rev-proc.2025-32', authorityType: 'irs_revenue_procedure', title: 'Rev. Proc. 2025-32, 2026 inflation-adjusted tax items',
     canonicalUrl: 'https://www.irs.gov/irb/2025-45_IRB', locator: 'Section 3.01, .03, .06, .15, and .16', jurisdiction: FEDERAL_JURISDICTION,
     publishedAt: '2025-10-09', retrievedAt: '2026-08-15', contentSha256: '9d0b8eb6d8d4714e67cf827a76c07bdbf71239b8411eb5e4cef11168b43a1d11',
@@ -908,6 +1159,48 @@ export const FEDERAL_W2_2026_AUTHORITIES: readonly TaxAuthorityCitation[] = deep
     id: 'ssa.efw2.2026', authorityType: 'ssa_publication', title: 'SSA Electronic Filing W-2/W-3 Specifications, tax year 2026 changes',
     canonicalUrl: 'https://www.ssa.gov/employer/efw/26efw2.pdf', locator: '2026 Social Security wage base and new Form W-2 code changes', jurisdiction: FEDERAL_JURISDICTION,
     publishedAt: '2026-06-30', retrievedAt: '2026-08-15', contentSha256: '37868f0cc214885f7073dd8ca37c57ec1b0e3a20e2142cd88333d4bb675e2c4a',
+  },
+  {
+    id: 'irs.form-8919.2026-draft', authorityType: 'irs_form_instruction', title: 'Draft Form 8919, tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-dft/f8919--dft.pdf', locator: 'Early-release draft; lines 1–13, 2026 wage base, and Form 1040 line 1g, Form 8959 line 3, and Schedule 2 line 6 transfers',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2026-05-18', retrievedAt: '2026-10-24',
+    contentSha256: '75f93ccf99e6c06effb2d880909e6c90b194703aa10abdbcbf9a3d3f09885bbf',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/f8919--2026-draft.pdf',
+  },
+  {
+    id: 'irs.form-8959.2026-draft', authorityType: 'irs_form_instruction', title: 'Draft Form 8959, tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-dft/f8959--dft.pdf', locator: 'Early-release draft; lines 1–7 include Form 8919 line 6 and Additional Medicare Tax; lines 14–24 are outside the supported RRTA slice',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2026-05-29', retrievedAt: '2026-10-24',
+    contentSha256: '8f663b2ca3dd052537a4d8aea4ae9aada0606b0f7dc7711fa8948489ef870d2f',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/f8959--2026-draft.pdf',
+  },
+  {
+    id: 'irs.form-8959-instructions.2026-draft', authorityType: 'irs_form_instruction', title: 'Draft Instructions for Form 8959, tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-dft/i8959--dft.pdf', locator: 'Early-release draft; Additional Medicare Tax thresholds and Form 8919 wage coordination',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2026-08-31', retrievedAt: '2026-10-24',
+    contentSha256: 'c5b1661eeb6cb33be840a0a01616d477d2731d2b3928e1bcd3fa13b1494bbaf1',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/i8959--2026-draft.pdf',
+  },
+  {
+    id: 'irs.schedule-se-form.2026-draft', authorityType: 'irs_form_instruction', title: 'Draft Schedule SE (Form 1040), tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-dft/f1040sse--dft.pdf', locator: 'Early-release draft; Part I line 8c Form 8919 line 10 wages subject to Social Security tax',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2026-05-21', retrievedAt: '2026-10-24',
+    contentSha256: 'a59fa5dcf2f0a8a5a71c46aa3837e9e8e605eeecc0a666bcb784a368900d141c',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/f1040sse--2026-draft.pdf',
+  },
+  {
+    id: 'irs.schedule-se-instructions.2026-draft', authorityType: 'irs_form_instruction', title: 'Draft Instructions for Schedule SE (Form 1040), tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-dft/i1040sse--dft.pdf', locator: 'Early-release draft; Schedule SE Part I line 8c and wage-base calculations',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2026-08-14', retrievedAt: '2026-10-24',
+    contentSha256: '8c6b42b7d5852813bd03030c05afcd7d3126f3271a463ed007918165a0e388d3',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/i1040sse--2026-draft.pdf',
+  },
+  {
+    id: 'irs.form-1040.2026-draft', authorityType: 'irs_form_instruction', title: 'Draft Form 1040, tax year 2026',
+    canonicalUrl: 'https://www.irs.gov/pub/irs-dft/f1040--dft.pdf', locator: 'Early-release draft; line 1g reports Form 8919 line 6 wages',
+    jurisdiction: FEDERAL_JURISDICTION, publishedAt: '2026-08-19', retrievedAt: '2026-10-24',
+    contentSha256: 'e044e765ace334c76bda7910bd3193fc813c7789d06340124359b885c98d58d0',
+    sourceEvidenceStatus: 'verified_snapshot', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/f1040--2026-draft.pdf',
   },
 ]);
 
@@ -948,6 +1241,11 @@ function createAnnualW2Rules(
     readonly scheduleDInstructions?: string;
     readonly form4952?: string;
     readonly form4137?: string;
+    readonly schedule1A?: string;
+    readonly form8919?: string;
+    readonly scheduleSEForm?: string;
+    readonly scheduleSEInstructions?: string;
+    readonly tippedOccupations?: string;
     readonly salt?: string;
     readonly qbi?: string;
     readonly niit?: string;
@@ -961,8 +1259,8 @@ function createAnnualW2Rules(
   const rules: TaxRuleDefinition[] = [
     annualRule(taxYear, 'corrected-w2-resolution', [authority.wage], [], 'w2c-replacement-resolution-v1'),
     annualRule(taxYear, 'compensation-classification', [authority.wage], [`${root}.corrected-w2-resolution`], 'w2-box-classification-v1'),
-    annualRule(taxYear, 'social-security-wage-base', [authority.wage], [`${root}.compensation-classification`], 'per-recipient-wage-base-v1'),
-    annualRule(taxYear, 'social-security-multiple-employer-credit', [authority.wage], [`${root}.social-security-wage-base`], 'multi-employer-excess-credit-v1'),
+    annualRule(taxYear, 'social-security-wage-base', [authority.wage], [`${root}.compensation-classification`], 'per-recipient-wage-base-v1', taxYear === 2026 ? '2026.2.0' : undefined),
+    annualRule(taxYear, 'social-security-multiple-employer-credit', [authority.wage], [`${root}.social-security-wage-base`], 'multi-employer-excess-credit-v1', taxYear === 2026 ? '2026.2.0' : undefined),
     annualRule(taxYear, 'additional-medicare', medicareAuthorityIds.length > 0 ? medicareAuthorityIds : [authority.wage], [`${root}.compensation-classification`], 'form-8959-wage-and-se-coordination-v1'),
     annualRule(taxYear, 'standard-deduction-and-rate-table', [authority.inflation, ...(authority.filingStatus ? [authority.filingStatus] : [])], [], `${taxYear}-rate-table-and-deduction-v1`),
     annualRule(taxYear, 'salt', authority.salt ? [authority.salt] : [authority.inflation], [], 'schedule-a-salt-cap-and-phaseout-v1'),
@@ -976,6 +1274,16 @@ function createAnnualW2Rules(
         [authority.form4137, authority.medicare, authority.filingStatus],
         [`${root}.social-security-wage-base`],
         'form-4137-lines-1-13-cross-year-december-v1',
+        '2024.1.0',
+      ));
+    }
+    if (authority.form8919 && authority.medicare && authority.scheduleSEForm) {
+      rules.push(annualRule(
+        taxYear,
+        'form-8919-uncollected-wage-tax',
+        [authority.form8919, authority.medicare, authority.filingStatus, authority.scheduleSEForm, ...(authority.scheduleSEInstructions ? [authority.scheduleSEInstructions] : [])],
+        [`${root}.social-security-wage-base`, ...(authority.form4137 ? [`${root}.form-4137-unreported-tip-tax`] : [])],
+        'form-8919-lines-1-13-form-1040-form8959-schedule-se-v1',
         '2024.1.0',
       ));
     }
@@ -1017,6 +1325,36 @@ function createAnnualW2Rules(
       ));
     }
   }
+  if (taxYear === 2026 && authority.form8919 && authority.medicare && authority.filingStatus && authority.scheduleSEForm) {
+    rules.push(annualRule(
+      taxYear,
+      'form-8919-uncollected-wage-tax',
+      [authority.form8919, authority.medicare, authority.filingStatus, authority.scheduleSEForm, ...(authority.scheduleSEInstructions ? [authority.scheduleSEInstructions] : [])],
+      [`${root}.social-security-wage-base`],
+      'form-8919-lines-1-13-form-1040-form8959-schedule-se-draft-v1',
+      '2026.1.0',
+    ));
+  }
+  if (taxYear === 2026 && authority.form4137 && authority.medicare && authority.filingStatus) {
+    rules.push(annualRule(
+      taxYear,
+      'form-4137-unreported-tip-tax',
+      [authority.form4137, authority.medicare, authority.filingStatus, ...(authority.schedule1A ? [authority.schedule1A] : [])],
+      [`${root}.social-security-wage-base`],
+      'form-4137-lines-1-13-draft-2026-schedule-1a-review-v1',
+      '2026.2.0',
+    ));
+  }
+  if (taxYear === 2026 && authority.tippedOccupations) {
+    rules.push(annualRule(
+      taxYear,
+      'tipped-occupation-code-recognition',
+      [authority.wage, authority.tippedOccupations],
+      [`${root}.compensation-classification`],
+      'irs-tipped-occupation-code-list-2026-v1',
+      '2026.3.0',
+    ));
+  }
   if (authority.qbi && authority.niit && authority.ctc) {
     rules.push(
       annualRule(taxYear, 'qbi-simple-computation', [authority.qbi], [`${root}.standard-deduction-and-rate-table`], 'form-8995-simple-computation-v1'),
@@ -1029,11 +1367,16 @@ function createAnnualW2Rules(
 }
 
 export const FEDERAL_W2_2024_RULES = createAnnualW2Rules(2024, {
-  wage: 'irs.w2-w3-instructions.2024', medicare: 'irs.form-8959.2024', medicareInstructions: 'irs.form-8959-instructions.2024', filingStatus: 'irs.form-1040-instructions.2024', scheduleDInstructions: 'irs.schedule-d-instructions.2024', form4952: 'irs.form.4952.investment-interest.2024', form4137: 'irs.form-4137.2024', inflation: 'irs.rev-proc.2023-34', salt: 'irs.schedule-a-instructions.2024',
+  wage: 'irs.w2-w3-instructions.2024', medicare: 'irs.form-8959.2024', medicareInstructions: 'irs.form-8959-instructions.2024', filingStatus: 'irs.form-1040-instructions.2024', scheduleDInstructions: 'irs.schedule-d-instructions.2024', form4952: 'irs.form.4952.investment-interest.2024', form4137: 'irs.form-4137.2024', form8919: 'irs.form-8919.2024', scheduleSEForm: 'irs.schedule-se-form.2024', inflation: 'irs.rev-proc.2023-34', salt: 'irs.schedule-a-instructions.2024',
   qbi: 'irs.form-8995-instructions.2024', niit: 'irs.form-8960-instructions.2024', ctc: 'irs.schedule-8812-instructions.2024', eitc: 'irs.pub-596.2024',
 });
 export const FEDERAL_W2_2026_RULES = createAnnualW2Rules(2026, {
-  wage: 'ssa.efw2.2026', inflation: 'irs.rev-proc.2025-32', salt: 'irs.rev-proc.2025-32',
+  wage: 'irs.w2-w3-instructions.2026', inflation: 'irs.rev-proc.2025-32', salt: 'irs.rev-proc.2025-32',
+  medicare: 'irs.form-8959.2026-draft', medicareInstructions: 'irs.form-8959-instructions.2026-draft',
+  filingStatus: 'irs.form-1040.2026-draft', form4137: 'irs.form-4137.2026-draft',
+  schedule1A: 'irs.schedule-1-a.additional-deductions.2026-draft', form8919: 'irs.form-8919.2026-draft',
+  tippedOccupations: 'irs.tipped-occupations.list.2026',
+  scheduleSEForm: 'irs.schedule-se-form.2026-draft', scheduleSEInstructions: 'irs.schedule-se-instructions.2026-draft',
 });
 export const FEDERAL_W2_2024_RULE_IDS = FEDERAL_W2_2024_RULES.map((entry) => entry.id);
 export const FEDERAL_W2_2026_RULE_IDS = FEDERAL_W2_2026_RULES.map((entry) => entry.id);
@@ -1044,9 +1387,11 @@ function createAnnualW2RulePackage(
   authorities: readonly TaxAuthorityCitation[],
   planningYearOnly: boolean,
 ): TaxRulePackageManifest {
+  const supportsForm8919 = rules.some(({ id }) => id.endsWith('.form-8919-uncollected-wage-tax'));
+  const supportsForm4137 = rules.some(({ id }) => id.endsWith('.form-4137-unreported-tip-tax'));
   return deepFreeze({
     id: `federal-w2-compensation-${taxYear}`,
-  version: taxYear === 2024 ? '2024.6.0' : `${taxYear}.1.0`,
+    version: taxYear === 2024 ? '2024.8.0' : taxYear === 2026 && (supportsForm8919 || supportsForm4137) ? '2026.8.0' : `${taxYear}.1.0`,
     status: 'in_review',
     jurisdiction: FEDERAL_JURISDICTION,
     taxYear,
@@ -1057,13 +1402,28 @@ function createAnnualW2RulePackage(
       `U.S. federal ${taxYear} Form W-2 employment compensation facts are complete.`,
       planningYearOnly ? 'Planning only: the tax year and final return instructions are not complete.' : 'No unsupported employment-tax or specialized form pathway is present.',
     ],
-    produces: ['W-2 wage, Social Security, Medicare, Additional Medicare, withholding, and rate-table trace.'],
+    produces: [
+      'W-2 wage, Social Security, Medicare, Additional Medicare, withholding, and rate-table trace.',
+      ...(supportsForm4137 ? ['Year-specific Form 4137 lines 1–13; 2026 draft results are provisional.'] : []),
+      ...(taxYear === 2026 && supportsForm4137 ? ['Positive 2026 W-2/Form 4137 tips expose a source-only draft Schedule 1-A trace; a separate reviewed-input candidate-line replay is not connected to intake, and all W-2 tax outputs remain blocked pending eligibility and return reconciliation.'] : []),
+      ...(supportsForm8919 ? ['Year-specific Form 8919 lines 1–13 and W-2 wage-base coordination.'] : []),
+    ],
     dependencies: ['Authenticated owner-scoped tax profile and reconciled Form W-2 box data.'],
-    affectedWorksheets: ['Form W-2 box reconciliation', 'Form 8959', 'Schedule A', 'Form 1040 rate tables'],
-    affectedForms: ['Form 1040', 'Form W-2', 'Form W-2c', 'Form 8959', 'Schedule A', 'Schedule D'],
+    affectedWorksheets: [
+      'Form W-2 box reconciliation', 'Form 8959', 'Schedule A', 'Form 1040 rate tables',
+      ...(supportsForm4137 ? ['Form 4137', 'Schedule 2'] : []),
+      ...(taxYear === 2026 && supportsForm4137 ? ['Draft Schedule 1-A Part II (source-only intake trace; reviewed-input candidate lines remain disconnected)'] : []),
+      ...(supportsForm8919 ? ['Form 8919', 'Schedule SE'] : []),
+    ],
+    affectedForms: [
+      'Form 1040', 'Form W-2', 'Form W-2c', 'Form 8959', 'Schedule A', 'Schedule D',
+      ...(supportsForm4137 ? ['Form 4137', 'Schedule 2'] : []),
+      ...(taxYear === 2026 && supportsForm4137 ? ['Draft Schedule 1-A Part II (source-only intake trace; reviewed-input candidate lines remain disconnected)'] : []),
+      ...(supportsForm8919 ? ['Form 8919', 'Schedule 2', 'Schedule SE'] : []),
+    ],
     authorities: [...authorities],
-    implementation: { module: '@/engines/tax/accuracy/federal-w2-accuracy', exportName: 'calculateFederalW2Accuracy', calculationRevision: taxYear === 2024 ? '2024.6.0' : `${taxYear}.1.0`, precisionPolicy: 'integer cents; no implicit form rounding' },
-    testEvidence: { unitTests: ['tests/tax-phase2-w2-accuracy.test.ts'], officialExamples: [], goldenScenarios: [], crossYearTests: ['Tax-year-specific W-2 payroll and rate-table boundary fixtures'], worksheetTests: ['W-2, Form 8959, Schedule A, Schedule D, and Form 1040 tax table/qualified-dividend worksheet boundaries'] },
+    implementation: { module: '@/engines/tax/accuracy/federal-w2-accuracy', exportName: 'calculateFederalW2Accuracy', calculationRevision: taxYear === 2024 ? '2024.7.0' : taxYear === 2026 && (supportsForm8919 || supportsForm4137) ? '2026.8.0' : `${taxYear}.1.0`, precisionPolicy: 'integer cents; no implicit form rounding' },
+    testEvidence: { unitTests: ['tests/tax-phase2-w2-accuracy.test.ts'], officialExamples: [], goldenScenarios: [`PH2-GOLD-SS-MULTI-EMPLOYER-${taxYear}-MFJ-001`], crossYearTests: ['Source-bound multi-employer Social Security and Additional Medicare liability/withholding fixture for 2024–2026', 'Tax-year-specific W-2 payroll and rate-table boundary fixtures'], worksheetTests: ['W-2, Form 8959, Schedule A, Schedule D, and Form 1040 tax table/qualified-dividend worksheet boundaries'] },
     authorId: 'taxlayer-phase2-implementation',
     approvals: [],
   });
@@ -1315,6 +1675,13 @@ function isCents(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+function isValidTippedOccupationCodes(value: unknown): value is readonly string[] {
+  return Array.isArray(value)
+    && value.length <= 2
+    && value.every((code) => typeof code === 'string' && /^\d{3}$/.test(code))
+    && new Set(value).size === value.length;
+}
+
 function assertWholeDollar(valueCents: number, label: string, blockers: string[]): void {
   if (valueCents % 100 !== 0) {
     blockers.push(`${label} must be a whole-dollar amount for the applicable form worksheet branch; cents are not rounded silently.`);
@@ -1327,6 +1694,16 @@ function percentOf(amountCents: number, numerator: number, denominator: number):
 
 function sumCents(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
+}
+
+function checkedSumCents(values: readonly number[]): number | undefined {
+  let total = 0n;
+  for (const value of values) {
+    if (!isCents(value)) return undefined;
+    total += BigInt(value);
+    if (total > BigInt(Number.MAX_SAFE_INTEGER)) return undefined;
+  }
+  return Number(total);
 }
 
 function maxZero(value: number): number {
@@ -1865,10 +2242,83 @@ function filingStatusThreshold(
   return filingStatus === 'married_jointly' ? jointCents : individualCents;
 }
 
+interface Schedule1AMagiResolution {
+  readonly line3Cents: number;
+  readonly partILines: readonly FederalW2WorksheetLineTrace[];
+  readonly hasNonzeroAddbacks: boolean;
+}
+
+function resolveSchedule1AMagiLine3(
+  input: FederalW2AccuracyInput,
+  adjustedGrossIncomeCents: number,
+  requiredForDeduction: boolean,
+  blockers: string[],
+): Schedule1AMagiResolution | null {
+  if (!requiredForDeduction || input.taxYear !== 2025 || input.filingStatus === 'married_separately') {
+    if (input.schedule1AMagiAddbacks !== undefined && input.taxYear !== 2025) {
+      const facts: unknown = input.schedule1AMagiAddbacks;
+      const isExplicitZeroPackage = Boolean(facts)
+        && typeof facts === 'object'
+        && !Array.isArray(facts)
+        && (facts as FederalW2Schedule1AMagiAddbacks).puertoRicoExcludedIncomeCents === 0
+        && (facts as FederalW2Schedule1AMagiAddbacks).form2555Line45Cents === 0
+        && (facts as FederalW2Schedule1AMagiAddbacks).form2555Line50Cents === 0
+        && (facts as FederalW2Schedule1AMagiAddbacks).form4563Line15Cents === 0;
+      if (!isExplicitZeroPackage) {
+        blockers.push('Nonzero or malformed Schedule 1-A MAGI addbacks are supported only in the retained 2025 W-2 calculation slice.');
+        return null;
+      }
+    }
+    return { line3Cents: adjustedGrossIncomeCents, partILines: [], hasNonzeroAddbacks: false };
+  }
+  const rawFacts: unknown = input.schedule1AMagiAddbacks;
+  if (!rawFacts || typeof rawFacts !== 'object' || Array.isArray(rawFacts)) {
+    blockers.push('Positive 2025 Schedule 1-A deductions require explicit Part I lines 2a–2d, including source-confirmed zeros; omitted addbacks are not assumed to be zero.');
+    return null;
+  }
+  const facts = rawFacts as FederalW2Schedule1AMagiAddbacks;
+  const addbackRows = [
+    ['2a', facts.puertoRicoExcludedIncomeCents],
+    ['2b', facts.form2555Line45Cents],
+    ['2c', facts.form2555Line50Cents],
+    ['2d', facts.form4563Line15Cents],
+  ] as const;
+  if (!isCents(adjustedGrossIncomeCents) || adjustedGrossIncomeCents % 100 !== 0) {
+    blockers.push('Schedule 1-A Part I line 1 Form 1040 AGI must be a non-negative whole-dollar cent amount.');
+  }
+  if (!addbackRows.every(([, amount]) => isCents(amount) && amount % 100 === 0)) {
+    blockers.push('Schedule 1-A Part I lines 2a–2d must each be explicit non-negative whole-dollar cent amounts.');
+    return null;
+  }
+  const line2eCents = checkedSumCents(addbackRows.map(([, amount]) => amount));
+  const line3Cents = line2eCents === undefined
+    ? undefined
+    : checkedSumCents([adjustedGrossIncomeCents, line2eCents]);
+  if (line2eCents === undefined || line3Cents === undefined) {
+    blockers.push('Schedule 1-A Part I line 2e or line 3 exceeds safe integer cents.');
+    return null;
+  }
+  const partILines: FederalW2WorksheetLineTrace[] = [
+    { line: '1', amountCents: adjustedGrossIncomeCents },
+    { line: '2a', amountCents: facts.puertoRicoExcludedIncomeCents },
+    { line: '2b', amountCents: facts.form2555Line45Cents },
+    { line: '2c', amountCents: facts.form2555Line50Cents },
+    { line: '2d', amountCents: facts.form4563Line15Cents },
+    { line: '2e', amountCents: line2eCents },
+    { line: '3', amountCents: line3Cents },
+  ];
+  return {
+    line3Cents,
+    partILines,
+    hasNonzeroAddbacks: line2eCents > 0,
+  };
+}
+
 function calculateSchedule1APhaseoutDeduction(
   candidateCents: number,
   maximumCents: number,
-  adjustedGrossIncomeCents: number,
+  modifiedAdjustedGrossIncomeCents: number,
+  partIMagiLines: readonly FederalW2WorksheetLineTrace[],
   filingStatus: FederalW2FilingStatus,
   blockers: string[],
   label: string,
@@ -1877,14 +2327,14 @@ function calculateSchedule1APhaseoutDeduction(
   if (candidateCents === 0) {
     return {
       status: 'not_applicable', candidateCents, cappedCandidateCents: 0,
-      adjustedGrossIncomeCents, thresholdCents: 0, excessCents: 0,
+      modifiedAdjustedGrossIncomeCents, partIMagiLines, thresholdCents: 0, excessCents: 0,
       phaseoutThousands: 0, reductionCents: 0, deductionCents: 0,
     };
   }
   if (filingStatus === 'married_separately') {
     return {
       status: 'ineligible', candidateCents, cappedCandidateCents: 0,
-      adjustedGrossIncomeCents, thresholdCents: 0, excessCents: 0,
+      modifiedAdjustedGrossIncomeCents, partIMagiLines: [], thresholdCents: 0, excessCents: 0,
       phaseoutThousands: 0, reductionCents: 0, deductionCents: 0,
     };
   }
@@ -1892,29 +2342,134 @@ function calculateSchedule1APhaseoutDeduction(
     blockers.push(`${label} is not yet approved for tax year ${annualRules.taxYear}.`);
     return {
       status: 'needs_review', candidateCents, cappedCandidateCents: 0,
-      adjustedGrossIncomeCents, thresholdCents: 0, excessCents: 0,
+      modifiedAdjustedGrossIncomeCents, partIMagiLines, thresholdCents: 0, excessCents: 0,
       phaseoutThousands: 0, reductionCents: 0, deductionCents: 0,
     };
   }
-  assertWholeDollar(adjustedGrossIncomeCents, `${label} modified adjusted gross income`, blockers);
+  assertWholeDollar(modifiedAdjustedGrossIncomeCents, `${label} modified adjusted gross income`, blockers);
   if (blockers.length > 0) {
     return {
       status: 'needs_review', candidateCents, cappedCandidateCents: 0,
-      adjustedGrossIncomeCents, thresholdCents: 0, excessCents: 0,
+      modifiedAdjustedGrossIncomeCents, partIMagiLines, thresholdCents: 0, excessCents: 0,
       phaseoutThousands: 0, reductionCents: 0, deductionCents: 0,
     };
   }
   const cap = Math.min(candidateCents, maximumCents);
   const threshold = filingStatusThreshold(filingStatus, 15_000_000, 30_000_000);
-  const excessCents = maxZero(adjustedGrossIncomeCents - threshold);
+  const excessCents = maxZero(modifiedAdjustedGrossIncomeCents - threshold);
   const phaseoutThousands = Math.floor(excessCents / 100_000);
   const reductionCents = phaseoutThousands * 10_000;
   return {
     status: 'calculated', candidateCents, cappedCandidateCents: cap,
-    adjustedGrossIncomeCents, thresholdCents: threshold, excessCents,
+    modifiedAdjustedGrossIncomeCents, partIMagiLines, thresholdCents: threshold, excessCents,
     phaseoutThousands, reductionCents,
     deductionCents: maxZero(cap - reductionCents),
   };
+}
+
+function createSchedule1AQualifiedTipsEmployerRows(
+  classifiedRecords: readonly ClassifiedW2Record[],
+  form4137Assessment: FederalForm4137Calculation | undefined,
+  form4137Facts: readonly FederalForm4137RecipientInput[] | undefined,
+  blockers: string[],
+): readonly FederalW2Schedule1AEmployerRowTrace[] {
+  const rows = new Map<string, {
+    recipient: W2Recipient;
+    employerId: string;
+    w2QualifiedTipsCents: number;
+    form4137Line1ColumnCQualifiedTipsCents: number;
+  }>();
+  const keyFor = (recipient: W2Recipient, employerId: string) => `${recipient}:${employerId}`;
+  const w2Box7ByEmployer = new Map<string, number>();
+
+  for (const classified of classifiedRecords) {
+    const { recipient, employerId } = classified.record;
+    const key = keyFor(recipient, employerId);
+    const previousBox7 = w2Box7ByEmployer.get(key) ?? 0;
+    const nextBox7 = checkedSumCents([previousBox7, classified.record.box7SocialSecurityTipsCents]);
+    if (nextBox7 === undefined) {
+      blockers.push(`Combined Form W-2 box 7 tips are unsafe for ${recipient} employer ${employerId}.`);
+    } else {
+      w2Box7ByEmployer.set(key, nextBox7);
+    }
+    if (classified.qualifiedTipIncomeCents === 0) continue;
+
+    const row = rows.get(key) ?? {
+      recipient,
+      employerId,
+      w2QualifiedTipsCents: 0,
+      form4137Line1ColumnCQualifiedTipsCents: 0,
+    };
+    const nextQualifiedTips = checkedSumCents([row.w2QualifiedTipsCents, classified.qualifiedTipIncomeCents]);
+    if (nextQualifiedTips === undefined) {
+      blockers.push(`Combined qualified Form W-2 tips are unsafe for ${recipient} employer ${employerId}.`);
+    } else {
+      row.w2QualifiedTipsCents = nextQualifiedTips;
+    }
+    rows.set(key, row);
+  }
+
+  if (form4137Assessment && form4137Facts) {
+    for (const recipientFacts of form4137Facts) {
+      const recipientCalculation = form4137Assessment.recipients.find(({ recipient }) => recipient === recipientFacts.recipient);
+      for (const employerFacts of recipientFacts.employers) {
+        const line1 = recipientCalculation?.employers.find(({ employerId }) => employerId === employerFacts.employerId);
+        if (!line1) continue;
+        const key = keyFor(recipientFacts.recipient, employerFacts.employerId);
+        const w2QualifiedTipsCents = rows.get(key)?.w2QualifiedTipsCents ?? 0;
+        const allocatedTipsCents = classifiedRecords
+          .filter(({ record }) => record.recipient === recipientFacts.recipient && record.employerId === employerFacts.employerId)
+          .map(({ record }) => record.box8AllocatedTipsCents ?? 0);
+        const combinedAllocatedTipsCents = checkedSumCents(allocatedTipsCents);
+        const isForm4137RowFiled = line1.unreportedTipsCents > 0 || (combinedAllocatedTipsCents ?? 0) > 0;
+        if (!isForm4137RowFiled) continue;
+
+        const qualifiedUnreportedTipsCents = employerFacts.qualifiedUnreportedTipsCents;
+        const rowQualifiedTipsCents = checkedSumCents([w2QualifiedTipsCents, qualifiedUnreportedTipsCents]);
+        if (rowQualifiedTipsCents === undefined) {
+          blockers.push(`Combined qualified tips on Form 4137 line 1(c) are unsafe for ${recipientFacts.recipient} employer ${employerFacts.employerId}.`);
+          continue;
+        }
+        if (rowQualifiedTipsCents > 0) {
+          if (employerFacts.tipsReportedFromPriorYearDecemberByDeadlineCents > 0
+            || employerFacts.tipsReportedTimelyByFollowingTaxYearDeadlineCents > 0) {
+            blockers.push(`Qualified tips for ${recipientFacts.recipient} employer ${employerFacts.employerId} with cross-year Form 4137 reporting require a separate Schedule 1-A year-allocation review.`);
+          }
+          if (line1.tipsReportedToEmployerCents !== (w2Box7ByEmployer.get(key) ?? 0)) {
+            blockers.push(`Qualified tips for ${recipientFacts.recipient} employer ${employerFacts.employerId} require Form 4137 reported tips to reconcile to active Form W-2 box 7; Form 4070 or separate-statement alternatives are outside this slice.`);
+          }
+        }
+
+        const row = rows.get(key) ?? {
+          recipient: recipientFacts.recipient,
+          employerId: employerFacts.employerId,
+          w2QualifiedTipsCents: 0,
+          form4137Line1ColumnCQualifiedTipsCents: 0,
+        };
+        const nextForm4137Tips = checkedSumCents([
+          row.form4137Line1ColumnCQualifiedTipsCents,
+          rowQualifiedTipsCents,
+        ]);
+        if (nextForm4137Tips === undefined) {
+          blockers.push(`Combined qualified Form 4137 line 1(c) tips are unsafe for ${recipientFacts.recipient} employer ${employerFacts.employerId}.`);
+        } else {
+          row.form4137Line1ColumnCQualifiedTipsCents = nextForm4137Tips;
+        }
+        rows.set(key, row);
+      }
+    }
+  }
+
+  return [...rows.values()]
+    .map((row) => ({
+      ...row,
+      worksheetQualifiedTipsCents: Math.max(
+        row.w2QualifiedTipsCents,
+        row.form4137Line1ColumnCQualifiedTipsCents,
+      ),
+    }))
+    .filter((row) => row.worksheetQualifiedTipsCents > 0)
+    .sort((left, right) => left.recipient.localeCompare(right.recipient) || left.employerId.localeCompare(right.employerId));
 }
 
 function createSchedule1AQualifiedOvertimeWorksheetTrace(
@@ -1933,7 +2488,9 @@ function createSchedule1AQualifiedOvertimeWorksheetTrace(
       'This trace covers only qualified overtime represented by the supplied Form W-2 records.',
       'It does not reconcile qualified overtime reported on Form 1099-NEC or Form 1099-MISC, the full Schedule 1-A, or the complete Form 1040 return.',
       'Values are retained in integer cents; form-level whole-dollar presentation is not performed here.',
+      'Schedule 1-A Part I line 3 uses Form 1040 line 11b plus the explicit Puerto Rico, Form 2555, and Form 4563 addbacks when supplied.',
     ],
+    ...(calculation.partIMagiLines.length > 0 ? { partIMagiLines: calculation.partIMagiLines } : {}),
   };
 
   if (calculation.status === 'not_applicable') {
@@ -1954,6 +2511,15 @@ function createSchedule1AQualifiedOvertimeWorksheetTrace(
     };
   }
 
+  if (calculation.status === 'needs_review') {
+    return {
+      ...base,
+      status: 'needs_review',
+      lines: [],
+      reason: 'Schedule 1-A Part I MAGI facts are incomplete or invalid; no overtime phaseout amount is calculated.',
+    };
+  }
+
   if (calculation.status !== 'calculated') {
     return {
       ...base,
@@ -1971,7 +2537,7 @@ function createSchedule1AQualifiedOvertimeWorksheetTrace(
       { line: '14b', amountCents: 0, note: 'W-2 adapter scope only; non-W-2 compensation is not included.' },
       { line: '14c', amountCents: calculation.candidateCents, note: 'W-2-only subtotal; not a complete return line when non-W-2 qualified overtime exists.' },
       { line: '15', amountCents: calculation.cappedCandidateCents },
-      { line: '16', amountCents: calculation.adjustedGrossIncomeCents },
+      { line: '16', amountCents: calculation.modifiedAdjustedGrossIncomeCents },
       { line: '17', amountCents: calculation.thresholdCents },
       { line: '18', amountCents: calculation.excessCents },
       { line: '19', wholeThousands: calculation.phaseoutThousands },
@@ -1983,9 +2549,11 @@ function createSchedule1AQualifiedOvertimeWorksheetTrace(
 
 function createSchedule1AQualifiedTipsWorksheetTrace(
   calculation: Schedule1APhaseoutCalculation,
-  w2QualifiedTipsCents: number,
-  form4137QualifiedTipsCents: number,
+  employerRows: readonly FederalW2Schedule1AEmployerRowTrace[],
 ): FederalW2Schedule1AWorksheetTrace {
+  const multipleEmployerRows = employerRows.length > 1;
+  const w2QualifiedTipsCents = checkedSumCents(employerRows.map(({ w2QualifiedTipsCents }) => w2QualifiedTipsCents)) ?? 0;
+  const form4137Line1ColumnCQualifiedTipsCents = checkedSumCents(employerRows.map(({ form4137Line1ColumnCQualifiedTipsCents }) => form4137Line1ColumnCQualifiedTipsCents)) ?? 0;
   const base = {
     form: 'Schedule 1-A (Form 1040)' as const,
     part: 'II' as const,
@@ -1996,12 +2564,17 @@ function createSchedule1AQualifiedTipsWorksheetTrace(
       'irs.notice.2025-69',
       'irs.form-4137.2025',
       'irs.form-1040-instructions.2025',
+      'irs.treasury-reg.1.224-1.final.2026',
     ] as const,
     limitations: [
-      'This trace covers qualified tips represented by the supplied Form W-2 and 2025 Form 4137 records only.',
+      'This trace covers qualified employee tips represented by the supplied Form W-2 compensation ledger and employer-specific Form 4137 facts only.',
       'Qualified tips reported on Forms 1099-NEC, 1099-MISC, or 1099-K remain outside this W-2 calculation.',
       'The complete Schedule 1-A and Form 1040 are not reconciled here; values remain in cents until form-level rounding.',
+      'When more than one employer provided qualified tips, line 4c uses the 2025 IRS qualified-tips-from-more-than-one-employer worksheet; employer keys are internal IDs and are not independently matched to employer EINs in this calculation.',
+      'Multi-employer worksheet support is limited to reconciled W-2 tips without a filed Form 4137 row; multi-employer Form 4137 combinations remain needs_review.',
+      'Schedule 1-A Part I line 3 uses Form 1040 line 11b plus the explicit Puerto Rico, Form 2555, and Form 4563 addbacks when supplied.',
     ],
+    ...(calculation.partIMagiLines.length > 0 ? { partIMagiLines: calculation.partIMagiLines } : {}),
   };
 
   if (calculation.status === 'not_applicable') {
@@ -2022,6 +2595,15 @@ function createSchedule1AQualifiedTipsWorksheetTrace(
     };
   }
 
+  if (calculation.status === 'needs_review') {
+    return {
+      ...base,
+      status: 'needs_review',
+      lines: [],
+      reason: 'Schedule 1-A Part I MAGI facts are incomplete or invalid; no tip phaseout amount is calculated.',
+    };
+  }
+
   if (calculation.status !== 'calculated') {
     return {
       ...base,
@@ -2035,20 +2617,352 @@ function createSchedule1AQualifiedTipsWorksheetTrace(
     ...base,
     status: 'calculated',
     lines: [
-      { line: '4a', amountCents: w2QualifiedTipsCents },
-      { line: '4b', amountCents: form4137QualifiedTipsCents },
-      { line: '4c', amountCents: calculation.candidateCents, note: 'W-2 and Form 4137 subtotal; multi-employer and unsupported occupation cases remain blocked.' },
+      { line: '4a', amountCents: multipleEmployerRows ? 0 : w2QualifiedTipsCents },
+      { line: '4b', amountCents: multipleEmployerRows ? 0 : form4137Line1ColumnCQualifiedTipsCents },
+      { line: '4c', amountCents: calculation.candidateCents, note: multipleEmployerRows ? 'Total from the qualified-tips-from-more-than-one-employer worksheet.' : 'Larger of the qualified W-2 amount and qualified Form 4137 line 1(c) amount for the single-employer slice.' },
       { line: '5', amountCents: 0, note: 'Qualified tips reported as business income are outside this W-2 adapter.' },
       { line: '6', amountCents: calculation.candidateCents, note: 'W-2 and Form 4137 qualified-tip subtotal.' },
       { line: '7', amountCents: calculation.cappedCandidateCents },
-      { line: '8', amountCents: calculation.adjustedGrossIncomeCents },
+      { line: '8', amountCents: calculation.modifiedAdjustedGrossIncomeCents },
       { line: '9', amountCents: calculation.thresholdCents },
       { line: '10', amountCents: calculation.excessCents },
       { line: '11', wholeThousands: calculation.phaseoutThousands },
       { line: '12', amountCents: calculation.reductionCents },
       { line: '13', amountCents: calculation.deductionCents },
     ],
+    ...(employerRows.length > 0 ? { employerRows } : {}),
   };
+}
+
+const SCHEDULE_1A_2026_DRAFT_TIP_AUTHORITIES = [
+  'irs.schedule-1-a.additional-deductions.2026-draft',
+  'irs.form-1040.2026-draft',
+  'irs.w2-w3-instructions.2026',
+  'irs.form-4137.2026-draft',
+  'irs.treasury-reg.1.224-1.final.2026',
+  'irs.tipped-occupations.list.2026',
+] as const;
+
+/**
+ * Replays Schedule 1-A 2026 draft Part II arithmetic from employer-specific
+ * amounts whose source and eligibility reviews have already been revalidated.
+ * The returned values are candidate worksheet lines only; 2026 remains draft.
+ */
+export function calculateFederalW2Schedule1A2026DraftTipCandidate(
+  input: FederalW2Schedule1A2026DraftTipCandidateInput,
+): FederalW2Schedule1A2026DraftTipCandidateTrace {
+  const emptyCandidate = (blockers: readonly string[]): FederalW2Schedule1A2026DraftTipCandidateTrace => deepFreeze({
+    form: 'Schedule 1-A (Form 1040)', part: 'II', taxYear: 2026,
+    scope: 'independently-reviewed-employer-rows-candidate-only', status: 'needs_review',
+    authorityIds: SCHEDULE_1A_2026_DRAFT_TIP_AUTHORITIES,
+    employerRows: [], candidateLines: [], blockers: [...new Set(blockers)],
+    limitations: [
+      'No candidate worksheet values are returned when source, eligibility, business-tip, or form-shape facts are incomplete.',
+      'A valid candidate replay remains provisional because the 2026 Form 1040 package and Schedule 1-A are early-release drafts.',
+    ],
+  });
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return emptyCandidate(['A structured 2026 Schedule 1-A candidate input is required.']);
+  }
+  const blockers: string[] = [];
+  const validFilingStatuses: readonly FederalW2FilingStatus[] = [
+    'single', 'married_jointly', 'married_separately', 'head_of_household', 'qualifying_surviving_spouse',
+  ];
+  if (!validFilingStatuses.includes(input.filingStatus)) {
+    blockers.push('A supported 2026 Form 1040 filing status is required before Schedule 1-A worksheet lines can be replayed.');
+  }
+  const validReviewBinding = (value: unknown): value is string => typeof value === 'string'
+    && value.trim().length > 0
+    && value.length <= 200
+    && !/[\u0000-\u001f\u007f]/.test(value);
+  const magiPartIValue: unknown = input.schedule1AMagiPartI;
+  const magiPartI = magiPartIValue && typeof magiPartIValue === 'object' && !Array.isArray(magiPartIValue)
+    ? magiPartIValue as FederalW2Schedule1A2026DraftTipCandidateInput['schedule1AMagiPartI']
+    : null;
+  let schedule1AMagiLine3Cents: number | null = null;
+  let schedule1AMagiPartILines: FederalW2Schedule1A2026DraftCandidateLineTrace[] = [];
+  if (!magiPartI) {
+    blockers.push('A structured Schedule 1-A Part I MAGI source package is required.');
+  } else {
+    const magiComponents = [
+      ['1', magiPartI.form1040Line11bCents],
+      ['2a', magiPartI.puertoRicoExcludedIncomeCents],
+      ['2b', magiPartI.form2555Line45Cents],
+      ['2c', magiPartI.form2555Line50Cents],
+      ['2d', magiPartI.form4563Line15Cents],
+    ] as const;
+    const validMagiComponents = magiComponents.every(([, value]) => isCents(value) && value % 100 === 0);
+    if (!validMagiComponents) {
+      blockers.push('Schedule 1-A Part I lines 1 and 2a–2d must be source-reconciled, non-negative, whole-dollar cent amounts.');
+    }
+    if (!validReviewBinding(magiPartI.reviewId)) {
+      blockers.push('An independently revalidated Schedule 1-A Part I source-review binding is required.');
+    }
+    if (validMagiComponents) {
+      const line2eCents = checkedSumCents(magiComponents.slice(1).map(([, value]) => value));
+      const line3Cents = line2eCents === undefined
+        ? undefined
+        : checkedSumCents([magiPartI.form1040Line11bCents, line2eCents]);
+      if (line2eCents === undefined || line3Cents === undefined) {
+        blockers.push('Schedule 1-A Part I MAGI total exceeds safe integer cents.');
+      } else {
+        schedule1AMagiLine3Cents = line3Cents;
+        schedule1AMagiPartILines = [
+          { line: '1', amountCents: magiPartI.form1040Line11bCents },
+          { line: '2a', amountCents: magiPartI.puertoRicoExcludedIncomeCents },
+          { line: '2b', amountCents: magiPartI.form2555Line45Cents },
+          { line: '2c', amountCents: magiPartI.form2555Line50Cents },
+          { line: '2d', amountCents: magiPartI.form4563Line15Cents },
+          { line: '2e', amountCents: line2eCents },
+          { line: '3', amountCents: line3Cents },
+        ];
+      }
+    }
+  }
+  if (!isCents(input.qualifiedBusinessTipsCents)) {
+    blockers.push('Qualified business tips must be explicitly reconciled, including zero, before the draft employee-tip candidate can be replayed.');
+  } else if (input.qualifiedBusinessTipsCents > 0) {
+    blockers.push('Qualified business-tip rows are outside this W-2/Form 4137 candidate and must be included before Schedule 1-A line 8 can be completed.');
+  }
+  const employerRows: readonly unknown[] = Array.isArray(input.employerRows) ? input.employerRows : [];
+  if (!Array.isArray(input.employerRows) || employerRows.length === 0) {
+    blockers.push('At least one independently reviewed W-2/Form 4137 employer row is required.');
+  } else if (employerRows.length > 5) {
+    blockers.push('Draft Schedule 1-A Part II has five employee-employer rows; excess rows need a source-attached review.');
+  }
+  if (!validReviewBinding(input.businessTipReviewId)) {
+    blockers.push('An independently revalidated business-tip review binding, including an explicit zero, is required.');
+  }
+  const seen = new Set<string>();
+  const seenEmployerEins = new Set<string>();
+  for (const candidate of employerRows) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      blockers.push('Each Schedule 1-A employer row must be a structured, source-bound record.');
+      continue;
+    }
+    const row = candidate as FederalW2Schedule1A2026DraftReviewedEmployerInput;
+    const recipientValid = row.recipient === 'primary' || row.recipient === 'spouse';
+    const employerIdValid = typeof row.employerId === 'string'
+      && row.employerId.trim().length > 0
+      && row.employerId.length <= 200
+      && !/[\u0000-\u001f\u007f]/.test(row.employerId);
+    const employerNameValid = typeof row.employerName === 'string'
+      && row.employerName.trim().length > 0
+      && row.employerName.trim().length <= 200
+      && !/[\u0000-\u001f\u007f]/.test(row.employerName);
+    const employerEinValid = typeof row.employerEin === 'string' && /^\d{9}$/.test(row.employerEin);
+    if (!recipientValid) {
+      blockers.push('Each Schedule 1-A employer row must identify the taxpayer or spouse recipient.');
+    }
+    if (recipientValid && row.recipient === 'spouse' && input.filingStatus !== 'married_jointly') {
+      blockers.push('A spouse employer row is permitted only on a married-filing-jointly return.');
+    }
+    const key = recipientValid && employerIdValid
+      ? `${row.recipient}:${row.employerId.trim().toLowerCase()}`
+      : null;
+    if (!employerIdValid || (key !== null && seen.has(key))) {
+      blockers.push('Draft Schedule 1-A employer rows require unique, source-bound employer keys.');
+    }
+    if (key !== null) seen.add(key);
+    if (!employerNameValid) {
+      blockers.push(`Draft Schedule 1-A employer ${employerIdValid ? row.employerId : 'the unresolved employer'} requires the W-2 box c name.`);
+    }
+    if (!employerEinValid) {
+      blockers.push(`Draft Schedule 1-A employer ${employerIdValid ? row.employerId : 'the unresolved employer'} requires a source-reviewed nine-digit W-2 box b EIN.`);
+    } else if (seenEmployerEins.has(row.employerEin)) {
+      blockers.push(`Draft Schedule 1-A employer EIN ${row.employerEin} appears more than once; its employer rows must be reconciled before replay.`);
+    } else {
+      seenEmployerEins.add(row.employerEin);
+    }
+    if (!isCents(row.w2Box12CodeTpReportedTipsCents)
+      || !isCents(row.qualifiedTipsIncludedInW2Box12CodeTpCents)
+      || row.qualifiedTipsIncludedInW2Box12CodeTpCents > row.w2Box12CodeTpReportedTipsCents) {
+      blockers.push(`W-2 code TP qualified tips must be valid and no greater than reported code TP tips for ${employerIdValid ? row.employerId : 'the unresolved employer'}.`);
+    }
+    if (!isCents(row.form4137Line1ColumnCReportedTipsCents)
+      || !isCents(row.qualifiedTipsIncludedInForm4137Line1ColumnCCents)
+      || row.qualifiedTipsIncludedInForm4137Line1ColumnCCents > row.form4137Line1ColumnCReportedTipsCents) {
+      blockers.push(`Form 4137 line 1(c) qualified tips must be valid and no greater than the source-reconciled line 1(c) amount for ${employerIdValid ? row.employerId : 'the unresolved employer'}.`);
+    }
+    if (!validReviewBinding(row.sourceReviewId) || !validReviewBinding(row.eligibilityReviewId)) {
+      blockers.push(`Source and eligibility review bindings are required for draft Schedule 1-A employer ${employerIdValid ? row.employerId : 'the unresolved employer'}.`);
+    }
+  }
+  if (blockers.length > 0 || schedule1AMagiLine3Cents === null) {
+    return emptyCandidate(blockers.length > 0
+      ? blockers
+      : ['Schedule 1-A Part I line 3 MAGI could not be calculated.']);
+  }
+
+  const sortedRows = [...input.employerRows].sort((left, right) =>
+    left.recipient.localeCompare(right.recipient) || left.employerId.localeCompare(right.employerId),
+  );
+  const worksheetRows = sortedRows.map((row) => ({
+    recipient: row.recipient,
+    employerId: row.employerId,
+    employerName: row.employerName,
+    employerEin: row.employerEin,
+    qualifiedW2TipsCents: row.qualifiedTipsIncludedInW2Box12CodeTpCents,
+    qualifiedForm4137Line1ColumnCTipsCents: row.qualifiedTipsIncludedInForm4137Line1ColumnCCents,
+    worksheetCandidateCents: Math.max(
+      row.qualifiedTipsIncludedInW2Box12CodeTpCents,
+      row.qualifiedTipsIncludedInForm4137Line1ColumnCCents,
+    ),
+  }));
+  const line5 = checkedSumCents(worksheetRows.map(({ worksheetCandidateCents }) => worksheetCandidateCents));
+  if (line5 === undefined) {
+    return emptyCandidate(['Combined qualified employee tips exceed safe integer cents.']);
+  }
+  const totalQualifiedTipsCents = line5 ?? 0;
+  const cap = Math.min(totalQualifiedTipsCents, 2_500_000);
+  const threshold = input.filingStatus === 'married_jointly' ? 30_000_000 : 15_000_000;
+  const excess = Math.max(0, schedule1AMagiLine3Cents - threshold);
+  const wholeThousands = Math.floor(excess / 100_000);
+  const reduction = wholeThousands * 10_000;
+  const deductionCandidate = input.filingStatus === 'married_separately' ? 0 : Math.max(0, cap - reduction);
+  const employerLineNames = ['4a', '4b', '4c', '4d', '4e'] as const;
+  const candidateLines: FederalW2Schedule1A2026DraftCandidateLineTrace[] = [
+    ...schedule1AMagiPartILines,
+    ...worksheetRows.map((row, index) => ({
+      line: employerLineNames[index] ?? '4e',
+      amountCents: row.worksheetCandidateCents,
+      note: 'Candidate amount is the greater of the independently reviewed W-2 code TP and qualified Form 4137 line 1(c) amounts for this employer.',
+    })),
+    { line: '5', amountCents: totalQualifiedTipsCents },
+    { line: '7', amountCents: 0, note: 'Explicitly reviewed zero; qualified business-tip worksheets are not included in this candidate.' },
+    { line: '8', amountCents: totalQualifiedTipsCents },
+    { line: '9', amountCents: cap },
+    { line: '10', amountCents: schedule1AMagiLine3Cents },
+    { line: '11', amountCents: threshold },
+    { line: '12', amountCents: excess },
+    { line: '13', wholeThousands },
+    { line: '14', amountCents: reduction },
+    { line: '15', amountCents: deductionCandidate },
+  ];
+  return deepFreeze({
+    form: 'Schedule 1-A (Form 1040)', part: 'II', taxYear: 2026,
+    scope: 'independently-reviewed-employer-rows-candidate-only', status: 'needs_review',
+    authorityIds: SCHEDULE_1A_2026_DRAFT_TIP_AUTHORITIES,
+    employerRows: worksheetRows,
+    candidateLines,
+    blockers: [
+      'These lines are a draft candidate trace only; no line enters the 2026 W-2 tax, refund, or balance calculation.',
+      ...(input.filingStatus === 'married_separately'
+        ? ['The draft deduction is unavailable to a married-filing-separately taxpayer; candidate line 15 is zero.']
+        : []),
+    ],
+    limitations: [
+      'The caller must load and revalidate the source-comparison and eligibility-adjudication records bound to each review ID; this pure function does not authorize those IDs.',
+      'The caller-side eligibility review must verify the tip recipient SSN requirement, joint-return condition for married taxpayers, employer identity/EIN, occupation, voluntary/customer-paid tips, and all final-regulation exclusions.',
+      'The source must reconcile W-2 code TP, Form 4137 line 1(c), and every Part I MAGI component to their current underlying source forms.',
+      'The qualified business-tip amount must be reviewed as zero; positive business tips require the full Schedule 1-A Part II business worksheet.',
+      'The 2026 Form 1040 package and Schedule 1-A are early-release drafts; this trace cannot authorize filing or active-return calculation.',
+    ],
+  });
+}
+
+function create2026Schedule1ATipInputReviewTrace(
+  w2Records: readonly FederalW2Record[],
+  form4137Facts: readonly FederalForm4137RecipientInput[] | undefined,
+  form4137Assessment?: FederalForm4137Calculation,
+): FederalW2Schedule1A2026DraftInputReviewTrace {
+  type MutableSourceRow = {
+    recipient: W2Recipient;
+    employerId: string;
+    w2Box12CodeTpReportedTipsCents: number | null;
+    box14bOccupationCodes: readonly string[] | null;
+    form4137Line1ColumnCReportedTipsCents: number | null;
+    taxpayerReportedQualifiedUnreportedTipsCents: number | null;
+  };
+  const rows = new Map<string, MutableSourceRow>();
+  const w2CodeTpSeen = new Set<string>();
+  const w2CodeTpUnresolved = new Set<string>();
+  const occupationCodesSeen = new Set<string>();
+  const occupationCodesUnresolved = new Set<string>();
+  const keyFor = (recipient: W2Recipient, employerId: string) => `${recipient}:${employerId}`;
+  const ensureRow = (recipient: W2Recipient, employerId: string): MutableSourceRow => {
+    const key = keyFor(recipient, employerId);
+    const existing = rows.get(key);
+    if (existing) return existing;
+    const row: MutableSourceRow = {
+      recipient,
+      employerId,
+      w2Box12CodeTpReportedTipsCents: null,
+      box14bOccupationCodes: null,
+      form4137Line1ColumnCReportedTipsCents: null,
+      taxpayerReportedQualifiedUnreportedTipsCents: null,
+    };
+    rows.set(key, row);
+    return row;
+  };
+  for (const record of w2Records) {
+    const row = ensureRow(record.recipient, record.employerId);
+    const current = isCents(record.box12CodeTpTipsCents) ? record.box12CodeTpTipsCents : null;
+    const key = keyFor(record.recipient, record.employerId);
+    if (current === null) {
+      w2CodeTpUnresolved.add(key);
+      row.w2Box12CodeTpReportedTipsCents = null;
+    } else if (w2CodeTpUnresolved.has(key)) {
+      row.w2Box12CodeTpReportedTipsCents = null;
+    } else if (w2CodeTpSeen.has(key)) {
+      row.w2Box12CodeTpReportedTipsCents = checkedSumCents([
+        row.w2Box12CodeTpReportedTipsCents ?? 0,
+        current,
+      ]) ?? null;
+      if (row.w2Box12CodeTpReportedTipsCents === null) w2CodeTpUnresolved.add(key);
+    } else {
+      row.w2Box12CodeTpReportedTipsCents = current;
+    }
+    w2CodeTpSeen.add(key);
+    const codes = record.box14bTippedOccupationCodes;
+    if (!Array.isArray(codes) || !isValidTippedOccupationCodes(codes)) {
+      occupationCodesUnresolved.add(key);
+      row.box14bOccupationCodes = null;
+    } else if (occupationCodesUnresolved.has(key)) {
+      row.box14bOccupationCodes = null;
+    } else if (occupationCodesSeen.has(key)) {
+      row.box14bOccupationCodes = [...new Set([...(row.box14bOccupationCodes ?? []), ...codes])].sort();
+    } else {
+      row.box14bOccupationCodes = [...codes].sort();
+    }
+    occupationCodesSeen.add(key);
+  }
+  for (const recipient of form4137Facts ?? []) {
+    for (const employer of recipient.employers) {
+      const row = ensureRow(recipient.recipient, employer.employerId);
+      row.taxpayerReportedQualifiedUnreportedTipsCents =
+        row.taxpayerReportedQualifiedUnreportedTipsCents === null
+          ? employer.qualifiedUnreportedTipsCents
+          : checkedSumCents([row.taxpayerReportedQualifiedUnreportedTipsCents, employer.qualifiedUnreportedTipsCents]) ?? null;
+    }
+  }
+  for (const recipient of form4137Assessment?.recipients ?? []) {
+    for (const employer of recipient.employers) {
+      ensureRow(recipient.recipient, employer.employerId).form4137Line1ColumnCReportedTipsCents = employer.totalTipsReceivedCents;
+    }
+  }
+  return deepFreeze({
+    form: 'Schedule 1-A (Form 1040)',
+    part: 'II',
+    taxYear: 2026,
+    scope: 'source-reported-tip-input-review-only',
+    status: 'needs_review',
+    authorityIds: SCHEDULE_1A_2026_DRAFT_TIP_AUTHORITIES,
+    lines: [],
+    sourceRows: [...rows.values()].sort((left, right) =>
+      left.recipient.localeCompare(right.recipient) || left.employerId.localeCompare(right.employerId),
+    ),
+    candidateLines: [],
+    blockers: [
+      'No current independent eligibility adjudication establishes the qualified amount included in W-2 box 12 code TP or Form 4137 line 1(c).',
+      'The reported employer keys are internal IDs and are not yet reconciled to the employer names and EINs required by the draft worksheet.',
+    ],
+    limitations: [
+      'Taxpayer source amounts and box 14b occupation codes are preserved for review; source comparison alone does not establish qualified-tip treatment.',
+      'The draft worksheet cap, MAGI phaseout, Form 4137 comparison, business-tip rows, whole-dollar form presentation, and complete Form 1040 reconciliation are not calculated in this input-review trace.',
+      'This 2026 draft-form trace is provisional and cannot authorize filing or feed tax, refund, or balance outputs.',
+    ],
+  });
 }
 
 function createForm8959WorksheetTrace(
@@ -2080,13 +2994,18 @@ function createForm8959WorksheetTrace(
   const line22Cents = maxZero(line19Cents - line21Cents);
   const line23Cents = outputs.rrtaAdditionalMedicareTaxWithheldCents;
   const line24Cents = line22Cents + line23Cents;
+  const authorityIds = annualRules.taxYear === 2024
+    ? ['irs.form-8959.2024', 'irs.form-8959-instructions.2024'] as const
+    : annualRules.taxYear === 2025
+      ? ['irs.form-8959.2025', 'irs.form-8959-instructions.2025'] as const
+      : ['irs.form-8959.2026-draft', 'irs.form-8959-instructions.2026-draft'] as const;
 
   return {
     form: 'Form 8959',
-    taxYear: 2025,
+    taxYear: annualRules.taxYear,
     scope: 'w2-form4137-form8919-and-modeled-schedule-se-slice',
-    status: 'calculated',
-    authorityIds: ['irs.form-8959.2025', 'irs.form-8959-instructions.2025'],
+    status: annualRules.taxYear === 2026 ? 'needs_review' : 'calculated',
+    authorityIds,
     lines: [
       { line: '1', amountCents: line1Cents },
       { line: '2', amountCents: line2Cents },
@@ -2105,7 +3024,7 @@ function createForm8959WorksheetTrace(
       { line: '15', amountCents: thresholdCents },
       { line: '16', amountCents: line16Cents },
       { line: '17', amountCents: line17Cents },
-      { line: '18', amountCents: line18Cents, note: 'Also reported on 2025 Schedule 2 line 11.' },
+      { line: '18', amountCents: line18Cents, note: `Also reported on ${annualRules.taxYear} Schedule 2 line 11.` },
       { line: '19', amountCents: line19Cents },
       { line: '20', amountCents: line20Cents },
       { line: '21', amountCents: line21Cents },
@@ -2118,6 +3037,7 @@ function createForm8959WorksheetTrace(
       'Employee-representative Form CT-2 amounts are outside this calculation input contract.',
       'Schedule SE income is limited to the modeled Schedule C path; the trace does not establish complete Schedule SE or return reconciliation.',
       'Values are retained in integer cents; form-level whole-dollar presentation is not performed here.',
+      ...(annualRules.taxYear === 2026 ? ['The 2026 Form 8959 and instructions are retained as early-release IRS drafts; these line amounts are provisional and require review before any filing use. RRTA lines remain outside scope.'] : []),
     ],
   };
 }
@@ -2126,9 +3046,14 @@ function createForm8919WorksheetTrace(
   calculation: FederalForm8919Calculation['recipients'][number],
 ): FederalW2Form8919WorksheetTrace | undefined {
   if (!calculation.worksheet) return undefined;
+  const authorityIds = calculation.worksheet.taxYear === 2024
+    ? ['irs.form-8919.2024', 'irs.form-8959.2024', 'irs.form-1040-instructions.2024', 'irs.schedule-se-form.2024'] as const
+    : calculation.worksheet.taxYear === 2025
+      ? ['irs.form-8919.2025', 'irs.form-8959.2025', 'irs.form-1040-instructions.2025', 'irs.schedule-se-form.2025'] as const
+      : ['irs.form-8919.2026-draft', 'irs.form-8959.2026-draft', 'irs.form-1040.2026-draft', 'irs.schedule-se-form.2026-draft'] as const;
   return {
     ...calculation.worksheet,
-    authorityIds: ['irs.form-8919.2025', 'irs.form-8959.2025', 'irs.form-1040-instructions.2025', 'irs.schedule-se-form.2025'],
+    authorityIds,
   };
 }
 
@@ -2137,13 +3062,15 @@ function createForm4137WorksheetTrace(
 ): FederalW2Form4137WorksheetTrace {
   const authorityIds = calculation.taxYear === 2024
     ? ['irs.form-4137.2024', 'irs.form-1040-instructions.2024'] as const
-    : ['irs.form-4137.2025', 'irs.form-1040-instructions.2025'] as const;
+    : calculation.taxYear === 2025
+      ? ['irs.form-4137.2025', 'irs.form-1040-instructions.2025'] as const
+      : ['irs.form-4137.2026-draft', 'irs.form-1040.2026-draft', 'irs.schedule-1-a.additional-deductions.2026-draft'] as const;
   return {
     form: 'Form 4137',
     recipient: calculation.recipient,
     dataSource: calculation.dataSource,
     taxYear: calculation.taxYear,
-    status: 'calculated',
+    status: calculation.taxYear === 2026 ? 'needs_review' : 'calculated',
     authorityIds,
     employers: calculation.employers,
     lines: [
@@ -2166,6 +3093,10 @@ function createForm4137WorksheetTrace(
       'This calculation keeps integer cents and does not silently round to whole dollars.',
       'Form 1040 line 1c income, Form 8959 line 2 tips, and Schedule 2 line 5 payroll tax are connected to this W-2 calculation; the complete Form 1040 return remains outside this adapter.',
       'Timely prior-year December tips are included in this-year line 2 and line 3; timely current-year December tips reported by the following-year deadline are excluded from this-year Form 4137.',
+      ...(calculation.taxYear === 2026 ? [
+        'The 2026 Form 4137, Form 1040, and Schedule 1-A references are IRS early-release drafts; this worksheet is provisional and does not authorize filing.',
+        'The 2026 Schedule 1-A qualified-tip deduction is not calculated here. W-2 Form 1040 calculation is blocked when W-2 box 7, box 12 code TP, or Form 4137 contains positive tips until the annual draft worksheet and eligibility evidence are reconciled.',
+      ] : []),
     ],
   };
 }
@@ -2197,7 +3128,7 @@ function calculateStandardDeductionCents(
 
 function calculateEnhancedSeniorDeductionCents(
   input: FederalW2AccuracyInput,
-  adjustedGrossIncomeCents: number,
+  modifiedAdjustedGrossIncomeCents: number,
   annualRules: FederalW2AnnualRules,
   blockers: string[],
 ): number {
@@ -2211,10 +3142,10 @@ function calculateEnhancedSeniorDeductionCents(
   if (input.filingStatus === 'married_jointly' && input.spouseAge65OrOlder && !input.spouseHasValidEmploymentSsn) {
     blockers.push('A spouse claiming the enhanced senior deduction must have a valid Social Security number.');
   }
-  assertWholeDollar(adjustedGrossIncomeCents, 'Enhanced senior deduction modified adjusted gross income', blockers);
+  assertWholeDollar(modifiedAdjustedGrossIncomeCents, 'Enhanced senior deduction modified adjusted gross income', blockers);
   if (blockers.length > 0) return 0;
   const threshold = filingStatusThreshold(input.filingStatus, 7_500_000, 15_000_000);
-  const phaseoutPerPerson = percentOf(maxZero(adjustedGrossIncomeCents - threshold), 6, 100);
+  const phaseoutPerPerson = percentOf(maxZero(modifiedAdjustedGrossIncomeCents - threshold), 6, 100);
   return eligiblePeople * maxZero(600_000 - phaseoutPerPerson);
 }
 
@@ -2427,8 +3358,9 @@ function createTrace(
 function unableToCalculate(
   status: 'needs_review' | 'unsupported',
   blockers: readonly string[],
+  worksheets: readonly FederalW2WorksheetTrace[] = [],
 ): FederalW2AccuracyCalculation {
-  return deepFreeze({ status, outputs: EMPTY_OUTPUTS, blockers, warnings: [], worksheets: [] });
+  return deepFreeze({ status, outputs: EMPTY_OUTPUTS, blockers, warnings: [], worksheets });
 }
 
 /**
@@ -2452,15 +3384,44 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
   if (input.filingStatus === 'married_jointly' && input.spouseHasValidEmploymentSsn === undefined) {
     blockers.push('Joint W-2 calculations require the spouse valid-employment-SSN fact.');
   }
-  if ((input.foreignIncomeExcludedForMagiCents ?? 0) !== 0) {
-    blockers.push('Foreign income exclusions change Schedule 1-A and NIIT MAGI and require their dedicated worksheets.');
-  }
   if (!isCents(input.estimatedTaxPaymentsCents ?? 0) || !isCents(input.otherOrdinaryIncomeCents ?? 0) || !isCents(input.shortTermCapitalGainCents ?? 0) || !isCents(input.longTermCapitalGainCents ?? 0) || !isCents(input.qualifiedDividendCents ?? 0) || !isCents(input.netInvestmentIncomeCents ?? 0)) {
     blockers.push('All supplemental income, investment-income, and payment values must be non-negative safe integer cent amounts.');
   }
 
   const activeRecords = resolveActiveW2Records(input.w2Records, blockers);
   for (const record of activeRecords) {
+    if (input.taxYear === 2025
+      && record.box7SocialSecurityTipsCents > 0
+      && !Array.isArray(record.compensationLines)) {
+      blockers.push(`${record.id}: positive Form W-2 box 7 tips require a complete compensation ledger before the 2025 qualified-tip deduction can be calculated.`);
+    }
+    if (input.taxYear === 2026) {
+      if (!isCents(record.box12CodeTpTipsCents)) {
+        blockers.push(`Form W-2 box 12 code TP is unresolved or invalid for ${record.id}; enter an explicit source amount, including zero.`);
+      }
+      if (record.box14bTippedOccupationCodes !== undefined
+        && record.box14bTippedOccupationCodes !== null
+        && !isValidTippedOccupationCodes(record.box14bTippedOccupationCodes)) {
+        blockers.push(`Form W-2 box 14b tipped-occupation codes are malformed for ${record.id}; use up to two distinct three-digit source codes.`);
+      }
+      if (Array.isArray(record.box14bTippedOccupationCodes)
+        && record.box14bTippedOccupationCodes.some((code) => !isRecognized2026TippedOccupationCode(code))) {
+        blockers.push(`Form W-2 box 14b contains a code not recognized in the retained IRS 2026 Tipped Occupations list for ${record.id}; preserve the source transcription and resolve it before calculation.`);
+      }
+      if (isCents(record.box12CodeTpTipsCents) && record.box12CodeTpTipsCents > 0
+        && (!isValidTippedOccupationCodes(record.box14bTippedOccupationCodes)
+          || record.box14bTippedOccupationCodes.length === 0)) {
+        blockers.push(`Positive Form W-2 box 12 code TP tips require one or two source-reported box 14b occupation codes for ${record.id}.`);
+      }
+      if (isCents(record.box12CodeTpTipsCents) && record.box12CodeTpTipsCents === 0
+        && isValidTippedOccupationCodes(record.box14bTippedOccupationCodes)
+        && record.box14bTippedOccupationCodes.length > 0) {
+        blockers.push(`Form W-2 box 14b occupation codes are present without positive box 12 code TP tips for ${record.id}; reconcile the source form.`);
+      }
+    } else if ((record.box12CodeTpTipsCents !== undefined && record.box12CodeTpTipsCents !== null)
+      || (record.box14bTippedOccupationCodes !== undefined && record.box14bTippedOccupationCodes !== null)) {
+      blockers.push(`Form W-2 box 12 code TP and box 14b tipped-occupation codes are valid only for tax year 2026; ${record.id} contains year-inapplicable facts.`);
+    }
     if (!isCents(record.box14RrtaCompensationCents)) {
       blockers.push(`Form W-2 box 14 RRTA compensation is unresolved for ${record.id}; enter an explicit amount, including zero.`);
     }
@@ -2482,11 +3443,18 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
       blockers.push(`Form W-2 box 14 RRTA Additional Medicare withholding exceeds 0.9% of RRTA compensation for ${record.id}; review the source values.`);
     }
   }
-  if (input.form4137Facts && input.taxYear !== 2024 && input.taxYear !== 2025) {
-    blockers.push('Form 4137 month-level calculation is available only in the retained 2024 and 2025 rule packages.');
+  const has2026W2TipReport = input.taxYear === 2026 && activeRecords.some((record) =>
+    record.box7SocialSecurityTipsCents > 0
+      || (isCents(record.box12CodeTpTipsCents) && record.box12CodeTpTipsCents > 0),
+  );
+  if (has2026W2TipReport) {
+    blockers.push('2026 W-2 tip income cannot enter the return calculation until the draft Schedule 1-A qualified-tip worksheet, Form 4137 line 1 column (c), occupation facts, and eligibility evidence are reconciled. The draft Form 4137 preview remains provisional.');
   }
-  if (input.form8919Facts && input.taxYear !== 2025) {
-    blockers.push('Form 8919 calculation is available only in the retained 2025 rule package.');
+  if (input.form4137Facts && input.taxYear !== 2024 && input.taxYear !== 2025 && input.taxYear !== 2026) {
+    blockers.push('Form 4137 month-level calculation is available only in the retained 2024–2026 rule packages.');
+  }
+  if (input.form8919Facts && input.taxYear !== 2024 && input.taxYear !== 2025 && input.taxYear !== 2026) {
+    blockers.push('Form 8919 calculation is available only in the retained 2024–2026 rule packages.');
   }
   if (!input.form4137Facts && activeRecords.some((record) =>
     typeof record.box8AllocatedTipsCents === 'number' && record.box8AllocatedTipsCents > 0,
@@ -2499,7 +3467,12 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
   if (input.filingStatus !== 'married_jointly' && classifiedRecords.some((record) => record.record.recipient === 'spouse')) {
     blockers.push('A non-joint federal return cannot include a spouse Form W-2; model that spouse on the separate return instead.');
   }
-  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+  if (blockers.length > 0) {
+    const worksheets = has2026W2TipReport
+      ? [create2026Schedule1ATipInputReviewTrace(activeRecords, input.form4137Facts)]
+      : [];
+    return unableToCalculate('needs_review', blockers, worksheets);
+  }
 
   const businesses = input.scheduleCBusinesses ?? [];
   if (!annualRules.supportsAdvancedForms && (businesses.length > 0 || (input.netInvestmentIncomeCents ?? 0) > 0)) {
@@ -2530,7 +3503,6 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
   const federalIncomeTaxWithheldCents = sumCents(classifiedRecords.map(({ record }) => record.box2FederalIncomeTaxWithheldCents));
   const socialSecurityTaxWithheldCents = sumCents(classifiedRecords.map(({ record }) => record.box4SocialSecurityTaxWithheldCents));
   const medicareTaxWithheldCents = sumCents(classifiedRecords.map(({ record }) => record.box6MedicareTaxWithheldCents));
-  const w2QualifiedTipIncomeCents = sumCents(classifiedRecords.map((record) => record.qualifiedTipIncomeCents));
   const grossOvertimeCompensationCents = sumCents(classifiedRecords.map((record) => record.grossOvertimeCents));
   const qualifiedOvertimeCompensationCents = sumCents(classifiedRecords.map((record) => record.qualifiedOvertimeCents));
   const qualifiedTipRecipients = new Set<W2Recipient>();
@@ -2582,7 +3554,7 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
       allocatedTipsByRecipientEmployer[key] = combined;
     }
     form4137Assessment = calculateFederalForm4137({
-      taxYear: input.taxYear as 2024 | 2025,
+      taxYear: input.taxYear as 2024 | 2025 | 2026,
       recipients: input.form4137Facts,
       expectedEmployersByRecipient,
       socialSecurityWagesByRecipient: recipientSocialSecurityWages,
@@ -2617,12 +3589,23 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
       rrtaCompensationCents: rrtaCompensationByRecipient[recipient],
       form4137Line10Cents: form4137Line10ByRecipient[recipient],
     }));
-    form8919Assessment = calculateFederalForm8919_2025({
+    form8919Assessment = calculateFederalForm8919({
+      taxYear: input.taxYear as FederalForm8919SupportedTaxYear,
       recipients: input.form8919Facts,
       requiredRecipients,
       wageBaseByRecipient,
     });
     blockers.push(...form8919Assessment.blockers);
+    warnings.push(...form8919Assessment.warnings);
+  }
+  if (annualRules.taxYear === 2026
+    && (form4137Assessment?.recipients.some((recipient) => recipient.employers.some((employer) => employer.totalTipsReceivedCents > 0)) ?? false)) {
+    blockers.push('2026 W-2 tip income cannot enter the return calculation until the draft Schedule 1-A qualified-tip worksheet, Form 4137 line 1 column (c), occupation facts, and eligibility evidence are reconciled. The draft Form 4137 preview remains provisional.');
+    const worksheets: FederalW2WorksheetTrace[] = [
+      ...(form4137Assessment?.recipients.map(createForm4137WorksheetTrace) ?? []),
+      create2026Schedule1ATipInputReviewTrace(activeRecords, input.form4137Facts, form4137Assessment),
+    ];
+    return unableToCalculate('needs_review', blockers, worksheets);
   }
   if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
 
@@ -2639,10 +3622,48 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
     blockers.push('The EITC earned-income amount must explicitly include Form 8919 line 6 wages before an EITC calculation can use these facts.');
   }
   if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
-  const form4137QualifiedTipsCents = form4137Assessment?.qualifiedUnreportedTipsCents ?? 0;
-  const qualifiedTipIncomeCents = w2QualifiedTipIncomeCents + form4137QualifiedTipsCents;
   for (const recipient of form4137Assessment?.recipients ?? []) {
     if (recipient.qualifiedUnreportedTipsCents > 0) qualifiedTipRecipients.add(recipient.recipient);
+  }
+  const schedule1ATipEmployerRows = createSchedule1AQualifiedTipsEmployerRows(
+    classifiedRecords,
+    form4137Assessment,
+    input.form4137Facts,
+    blockers,
+  );
+  const qualifiedTipsFromWorksheetRowsCents = checkedSumCents(
+    schedule1ATipEmployerRows.map(({ worksheetQualifiedTipsCents }) => worksheetQualifiedTipsCents),
+  );
+  if (qualifiedTipsFromWorksheetRowsCents === undefined) {
+    blockers.push('Combined qualified tips from Schedule 1-A employer rows exceed safe integer cents.');
+  }
+  const form4137EmployerRowFiled = (form4137Assessment?.recipients.some((recipient) =>
+    recipient.employers.some((employer) => employer.unreportedTipsCents > 0),
+  ) ?? false) || activeRecords.some((record) => (record.box8AllocatedTipsCents ?? 0) > 0);
+  if (schedule1ATipEmployerRows.length > 1 && form4137EmployerRowFiled) {
+    blockers.push('Qualified unreported tips from more than one employer remain needs_review until each employer’s qualified subset included in Form 4137 line 1(c) is independently reconciled to the 2025 multiple-employer worksheet.');
+  }
+  if (schedule1ATipEmployerRows.length > 5) {
+    blockers.push('The 2025 Schedule 1-A qualified-tips employer worksheet has five rows; more than five qualified employee/employer rows require an attached-source worksheet review.');
+  }
+  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+  const qualifiedTipIncomeCents = qualifiedTipsFromWorksheetRowsCents ?? 0;
+  const combinedTipCandidate = annualRules.taxYear === 2025 && input.schedule1ABusinessTipCandidateEvidence
+    ? calculatePhase2Schedule1ACombinedTipCandidate({
+        ...input.schedule1ABusinessTipCandidateEvidence,
+        taxYear: 2025,
+        filingStatus: input.filingStatus,
+        employeeQualifiedTipsCents: qualifiedTipIncomeCents,
+      })
+    : undefined;
+  const combinedTipBusinessLine5Cents = combinedTipCandidate?.lines.find(({ line }) => line === '5');
+  if (combinedTipCandidate && combinedTipCandidate.status !== 'candidate_only'
+    && combinedTipCandidate.status !== 'ineligible') {
+    blockers.push(...combinedTipCandidate.blockers);
+  }
+  if (combinedTipCandidate && combinedTipBusinessLine5Cents && 'amountCents' in combinedTipBusinessLine5Cents
+    && combinedTipBusinessLine5Cents.amountCents > 0) {
+    blockers.push('Positive Schedule 1-A business-tip candidate amounts are traced for review only; Schedule C, Schedule SE, complete Form 1040 AGI/MAGI, and the combined deduction are not integrated into this W-2 tax calculation.');
   }
   const employeeSocialSecurityTaxCents = (['primary', 'spouse'] as const)
     .filter((recipient) => input.filingStatus === 'married_jointly' || recipient === 'primary')
@@ -2703,27 +3724,33 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
   const grossIncomeCents = federalTaxableWagesCents + form4137UnreportedTipIncomeCents + form8919WagesCents + scheduleCNetProfitCents + otherOrdinaryIncomeCents + shortTermCapitalGainCents + preferredIncomeCents;
   const adjustedGrossIncomeCents = maxZero(grossIncomeCents - halfSelfEmploymentTaxDeductionCents);
 
+  const enhancedSeniorEligiblePeople = Number(Boolean(input.primaryAge65OrOlder))
+    + Number(Boolean(input.filingStatus === 'married_jointly' && input.spouseAge65OrOlder));
+  const schedule1AMagiRequired = annualRules.taxYear === 2025
+    && input.filingStatus !== 'married_separately'
+    && (qualifiedTipIncomeCents > 0
+      || qualifiedOvertimeCompensationCents > 0
+      || enhancedSeniorEligiblePeople > 0);
+  const businessLine5IsSourceResolvedZero = Boolean(combinedTipCandidate?.businesses.length
+    && combinedTipBusinessLine5Cents !== undefined
+    && 'amountCents' in combinedTipBusinessLine5Cents
+    && combinedTipBusinessLine5Cents.amountCents === 0);
+  if (annualRules.taxYear === 2025
+    && qualifiedTipIncomeCents > 0
+    && input.schedule1ABusinessTipFactsReviewedZero !== true
+    && !businessLine5IsSourceResolvedZero) {
+    blockers.push('2025 Schedule 1-A line 5 business tips are unresolved; the W-2 adapter cannot enter zero or calculate the employee-tip deduction until a source-complete reviewed zero is established.');
+  }
+  const schedule1AMagi = resolveSchedule1AMagiLine3(
+    input,
+    adjustedGrossIncomeCents,
+    schedule1AMagiRequired,
+    blockers,
+  );
+  const schedule1AMagiCents = schedule1AMagi?.line3Cents ?? adjustedGrossIncomeCents;
+  const schedule1AMagiPartILines = schedule1AMagi?.partILines ?? [];
+
   if (qualifiedTipIncomeCents > 0) {
-    const tipEmployerCounts: Record<W2Recipient, Set<string>> = { primary: new Set<string>(), spouse: new Set<string>() };
-    for (const classified of classifiedRecords) {
-      if (classified.qualifiedTipIncomeCents > 0) tipEmployerCounts[classified.record.recipient].add(classified.record.employerId);
-      if (classified.qualifiedTipIncomeCents > classified.record.box7SocialSecurityTipsCents) {
-        blockers.push(`${classified.record.id}: qualified employee tips exceed Form W-2 box 7 in the single-employer W-2 scope.`);
-      }
-    }
-    for (const recipient of form4137Assessment?.recipients ?? []) {
-      for (const employer of recipient.employers) {
-        const inputEmployer = input.form4137Facts
-          ?.find((record) => record.recipient === recipient.recipient)
-          ?.employers.find((record) => record.employerId === employer.employerId);
-        if (inputEmployer && inputEmployer.qualifiedUnreportedTipsCents > 0) {
-          tipEmployerCounts[recipient.recipient].add(employer.employerId);
-        }
-      }
-    }
-    if (tipEmployerCounts.primary.size > 1 || tipEmployerCounts.spouse.size > 1) {
-      blockers.push('Qualified tips from more than one employer require the Schedule 1-A multi-employer instructions and are not approximated.');
-    }
     if (input.filingStatus !== 'married_separately' && qualifiedTipRecipients.has('primary') && !input.primaryHasValidEmploymentSsn) {
       blockers.push('Qualified-tip deduction requires a valid employment Social Security number.');
     }
@@ -2731,7 +3758,8 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
   const qualifiedTipPhaseout = calculateSchedule1APhaseoutDeduction(
     qualifiedTipIncomeCents,
     2_500_000,
-    adjustedGrossIncomeCents,
+    schedule1AMagiCents,
+    schedule1AMagiPartILines,
     input.filingStatus,
     blockers,
     'Qualified-tip deduction',
@@ -2740,7 +3768,8 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
   const qualifiedOvertimePhaseout = calculateSchedule1APhaseoutDeduction(
     qualifiedOvertimeCompensationCents,
     input.filingStatus === 'married_jointly' ? 2_500_000 : 1_250_000,
-    adjustedGrossIncomeCents,
+    schedule1AMagiCents,
+    schedule1AMagiPartILines,
     input.filingStatus,
     blockers,
     'Qualified-overtime deduction',
@@ -2748,11 +3777,23 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
   );
   const qualifiedTipDeductionCents = qualifiedTipPhaseout.deductionCents;
   const qualifiedOvertimeDeductionCents = qualifiedOvertimePhaseout.deductionCents;
-  const enhancedSeniorDeductionCents = calculateEnhancedSeniorDeductionCents(input, adjustedGrossIncomeCents, annualRules, blockers);
+  const enhancedSeniorDeductionCents = calculateEnhancedSeniorDeductionCents(input, schedule1AMagiCents, annualRules, blockers);
   const form4952Blockers: string[] = [];
   const form4952Worksheet = calculateFederalW2Form4952Worksheet(input, form4952Blockers);
   const saltDeductionCents = calculateSaltDeductionCents(input, adjustedGrossIncomeCents, annualRules, blockers);
-  if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
+  if (schedule1AMagi?.hasNonzeroAddbacks) {
+    blockers.push('Nonzero Puerto Rico or foreign-income MAGI addbacks affect NIIT, other Form 1040 worksheets, and source reconciliation outside this W-2 adapter; the correctly derived Schedule 1-A candidate remains review-only and return outputs are blocked.');
+  }
+  if (blockers.length > 0) {
+    const schedule1AReviewWorksheets: FederalW2WorksheetTrace[] = annualRules.taxYear === 2025
+      ? [
+          ...(combinedTipCandidate ? [combinedTipCandidate] : []),
+          createSchedule1AQualifiedOvertimeWorksheetTrace(qualifiedOvertimePhaseout),
+          createSchedule1AQualifiedTipsWorksheetTrace(qualifiedTipPhaseout, schedule1ATipEmployerRows),
+        ]
+      : [];
+    return unableToCalculate('needs_review', blockers, schedule1AReviewWorksheets);
+  }
 
   const standardDeductionCents = calculateStandardDeductionCents(input, annualRules, blockers);
   if (blockers.length > 0) return unableToCalculate('needs_review', blockers);
@@ -2897,11 +3938,20 @@ export function calculateFederalW2Accuracy(input: FederalW2AccuracyInput): Feder
       ...(preferentialLine16Worksheet ? [preferentialLine16Worksheet] : []),
       ...(form4952Worksheet ? [form4952Worksheet] : []),
       ...(form4137Assessment?.recipients.map(createForm4137WorksheetTrace) ?? []),
+      ...(annualRules.taxYear === 2024 ? [
+        ...(form8919Assessment?.recipients.map(createForm8919WorksheetTrace).filter((trace): trace is FederalW2Form8919WorksheetTrace => trace !== undefined) ?? []),
+        createForm8959WorksheetTrace(input, deepFreeze(outputs), annualRules),
+      ] : []),
       ...(annualRules.taxYear === 2025 ? [
+      ...(combinedTipCandidate ? [combinedTipCandidate] : []),
       createSchedule1AQualifiedOvertimeWorksheetTrace(qualifiedOvertimePhaseout),
-      createSchedule1AQualifiedTipsWorksheetTrace(qualifiedTipPhaseout, w2QualifiedTipIncomeCents, form4137QualifiedTipsCents),
+      createSchedule1AQualifiedTipsWorksheetTrace(qualifiedTipPhaseout, schedule1ATipEmployerRows),
       ...(form8919Assessment?.recipients.map(createForm8919WorksheetTrace).filter((trace): trace is FederalW2Form8919WorksheetTrace => trace !== undefined) ?? []),
       createForm8959WorksheetTrace(input, deepFreeze(outputs), annualRules),
+      ] : []),
+      ...(annualRules.taxYear === 2026 ? [
+        ...(form8919Assessment?.recipients.map(createForm8919WorksheetTrace).filter((trace): trace is FederalW2Form8919WorksheetTrace => trace !== undefined) ?? []),
+        createForm8959WorksheetTrace(input, deepFreeze(outputs), annualRules),
       ] : []),
     ];
   const reviewBlockers = [...planningBlockers, ...line16Blockers];

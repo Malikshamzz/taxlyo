@@ -164,6 +164,7 @@ export type TaxRuleLifecycleStatus =
 export type TaxAuthorityKind =
   | 'statute'
   | 'regulation'
+  | 'proposed_regulation'
   | 'irs_revenue_procedure'
   | 'irs_instruction'
   | 'irs_publication'

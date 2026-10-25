@@ -25,7 +25,7 @@ type PublicationAuthorityLock = {
   readonly locatorIncludes: string;
 };
 type RegulationAuthorityLock = {
-  readonly id: 'irs.td-9803.2017.qualifying-child-residency-regulation';
+  readonly id: 'irs.reg-137604-07.proposed-qualifying-child-rules';
   readonly sourceSnapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50';
   readonly immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf';
   readonly locatorIncludes: 'kidnapped-child rules';
@@ -64,7 +64,7 @@ const AGE_TERMINATION_STATUTE_AUTHORITY: StatuteAuthorityLock = {
   locatorIncludes: 'including duration limits',
 };
 const REGULATION_AUTHORITY: RegulationAuthorityLock = {
-  id: 'irs.td-9803.2017.qualifying-child-residency-regulation',
+  id: 'irs.reg-137604-07.proposed-qualifying-child-rules',
   sourceSnapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50',
   immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
   locatorIncludes: 'kidnapped-child rules',
@@ -138,7 +138,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: qualifyingChildSources(2024),
-    sourceLocator: 'Publication 501 (2024) establishes 92 of 183 pre-kidnapping nights; IRC § 152 and final Treasury Regulation § 1.152-4(e)(1) carry the rule through a missing year.',
+    sourceLocator: 'Publication 501 (2024) establishes 92 of 183 pre-kidnapping nights; IRC § 152 and proposed regulation REG-137604-07 § 1.152-4(e)(1) carry the rule through a missing year.',
     dependentFacts: {
       dateOfBirth: '2012-04-10',
       dateOfDeath: null,
@@ -168,7 +168,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2025,
     sourceAuthorities: qualifyingChildSources(2025),
-    sourceLocator: 'Publication 501 (2025) establishes 91 of 181 pre-kidnapping nights; IRC § 152 and final Treasury Regulation § 1.152-4(e)(1) carry the rule through a missing year.',
+    sourceLocator: 'Publication 501 (2025) establishes 91 of 181 pre-kidnapping nights; IRC § 152 and proposed regulation REG-137604-07 § 1.152-4(e)(1) carry the rule through a missing year.',
     dependentFacts: {
       dateOfBirth: '2012-04-10',
       dateOfDeath: null,
@@ -198,7 +198,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: qualifyingChildSources(2024),
-    sourceLocator: 'Publication 501 (2024) establishes the pre-kidnapping threshold; final Treasury Regulation § 1.152-4(e)(1) requires more than half of the portion of 2026 following the July 1 return.',
+    sourceLocator: 'Publication 501 (2024) establishes the pre-kidnapping threshold; proposed regulation REG-137604-07 § 1.152-4(e)(1) requires more than half of the portion of 2026 following the July 1 return.',
     dependentFacts: {
       dateOfBirth: '2012-04-10',
       dateOfDeath: null,
@@ -228,7 +228,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2025,
     sourceAuthorities: qualifyingChildSources(2025),
-    sourceLocator: 'Publication 501 (2025) establishes the pre-kidnapping threshold; final Treasury Regulation § 1.152-4(e)(1) requires more than half of the portion of 2026 following the July 1 return.',
+    sourceLocator: 'Publication 501 (2025) establishes the pre-kidnapping threshold; proposed regulation REG-137604-07 § 1.152-4(e)(1) requires more than half of the portion of 2026 following the July 1 return.',
     dependentFacts: {
       dateOfBirth: '2012-04-10',
       dateOfDeath: null,
@@ -289,7 +289,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: qualifyingRelativeSources(2024),
-    sourceLocator: 'Publication 501 (2024) and the final regulation establish the reviewed qualifying-relative predicate and carry the child through the 2026 missing period; other 2026 qualifying-child and qualifying-relative predicates fail in the locked facts.',
+    sourceLocator: 'Publication 501 (2024) and proposed regulation REG-137604-07 establish the reviewed qualifying-relative predicate and carry the child through the 2026 missing period; other 2026 qualifying-child and qualifying-relative predicates fail in the locked facts.',
     dependentFacts: {
       ...qrReviewFacts,
       dateOfBirth: '2012-04-10',
@@ -321,7 +321,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2025,
     sourceAuthorities: qualifyingRelativeSources(2025),
-    sourceLocator: 'Publication 501 (2025) and the final regulation establish the reviewed qualifying-relative predicates before kidnapping and after return in 2026.',
+    sourceLocator: 'Publication 501 (2025) and proposed regulation REG-137604-07 establish the reviewed qualifying-relative predicates before kidnapping and after return in 2026.',
     dependentFacts: {
       ...qrReviewFacts,
       dateOfBirth: '2012-04-10',
@@ -353,7 +353,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2026,
     sourceAuthorities: [STATUTE_AUTHORITY, REGULATION_AUTHORITY],
-    sourceLocator: 'Current IRC § 152(f)(6)(A) and final Treas. Reg. § 1.152-4(e)(1) support 91 of the 181 days before the 2026 kidnapping; 91 exceeds half of that period.',
+    sourceLocator: 'Current IRC § 152(f)(6)(A) and proposed regulation REG-137604-07 § 1.152-4(e)(1) support 91 of the 181 days before the 2026 kidnapping; 91 exceeds half of that period.',
     dependentFacts: {
       dateOfBirth: '2012-04-10',
       dateOfDeath: null,
@@ -384,7 +384,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2026,
     sourceAuthorities: qualifyingChildSources(2026),
-    sourceLocator: 'Current IRC § 152(f)(6)(A) and final Treas. Reg. § 1.152-4(e)(1): 90 of the 181 days before kidnapping is not more than half.',
+    sourceLocator: 'Current IRC § 152(f)(6)(A) and proposed regulation REG-137604-07 § 1.152-4(e)(1): 90 of the 181 days before kidnapping is not more than half.',
     dependentFacts: {
       dateOfBirth: '2012-04-10',
       dateOfDeath: null,
@@ -416,7 +416,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2026,
     sourceAuthorities: qualifyingRelativeSources(2026),
-    sourceLocator: 'Current IRC § 152(f)(6)(C) and final Treas. Reg. § 1.152-4(e)(2) carry a reviewed qualifying-relative finding from the pre-kidnapping portion through the missing period.',
+    sourceLocator: 'Current IRC § 152(f)(6)(C) and proposed regulation REG-137604-07 § 1.152-4(e)(2) carry a reviewed qualifying-relative finding from the pre-kidnapping portion through the missing period.',
     dependentFacts: {
       ...qrReviewFacts,
       dateOfBirth: '2012-04-10',
@@ -448,7 +448,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: [AGE_TERMINATION_STATUTE_AUTHORITY, PUBLICATION_AUTHORITIES[2024], REGULATION_AUTHORITY],
-    sourceLocator: 'IRC § 152(f)(6)(D) and final Treas. Reg. § 1.152-4(e)(3) retain the missing-child rule through the calendar year in which the child would have attained age 18, so the 2026 return remains within that period.',
+    sourceLocator: 'IRC § 152(f)(6)(D) and proposed regulation REG-137604-07 § 1.152-4(e)(3) retain the missing-child rule through the calendar year in which the child would have attained age 18, so the 2026 return remains within that period.',
     dependentFacts: {
       dateOfBirth: '2008-04-10',
       dateOfDeath: null,
@@ -479,7 +479,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: [AGE_TERMINATION_STATUTE_AUTHORITY, PUBLICATION_AUTHORITIES[2024], REGULATION_AUTHORITY],
-    sourceLocator: 'IRC § 152(f)(6)(D) and final Treas. Reg. § 1.152-4(e)(3) stop the missing-child rule in the first tax year beginning after the calendar year the child would have attained age 18; a child who turned 18 in 2025 receives no kidnapping-residency carryover for 2026.',
+    sourceLocator: 'IRC § 152(f)(6)(D) and proposed regulation REG-137604-07 § 1.152-4(e)(3) stop the missing-child rule in the first tax year beginning after the calendar year the child would have attained age 18; a child who turned 18 in 2025 receives no kidnapping-residency carryover for 2026.',
     dependentFacts: {
       dateOfBirth: '2007-04-10',
       dateOfDeath: null,
@@ -511,7 +511,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: [AGE_TERMINATION_STATUTE_AUTHORITY, QUALIFYING_RELATIVE_AUTHORITIES[2024], REGULATION_AUTHORITY],
-    sourceLocator: 'IRC § 152(f)(6)(C) and (D) and final Treas. Reg. § 1.152-4(e)(2)–(3) carry forward the reviewed pre-kidnapping qualifying-relative finding through the calendar year the child would have attained 18, even when current-year gross income would fail the ordinary test.',
+    sourceLocator: 'IRC § 152(f)(6)(C) and (D) and proposed regulation REG-137604-07 § 1.152-4(e)(2)–(3) carry forward the reviewed pre-kidnapping qualifying-relative finding through the calendar year the child would have attained 18, even when current-year gross income would fail the ordinary test.',
     dependentFacts: {
       ...qrReviewFacts,
       dateOfBirth: '2008-04-10',
@@ -544,7 +544,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: [AGE_TERMINATION_STATUTE_AUTHORITY, QUALIFYING_RELATIVE_AUTHORITIES[2024], REGULATION_AUTHORITY],
-    sourceLocator: 'IRC § 152(f)(6)(C) and (D) and final Treas. Reg. § 1.152-4(e)(2)–(3) terminate missing-child qualifying-relative treatment starting with 2026 when the child would have attained age 18 in 2025; the current-year ordinary gross-income test also fails.',
+    sourceLocator: 'IRC § 152(f)(6)(C) and (D) and proposed regulation REG-137604-07 § 1.152-4(e)(2)–(3) terminate missing-child qualifying-relative treatment starting with 2026 when the child would have attained age 18 in 2025; the current-year ordinary gross-income test also fails.',
     dependentFacts: {
       ...qrReviewFacts,
       dateOfBirth: '2007-04-10',
@@ -576,7 +576,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: [AGE_TERMINATION_STATUTE_AUTHORITY, REGULATION_AUTHORITY],
-    sourceLocator: 'IRC § 152(f)(6)(D) and final Treas. Reg. § 1.152-4(e)(3) end kidnapped-child treatment after the calendar year death is determined; a child determined dead in 2025 receives no kidnapped-child qualifying-relative carryover for 2026.',
+    sourceLocator: 'IRC § 152(f)(6)(D) and proposed regulation REG-137604-07 § 1.152-4(e)(3) end kidnapped-child treatment after the calendar year death is determined; a child determined dead in 2025 receives no kidnapped-child qualifying-relative carryover for 2026.',
     dependentFacts: {
       ...qrReviewFacts,
       dateOfBirth: '2010-04-10',
@@ -610,7 +610,7 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
     taxYear: 2026,
     kidnappingYear: 2024,
     sourceAuthorities: [AGE_TERMINATION_STATUTE_AUTHORITY, REGULATION_AUTHORITY],
-    sourceLocator: 'IRC § 152(f)(6)(D) and final Treas. Reg. § 1.152-4(e)(3) end kidnapped-child qualifying-child treatment after the calendar year death is determined; a child determined dead in 2025 receives no qualifying-child carryover for 2026.',
+    sourceLocator: 'IRC § 152(f)(6)(D) and proposed regulation REG-137604-07 § 1.152-4(e)(3) end kidnapped-child qualifying-child treatment after the calendar year death is determined; a child determined dead in 2025 receives no qualifying-child carryover for 2026.',
     dependentFacts: {
       dateOfBirth: '2010-04-10',
       dateOfDeath: null,
@@ -639,22 +639,22 @@ const LOCK_DRAFTS: readonly LockDraft[] = [
 ];
 
 const LOCK_FINGERPRINTS: Readonly<Record<string, string>> = {
-  'PH1-GOLD-2026-KIDNAP-2024-EVENT-MISSING-YEAR-001': 'fnv1a-32:860a05ab',
-  'PH1-GOLD-2026-KIDNAP-2025-EVENT-MISSING-YEAR-002': 'fnv1a-32:090fe539',
-  'PH1-GOLD-2026-KIDNAP-2024-EVENT-RETURN-YEAR-92-OF-183-003': 'fnv1a-32:49e62f2e',
-  'PH1-GOLD-2026-KIDNAP-2025-EVENT-RETURN-YEAR-92-OF-183-004': 'fnv1a-32:fc8f1f91',
-  'PH1-GOLD-2026-KIDNAP-2025-EVENT-RETURN-UNRESOLVED-PERIOD-005': 'fnv1a-32:02533d47',
-  'PH1-GOLD-2026-KIDNAP-2024-EVENT-QUALIFYING-RELATIVE-MISSING-YEAR-006': 'fnv1a-32:0901593f',
-  'PH1-GOLD-2026-KIDNAP-2025-EVENT-QUALIFYING-RELATIVE-RETURN-YEAR-007': 'fnv1a-32:16a7f300',
-  'PH1-GOLD-2026-KIDNAP-2026-EVENT-YEAR-91-OF-181-008': 'fnv1a-32:d6212fd1',
-  'PH1-GOLD-2026-KIDNAP-2026-EVENT-YEAR-90-OF-181-009': 'fnv1a-32:9fba6c0d',
-  'PH1-GOLD-2026-KIDNAP-2026-EVENT-QUALIFYING-RELATIVE-010': 'fnv1a-32:81885199',
-  'PH1-GOLD-2026-KIDNAP-CHILD-TURNS-18-THAT-YEAR-011': 'fnv1a-32:1161c444',
-  'PH1-GOLD-2026-KIDNAP-FIRST-TAX-YEAR-AFTER-AGE-18-012': 'fnv1a-32:e499ebfc',
-  'PH1-GOLD-2026-KIDNAP-QR-CHILD-TURNS-18-THAT-YEAR-013': 'fnv1a-32:1e41f0dc',
-  'PH1-GOLD-2026-KIDNAP-QR-FIRST-TAX-YEAR-AFTER-AGE-18-014': 'fnv1a-32:d4dd934d',
-  'PH1-GOLD-2026-KIDNAP-FIRST-TAX-YEAR-AFTER-DEATH-DETERMINATION-015': 'fnv1a-32:96b18d88',
-  'PH1-GOLD-2026-KIDNAP-QC-FIRST-TAX-YEAR-AFTER-DEATH-DETERMINATION-016': 'fnv1a-32:fcc433ed',
+  'PH1-GOLD-2026-KIDNAP-2024-EVENT-MISSING-YEAR-001': 'fnv1a-32:6dc72492',
+  'PH1-GOLD-2026-KIDNAP-2025-EVENT-MISSING-YEAR-002': 'fnv1a-32:cb06c8e8',
+  'PH1-GOLD-2026-KIDNAP-2024-EVENT-RETURN-YEAR-92-OF-183-003': 'fnv1a-32:01126777',
+  'PH1-GOLD-2026-KIDNAP-2025-EVENT-RETURN-YEAR-92-OF-183-004': 'fnv1a-32:5e4094d4',
+  'PH1-GOLD-2026-KIDNAP-2025-EVENT-RETURN-UNRESOLVED-PERIOD-005': 'fnv1a-32:5932dc6b',
+  'PH1-GOLD-2026-KIDNAP-2024-EVENT-QUALIFYING-RELATIVE-MISSING-YEAR-006': 'fnv1a-32:2966b194',
+  'PH1-GOLD-2026-KIDNAP-2025-EVENT-QUALIFYING-RELATIVE-RETURN-YEAR-007': 'fnv1a-32:ecc68047',
+  'PH1-GOLD-2026-KIDNAP-2026-EVENT-YEAR-91-OF-181-008': 'fnv1a-32:2d1f0874',
+  'PH1-GOLD-2026-KIDNAP-2026-EVENT-YEAR-90-OF-181-009': 'fnv1a-32:40c6a79a',
+  'PH1-GOLD-2026-KIDNAP-2026-EVENT-QUALIFYING-RELATIVE-010': 'fnv1a-32:024f6cb8',
+  'PH1-GOLD-2026-KIDNAP-CHILD-TURNS-18-THAT-YEAR-011': 'fnv1a-32:b3dbd6cd',
+  'PH1-GOLD-2026-KIDNAP-FIRST-TAX-YEAR-AFTER-AGE-18-012': 'fnv1a-32:abf00063',
+  'PH1-GOLD-2026-KIDNAP-QR-CHILD-TURNS-18-THAT-YEAR-013': 'fnv1a-32:16ed9cc1',
+  'PH1-GOLD-2026-KIDNAP-QR-FIRST-TAX-YEAR-AFTER-AGE-18-014': 'fnv1a-32:8586e188',
+  'PH1-GOLD-2026-KIDNAP-FIRST-TAX-YEAR-AFTER-DEATH-DETERMINATION-015': 'fnv1a-32:cf77d801',
+  'PH1-GOLD-2026-KIDNAP-QC-FIRST-TAX-YEAR-AFTER-DEATH-DETERMINATION-016': 'fnv1a-32:fa0857d0',
 };
 
 export const PHASE1_2026_KIDNAPPING_CARRYOVER_INDEPENDENT_GOLDEN_LOCKS: readonly Phase1KidnappingCarryover2026IndependentGoldenLock[] = deepFreeze(

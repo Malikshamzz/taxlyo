@@ -52,14 +52,49 @@ const postSchema = z.object({
   sourceArtifactId: z.uuid(),
   sourceField: sourceFieldSchema,
   observedAmountDollars: z.string().max(32).nullable(),
+  observedText: z.string().max(200).refine((value) => !/[\u0000-\u001f\u007f]/.test(value)).nullable().optional(),
+  observedOccupationCodes: z.array(z.string().regex(/^\d{3}$/)).max(2)
+    .refine((codes) => new Set(codes).size === codes.length).nullable().optional(),
   unableToReconcile: z.boolean(),
   sourcePage: z.number().int().min(1).max(300).nullable(),
 }).strict().superRefine((payload, context) => {
-  if (payload.unableToReconcile && payload.observedAmountDollars !== null) {
-    context.addIssue({ code: 'custom', path: ['observedAmountDollars'], message: 'Do not submit an amount when the source value could not be reconciled.' });
-  }
-  if (!payload.unableToReconcile && payload.observedAmountDollars === null) {
-    context.addIssue({ code: 'custom', path: ['observedAmountDollars'], message: 'Enter the amount read from the W-2 source.' });
+  const field = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((candidate) => candidate.field === payload.sourceField);
+  if (field?.valueType === 'text') {
+    if (payload.observedAmountDollars !== null || payload.observedOccupationCodes !== undefined) {
+      context.addIssue({ code: 'custom', path: ['sourceField'], message: 'Employer identity review cannot include an amount or occupation-code list.' });
+    }
+    if (payload.unableToReconcile && payload.observedText != null) {
+      context.addIssue({ code: 'custom', path: ['observedText'], message: 'Do not submit employer text when the source could not be reconciled.' });
+    }
+    if (!payload.unableToReconcile && payload.observedText == null) {
+      context.addIssue({ code: 'custom', path: ['observedText'], message: 'Enter the employer value read from W-2 box b or c.' });
+    }
+  } else if (field?.valueType === 'occupation_codes') {
+    if (payload.observedAmountDollars !== null) {
+      context.addIssue({ code: 'custom', path: ['observedAmountDollars'], message: 'Occupation-code review cannot include a dollar amount.' });
+    }
+    if (payload.unableToReconcile && payload.observedOccupationCodes != null) {
+      context.addIssue({ code: 'custom', path: ['observedOccupationCodes'], message: 'Do not submit codes when the source value could not be reconciled.' });
+    }
+    if (!payload.unableToReconcile && payload.observedOccupationCodes == null) {
+      context.addIssue({ code: 'custom', path: ['observedOccupationCodes'], message: 'Enter the code list read from box 14b; use an empty list if the box is blank.' });
+    }
+    if (payload.observedText !== undefined) {
+      context.addIssue({ code: 'custom', path: ['observedText'], message: 'Occupation-code review cannot include employer text.' });
+    }
+  } else {
+    if (payload.observedOccupationCodes !== undefined) {
+      context.addIssue({ code: 'custom', path: ['observedOccupationCodes'], message: 'Dollar-amount review cannot include occupation codes.' });
+    }
+    if (payload.unableToReconcile && payload.observedAmountDollars !== null) {
+      context.addIssue({ code: 'custom', path: ['observedAmountDollars'], message: 'Do not submit an amount when the source value could not be reconciled.' });
+    }
+    if (!payload.unableToReconcile && payload.observedAmountDollars === null) {
+      context.addIssue({ code: 'custom', path: ['observedAmountDollars'], message: 'Enter the amount read from the W-2 source.' });
+    }
+    if (payload.observedText !== undefined) {
+      context.addIssue({ code: 'custom', path: ['observedText'], message: 'Dollar-amount review cannot include employer text.' });
+    }
   }
 });
 
@@ -109,23 +144,51 @@ function amountCents(valueDollars: string): number | null {
 
 const nullableW2ReviewFields: ReadonlySet<Phase2W2IndependentReviewField> = new Set([
   'box8_allocated_tips_cents',
+  'box12_code_tp_tips_cents',
+  'box14b_tipped_occupation_codes',
+  'employer_name',
+  'employer_ein',
   'box14_rrta_compensation_cents',
   'box14_additional_medicare_tax_withheld_cents',
 ]);
 
-function reportedFieldValue(record: W2Row, field: Phase2W2IndependentReviewField): number | null {
+type W2ReviewValue = number | readonly string[] | string | null | undefined;
+
+function reportedFieldValue(record: W2Row, field: Phase2W2IndependentReviewField): W2ReviewValue {
+  const definition = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((candidate) => candidate.field === field);
+  if (!definition) return undefined;
   const rawValue: unknown = record[field];
+  if (definition.valueType === 'text') {
+    if (rawValue === null && nullableW2ReviewFields.has(field)) return null;
+    return typeof rawValue === 'string' ? rawValue : undefined;
+  }
+  if (definition.valueType === 'occupation_codes') {
+    if (rawValue === null && nullableW2ReviewFields.has(field)) return null;
+    if (!Array.isArray(rawValue)
+      || rawValue.length > 2
+      || rawValue.some((code) => typeof code !== 'string' || !/^\d{3}$/.test(code))
+      || new Set(rawValue).size !== rawValue.length) return undefined;
+    return rawValue as readonly string[];
+  }
   if (rawValue === null && nullableW2ReviewFields.has(field)) return null;
   const value = typeof rawValue === 'number'
     ? rawValue
     : typeof rawValue === 'string' && /^\d+$/.test(rawValue) ? Number(rawValue) : Number.NaN;
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
 function reportedDigest(record: W2Row, field: Phase2W2IndependentReviewField): string | null {
   const value = reportedFieldValue(record, field);
-  if (value === null && !nullableW2ReviewFields.has(field)) return null;
-  return phase2W2ReportedValueDigest({ w2RecordId: record.id, sourceField: field, valueCents: value });
+  if (value === undefined) return null;
+  const definition = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((candidate) => candidate.field === field);
+  if (!definition) return null;
+  if (definition.valueType === 'occupation_codes') {
+    return phase2W2ReportedValueDigest({ w2RecordId: record.id, sourceField: field, valueCodes: value as readonly string[] | null });
+  }
+  if (definition.valueType === 'text') {
+    return phase2W2ReportedValueDigest({ w2RecordId: record.id, sourceField: field, valueText: value as string | null });
+  }
+  return phase2W2ReportedValueDigest({ w2RecordId: record.id, sourceField: field, valueCents: value as number | null });
 }
 
 function formatCents(value: number | null): string | null {
@@ -187,17 +250,31 @@ async function verifyLinkedBytes(admin: ReadClient, path: string, expectedDigest
   return createHash('sha256').update(Buffer.from(await data.arrayBuffer())).digest('hex') === expectedDigest;
 }
 
-function mapRecord(record: W2Row) {
+function mapRecord(record: W2Row, taxYear: number) {
   return {
     id: record.id,
     employerId: record.employer_id,
     recipient: record.recipient,
     reportingStatus: record.reporting_status,
-    boxes: PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.map((field) => ({
-      field: field.field,
-      label: field.label,
-      amountDollars: formatCents(reportedFieldValue(record, field.field)),
-    })),
+    boxes: PHASE2_W2_INDEPENDENT_REVIEW_FIELDS
+      .filter((field) => field.taxYear === undefined || field.taxYear === taxYear)
+      .map((field) => {
+        const value = reportedFieldValue(record, field.field);
+        return {
+          field: field.field,
+          label: field.label,
+          valueType: field.valueType,
+          amountDollars: field.valueType === 'amount' && (value === null || typeof value === 'number')
+            ? formatCents(value)
+            : null,
+          occupationCodes: field.valueType === 'occupation_codes' && (value === null || Array.isArray(value))
+            ? value
+            : null,
+          textValue: field.valueType === 'text' && (value === null || typeof value === 'string')
+            ? value
+            : null,
+        };
+      }),
   };
 }
 
@@ -311,7 +388,9 @@ export const GET = withApiSecurity(
       const document = documentsById.get(artifact.document_id);
       const owner = profilesById.get(artifact.tax_profile_id);
       if (!record || !document || !owner) return [];
-      const reviews = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.flatMap((field) => {
+      const reviews = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS
+        .filter((field) => field.taxYear === undefined || field.taxYear === payload.taxYear)
+        .flatMap((field) => {
         const rows = reviewsByKey.get(`${record.id}:${artifact.id}:${field.field}`) ?? [];
         return rows.map((row, index) => ({
           id: row.id,
@@ -325,7 +404,7 @@ export const GET = withApiSecurity(
       });
       return [{
         taxYear: payload.taxYear,
-        record: mapRecord(record),
+        record: mapRecord(record, payload.taxYear),
         sourceArtifact: {
           id: artifact.id,
           w2RecordId: record.id,
@@ -372,28 +451,65 @@ export const POST = withApiSecurity(
       return jsonError('The linked document bytes no longer match the immutable source digest.', 409);
     }
 
-    const value = reportedFieldValue(record, payload.sourceField);
-    if (value === null && payload.sourceField !== 'box8_allocated_tips_cents') {
-      return jsonError('The persisted W-2 amount is malformed and cannot be independently reviewed.', 409);
+    const field = PHASE2_W2_INDEPENDENT_REVIEW_FIELDS.find((candidate) => candidate.field === payload.sourceField);
+    if (!field || (field.taxYear !== undefined && field.taxYear !== payload.taxYear)) {
+      return jsonError('This W-2 field is not available for the selected tax year.', 400);
     }
-    const reportedValueSha256 = phase2W2ReportedValueDigest({
-      w2RecordId: record.id,
-      sourceField: payload.sourceField,
-      valueCents: value,
-    });
+    const value = reportedFieldValue(record, payload.sourceField);
+    if (value === undefined || (value === null && !nullableW2ReviewFields.has(payload.sourceField))) {
+      return jsonError('The persisted W-2 source value is malformed and cannot be independently reviewed.', 409);
+    }
+    const reportedValueSha256 = field.valueType === 'occupation_codes'
+      ? phase2W2ReportedValueDigest({
+        w2RecordId: record.id,
+        sourceField: payload.sourceField,
+        valueCodes: value as readonly string[] | null,
+      })
+      : field.valueType === 'text'
+        ? phase2W2ReportedValueDigest({
+          w2RecordId: record.id,
+          sourceField: payload.sourceField,
+          valueText: value as string | null,
+        })
+        : phase2W2ReportedValueDigest({
+        w2RecordId: record.id,
+        sourceField: payload.sourceField,
+        valueCents: value as number | null,
+      });
     if (!reportedValueSha256) return jsonError('The persisted W-2 amount is malformed and cannot be independently reviewed.', 409);
 
     const observedCents = payload.unableToReconcile ? null : amountCents(payload.observedAmountDollars ?? '');
-    if (!payload.unableToReconcile && observedCents === null) {
+    if (field.valueType === 'amount' && !payload.unableToReconcile && observedCents === null) {
       return jsonError('Enter a non-negative W-2 amount with no more than two decimal places.', 400);
     }
-    const observedValueSha256 = payload.unableToReconcile ? null : phase2W2ReportedValueDigest({
-      w2RecordId: record.id,
-      sourceField: payload.sourceField,
-      valueCents: observedCents,
-    });
+    const observedText = payload.unableToReconcile ? null : payload.observedText;
+    if (field.valueType === 'text' && field.field === 'employer_ein' && observedText !== null && observedText !== undefined) {
+      const digits = observedText.replace(/[\s-]/g, '');
+      if (digits !== '' && !/^\d{9}$/.test(digits)) {
+        return jsonError('Enter the nine-digit employer EIN shown in W-2 box b, with or without the hyphen.', 400);
+      }
+    }
+    const observedValueSha256 = payload.unableToReconcile
+      ? null
+      : field.valueType === 'occupation_codes'
+        ? phase2W2ReportedValueDigest({
+          w2RecordId: record.id,
+          sourceField: payload.sourceField,
+          valueCodes: payload.observedOccupationCodes as readonly string[],
+        })
+        : field.valueType === 'text'
+          ? phase2W2ReportedValueDigest({
+            w2RecordId: record.id,
+            sourceField: payload.sourceField,
+            valueText: observedText ?? null,
+          })
+          : phase2W2ReportedValueDigest({
+          w2RecordId: record.id,
+          sourceField: payload.sourceField,
+          valueCents: observedCents,
+        });
     if (!payload.unableToReconcile && !observedValueSha256) {
-      return jsonError('The observed W-2 amount is invalid.', 400);
+      return jsonError('The observed W-2 source value is invalid.', 400);
     }
     const reviewOutcome: Phase2W2IndependentReviewOutcome = payload.unableToReconcile
       ? 'reviewer_unable_to_reconcile'

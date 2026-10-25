@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calculateFederalForm8919_2024,
   calculateFederalForm8919_2025,
+  calculateFederalForm8919_2026,
+  FEDERAL_FORM_8919_2024_WAGE_BASE_CENTS,
   FEDERAL_FORM_8919_2025_WAGE_BASE_CENTS,
-} from '@/engines/tax/accuracy/federal-form-8919-2025';
+  FEDERAL_FORM_8919_2026_WAGE_BASE_CENTS,
+} from '@/engines/tax/accuracy/federal-form-8919-accuracy';
 import {
+  FEDERAL_W2_2024_AUTHORITIES,
+  FEDERAL_W2_2024_RULE_PACKAGE,
   FEDERAL_W2_2025_AUTHORITIES,
   FEDERAL_W2_2025_RULE_PACKAGE,
+  FEDERAL_W2_2026_AUTHORITIES,
+  FEDERAL_W2_2026_RULE_PACKAGE,
   calculateFederalW2Accuracy,
   type FederalW2Record,
 } from '@/engines/tax/accuracy/federal-w2-accuracy';
@@ -14,6 +22,8 @@ import {
   saveFederalForm8919FactsSchema,
 } from '@/schemas/federal-form-8919.schemas';
 import { PHASE2_2025_FORM8919_SINGLE_GOLDEN_LOCK } from './fixtures/phase2-2025-form8919-independent-golden-locks';
+import { PHASE2_2024_FORM8919_SINGLE_GOLDEN_LOCK } from './fixtures/phase2-2024-form8919-independent-golden-locks';
+import { PHASE2_2026_FORM8919_SINGLE_DRAFT_GOLDEN_LOCK } from './fixtures/phase2-2026-form8919-independent-golden-locks';
 import { expectRetainedTaxAuthorityMatchesSnapshot } from './helpers/expect-retained-tax-authority';
 
 function employer(overrides: Record<string, unknown> = {}) {
@@ -52,6 +62,8 @@ function w2Record(options: {
   box3: number;
   box5: number;
   rrta?: number;
+  box12CodeTp?: number | null;
+  box14bCodes?: readonly string[] | null;
 }): FederalW2Record {
   return {
     id: options.id ?? 'w2-1',
@@ -67,6 +79,8 @@ function w2Record(options: {
     box6MedicareTaxWithheldCents: Math.round(options.box5 * 0.0145),
     box7SocialSecurityTipsCents: 0,
     box8AllocatedTipsCents: 0,
+    ...(options.box12CodeTp !== undefined ? { box12CodeTpTipsCents: options.box12CodeTp } : {}),
+    ...(options.box14bCodes !== undefined ? { box14bTippedOccupationCodes: options.box14bCodes } : {}),
     box14RrtaCompensationCents: options.rrta ?? 0,
     box14AdditionalMedicareTaxWithheldCents: 0,
   };
@@ -84,7 +98,7 @@ describe('2025 Form 8919 source facts and calculation', () => {
         immutableSnapshotRef: authority!.immutableSnapshotRef,
       });
     }
-    expect(FEDERAL_W2_2025_RULE_PACKAGE).toMatchObject({ version: '2025.12.0', status: 'in_review' });
+    expect(FEDERAL_W2_2025_RULE_PACKAGE).toMatchObject({ version: '2025.15.0', status: 'in_review' });
     expect(FEDERAL_FORM_8919_2025_WAGE_BASE_CENTS).toBe(17_610_000);
 
     const calculation = calculateFederalForm8919_2025({
@@ -191,6 +205,151 @@ describe('2025 Form 8919 source facts and calculation', () => {
     expect(calculation.outputs.employeePayrollTaxCents).toBeGreaterThanOrEqual(golden.expected.form8919.line13TotalTaxCents);
   });
 
+  it('locks the independent 2024 Form 8919, Form 8959, and Schedule SE amounts to retained annual authority', () => {
+    const golden = PHASE2_2024_FORM8919_SINGLE_GOLDEN_LOCK;
+    for (const authorityId of golden.sourceAuthorityIds) {
+      const authority = FEDERAL_W2_2024_AUTHORITIES.find(({ id }) => id === authorityId);
+      expect(authority, authorityId).toBeDefined();
+      expectRetainedTaxAuthorityMatchesSnapshot({
+        id: authorityId,
+        sourceEvidenceStatus: authority!.sourceEvidenceStatus,
+        contentSha256: authority!.contentSha256,
+        immutableSnapshotRef: authority!.immutableSnapshotRef,
+      });
+    }
+    expect(FEDERAL_FORM_8919_2024_WAGE_BASE_CENTS).toBe(16_860_000);
+    expect(FEDERAL_W2_2024_RULE_PACKAGE.affectedForms).toContain('Form 8919');
+
+    const direct = calculateFederalForm8919_2024({
+      requiredRecipients: ['primary'],
+      recipients: [golden.facts],
+      wageBaseByRecipient: [{
+        recipient: 'primary',
+        socialSecurityWagesAndTipsCents: golden.w2.box3Cents,
+        rrtaCompensationCents: 0,
+        form4137Line10Cents: 0,
+      }],
+    });
+    expect(direct.status).toBe('calculated');
+    expect(direct.taxYear).toBe(2024);
+    expect(direct.recipients[0]?.worksheet?.lines).toEqual(expect.arrayContaining([
+      { line: '6', amountCents: golden.expected.form8919.line6WagesCents, note: expect.any(String) },
+      { line: '7', amountCents: golden.expected.form8919.line7WageBaseCents },
+      expect.objectContaining({ line: '8', amountCents: golden.expected.form8919.line8WagesAndTipsCents }),
+      { line: '9', amountCents: golden.expected.form8919.line9RemainingSocialSecurityBaseCents },
+      { line: '10', amountCents: golden.expected.form8919.line10SocialSecurityWagesCents },
+      { line: '11', amountCents: golden.expected.form8919.line11SocialSecurityTaxCents },
+      { line: '12', amountCents: golden.expected.form8919.line12MedicareTaxCents },
+      expect.objectContaining({ line: '13', amountCents: golden.expected.form8919.line13TotalTaxCents }),
+    ]));
+
+    const calculation = calculateFederalW2Accuracy({
+      taxYear: 2024,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      w2Records: [w2Record({ box1: golden.w2.box1Cents, box3: golden.w2.box3Cents, box5: golden.w2.box5Cents })],
+      form8919Facts: [golden.facts],
+    });
+    expect(calculation.status, calculation.blockers.join('; ')).toBe('supported');
+    expect(calculation.outputs).toMatchObject({
+      form8919WagesCents: golden.expected.form8919.line6WagesCents,
+      form8919SocialSecurityTaxCents: golden.expected.form8919.line11SocialSecurityTaxCents,
+      form8919MedicareTaxCents: golden.expected.form8919.line12MedicareTaxCents,
+      form8919PayrollTaxCents: golden.expected.form8919.line13TotalTaxCents,
+      additionalMedicareWagesCents: 1_000_000,
+      additionalMedicareTaxCents: golden.expected.form8959.line7AdditionalMedicareTaxCents,
+    });
+    expect(calculation.worksheets.find(({ form }) => form === 'Form 8919')).toMatchObject({
+      taxYear: 2024,
+      authorityIds: ['irs.form-8919.2024', 'irs.form-8959.2024', 'irs.form-1040-instructions.2024', 'irs.schedule-se-form.2024'],
+    });
+    expect(calculation.worksheets.find(({ form }) => form === 'Form 8919')?.lines).toContainEqual({
+      line: '10', amountCents: golden.expected.scheduleSe.line8cForm8919WagesCents,
+    });
+    expect(calculation.worksheets.find(({ form }) => form === 'Form 8959')?.lines).toEqual(expect.arrayContaining([
+      { line: '3', amountCents: golden.expected.form8959.line3WagesCents, note: 'Form 8919 line 6; spouses are combined only on a joint return.' },
+      { line: '7', amountCents: golden.expected.form8959.line7AdditionalMedicareTaxCents },
+    ]));
+  });
+
+  it('locks a provisional 2026 Form 8919 vector to retained IRS draft forms without releasing the annual package', () => {
+    const golden = PHASE2_2026_FORM8919_SINGLE_DRAFT_GOLDEN_LOCK;
+    for (const authorityId of golden.sourceAuthorityIds) {
+      const authority = FEDERAL_W2_2026_AUTHORITIES.find(({ id }) => id === authorityId);
+      expect(authority, authorityId).toBeDefined();
+      expect(authority?.title).toContain('Draft');
+      expectRetainedTaxAuthorityMatchesSnapshot({
+        id: authorityId,
+        sourceEvidenceStatus: authority!.sourceEvidenceStatus,
+        contentSha256: authority!.contentSha256,
+        immutableSnapshotRef: authority!.immutableSnapshotRef,
+      });
+    }
+    expect(FEDERAL_W2_2026_RULE_PACKAGE).toMatchObject({ version: '2026.8.0', status: 'in_review' });
+    expect(FEDERAL_W2_2026_RULE_PACKAGE.ruleIds).toContain('federal.2026.w2.form-8919-uncollected-wage-tax');
+    expect(FEDERAL_FORM_8919_2026_WAGE_BASE_CENTS).toBe(18_450_000);
+
+    const calculation = calculateFederalForm8919_2026({
+      requiredRecipients: ['primary'],
+      recipients: [golden.facts],
+      wageBaseByRecipient: [golden.line8Inputs],
+    });
+    expect(calculation.status).toBe('needs_review');
+    expect(calculation.warnings).toContain('2026 Form 8919 is calculated from retained early-release IRS draft forms and is provisional pending final forms, instructions, and independent release approval.');
+    expect(calculation).toMatchObject({
+      taxYear: 2026,
+      form8919WagesCents: golden.expected.form8919.line6WagesCents,
+      form8919SocialSecurityTaxCents: golden.expected.form8919.line11SocialSecurityTaxCents,
+      form8919MedicareTaxCents: golden.expected.form8919.line12MedicareTaxCents,
+      form8919TaxCents: golden.expected.form8919.line13TotalTaxCents,
+    });
+    expect(calculation.recipients[0]?.worksheet).toMatchObject({
+      status: 'provisional',
+      taxYear: 2026,
+      lines: expect.arrayContaining([
+        expect.objectContaining({ line: '6', amountCents: golden.expected.form8919.line6WagesCents }),
+        expect.objectContaining({ line: '7', amountCents: golden.expected.form8919.line7WageBaseCents }),
+        expect.objectContaining({ line: '8', amountCents: golden.expected.form8919.line8WagesAndTipsCents }),
+        expect.objectContaining({ line: '9', amountCents: golden.expected.form8919.line9RemainingSocialSecurityBaseCents }),
+        expect.objectContaining({ line: '10', amountCents: golden.expected.form8919.line10SocialSecurityWagesCents }),
+        expect.objectContaining({ line: '11', amountCents: golden.expected.form8919.line11SocialSecurityTaxCents }),
+        expect.objectContaining({ line: '12', amountCents: golden.expected.form8919.line12MedicareTaxCents }),
+        expect.objectContaining({ line: '13', amountCents: golden.expected.form8919.line13TotalTaxCents }),
+      ]),
+    });
+
+    const integrated = calculateFederalW2Accuracy({
+      taxYear: 2026,
+      filingStatus: 'single',
+      primaryHasValidEmploymentSsn: true,
+      w2Records: [w2Record({
+        box1: golden.w2.box1Cents,
+        box3: golden.w2.box3Cents,
+        box5: golden.w2.box5Cents,
+        box12CodeTp: 0,
+        box14bCodes: [],
+      })],
+      form8919Facts: [golden.facts],
+    });
+    expect(integrated.status).toBe('needs_review');
+    expect(integrated.warnings).toContain('2026 Form 8919 is calculated from retained early-release IRS draft forms and is provisional pending final forms, instructions, and independent release approval.');
+    expect(integrated.outputs).toMatchObject({
+      form8919WagesCents: golden.expected.form8919.line6WagesCents,
+      form8919PayrollTaxCents: golden.expected.form8919.line13TotalTaxCents,
+      additionalMedicareWagesCents: 6_500_000,
+      additionalMedicareTaxCents: golden.expected.form8959.line7AdditionalMedicareTaxCents,
+    });
+    expect(integrated.worksheets.find(({ form }) => form === 'Form 8959')?.lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ line: '3', amountCents: golden.expected.form8959.line3WagesCents }),
+      expect.objectContaining({ line: '4', amountCents: golden.expected.form8959.line4CombinedWagesCents }),
+      expect.objectContaining({ line: '7', amountCents: golden.expected.form8959.line7AdditionalMedicareTaxCents }),
+    ]));
+    expect(integrated.worksheets.find(({ form }) => form === 'Form 8919')?.lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ line: '10', amountCents: golden.expected.scheduleSe.line8cForm8919WagesCents }),
+    ]));
+    expect(integrated.worksheets.find(({ form }) => form === 'Form 8919')?.authorityIds).toEqual(golden.sourceAuthorityIds.filter((id) => id !== 'irs.form-8959-instructions.2026-draft' && id !== 'irs.schedule-se-instructions.2026-draft'));
+  });
+
   it('subtracts Form 8919 line 10 and RRTA compensation from the Schedule SE Social Security base', () => {
     const calculation = calculateFederalW2Accuracy({
       taxYear: 2025,
@@ -214,7 +373,7 @@ describe('2025 Form 8919 source facts and calculation', () => {
 
   it('requires explicit recipient status and rejects malformed reason-code evidence shapes', () => {
     expect(saveFederalForm8919FactsSchema.safeParse({ taxYear: 2025, records: [recipient()] }).success).toBe(true);
-    expect(saveFederalForm8919FactsSchema.safeParse({ taxYear: 2024, records: [recipient()] }).success).toBe(false);
+    expect(saveFederalForm8919FactsSchema.safeParse({ taxYear: 2024, records: [recipient()] }).success).toBe(true);
     expect(saveFederalForm8919FactsSchema.safeParse({ taxYear: 2025, records: [] }).success).toBe(false);
     expect(federalForm8919RecipientFactsSchema.safeParse(recipient('primary', 'filed', [employer({ federalIdentificationNumber: '123-45-6789' })])).success).toBe(true);
     expect(federalForm8919RecipientFactsSchema.safeParse(recipient('primary', 'filed', [employer({ federalIdentificationNumber: '123456789' })])).success).toBe(true);

@@ -7,6 +7,10 @@ const migration = readFileSync(
   path.join(repoRoot, 'supabase', 'migrations', '20261006071357_taos_return_source_artifacts.sql'),
   'utf8',
 );
+const phase3StatementMigration = readFileSync(
+  path.join(repoRoot, 'supabase', 'migrations', '20261025000800_phase3_statement_source_artifact_links.sql'),
+  'utf8',
+);
 const route = readFileSync(
   path.join(repoRoot, 'src', 'app', 'api', 'tax-accuracy', 'federal-return', 'source-artifacts', 'route.ts'),
   'utf8',
@@ -81,5 +85,26 @@ describe('TAOS source-artifact persistence boundary', () => {
     expect(phase1HouseholdSourceLinks).toContain('result.calculationPermitted !== false');
     expect(phase1HouseholdSourceLinks).toContain('result.verifiedFactCount !== 0');
     expect(phase1HouseholdSourceLinks).not.toContain('calculationPermitted: true');
+  });
+
+  it('binds Phase 3 source artifacts to exact 2024–2026 statement rows and their source bytes', () => {
+    for (const [sourceKind, tableName] of [
+      ['schedule_f', 'tax_phase3_schedule_f_reported_facts'],
+      ['schedule_se', 'tax_phase3_schedule_se_reported_facts'],
+      ['schedule1_part_i', 'tax_phase3_schedule1_part_i_reported_facts'],
+      ['schedule_se_optional_method_history', 'tax_phase3_schedule_se_optional_method_history'],
+    ]) {
+      expect(route).toContain(`${sourceKind}: '${tableName}'`);
+      expect(route).toContain(`'${tableName}'`);
+      expect(phase3StatementMigration).toContain(`'${sourceKind}'`);
+      expect(phase3StatementMigration).toContain(`'${tableName}'`);
+    }
+    expect(phase3StatementMigration).toContain('NEW.tax_year NOT IN (2024, 2025, 2026)');
+    expect(phase3StatementMigration).toContain('r.source_document_id = $5');
+    expect(phase3StatementMigration).toContain('r.source_document_sha256 = $6');
+    expect(phase3StatementMigration).toContain('p.user_id = $4');
+    expect(phase3StatementMigration).toContain('p.tax_year = $3');
+    expect(migration).toContain("CHECK (evidence_status = 'uploaded_needs_review')");
+    expect(phase3StatementMigration).toContain('tax_phase3_source_artifact_single_link_per_statement_idx');
   });
 });

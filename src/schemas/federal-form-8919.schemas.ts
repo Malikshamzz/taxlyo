@@ -128,7 +128,7 @@ export const federalForm8919RecipientFactsSchema = z.object({
 });
 
 export const saveFederalForm8919FactsSchema = z.object({
-  taxYear: z.literal(2025),
+  taxYear: z.union([z.literal(2024), z.literal(2025), z.literal(2026)]),
   records: z.array(federalForm8919RecipientFactsSchema).min(1).max(2),
 }).strict().superRefine((payload, context) => {
   const recipients = new Set<string>();

@@ -1404,6 +1404,9 @@ describe('Phase 6 Federal Tax Credits Accuracy', () => {
 
     const facts = noAgreementLock!.input.premiumTaxCredit!;
     const allocation = facts.sharedPolicyAllocations![0];
+    if (!allocation || allocation.allocationSituation !== 'divorced_or_legally_separated_situation_1') {
+      throw new Error('Expected a Situation 1 shared-policy allocation.');
+    }
     const agreed = calculateFederalCreditAccuracy({
       ...noAgreementLock!.input,
       premiumTaxCredit: {

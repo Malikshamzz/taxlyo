@@ -113,6 +113,36 @@ function sharedPolicyAdjudication(statementRecordKey: string): Phase6PtcReviewAd
   };
 }
 
+function sharedPolicySituation3Adjudication(statementRecordKey: string): Phase6PtcReviewAdjudication {
+  const shared = PHASE6_2025_INDEPENDENT_GOLDEN_LOCKS.find(
+    ({ id }) => id === 'PH6-GOLD-PTC-2025-SHARED-POLICY-SITUATION-3-NO-APTC-001',
+  );
+  expect(shared).toBeDefined();
+  const parsed = phase6PtcReviewAdjudicationSchema.parse({
+    schemaVersion: 'phase6-ptc-review-adjudication-v1',
+    filingStatus: shared!.input.filingStatus,
+    premiumTaxCredit: shared!.input.premiumTaxCredit,
+  });
+  const allocation = parsed.premiumTaxCredit.sharedPolicyAllocations?.[0];
+  if (!allocation || allocation.allocationSituation !== 'two_tax_families_situation_3') {
+    throw new Error('The independent Situation 3 golden allocation is required for the source-binding fixture.');
+  }
+  return {
+    ...parsed,
+    premiumTaxCredit: {
+      ...parsed.premiumTaxCredit,
+      sharedPolicyAllocations: [{
+        ...allocation,
+        policyGroupReference: statementRecordKey,
+        monthlyPolicyAmounts: allocation.monthlyPolicyAmounts.map((month) => ({
+          ...month,
+          applicableSlcspPremiumCents: null,
+        })),
+      }],
+    },
+  };
+}
+
 describe('Phase 6 PTC tax-review adjudication contract', () => {
   it('accepts a complete reviewed fact package only when the Form 8962 kernel accepts it', () => {
     const result = validatePhase6PtcReviewAdjudication(goldenAdjudication());
@@ -353,6 +383,37 @@ describe('Phase 6 PTC tax-review adjudication contract', () => {
       adjudication: duplicatedBaseAmount,
       currentClaims: sharedCurrentClaims,
     })).toContain('Form 8962 month 1 unallocated enrollment premiums do not match active Form 1095-A column A amounts after Part IV allocations.');
+  });
+
+  it('accepts a no-APTC Situation 3 source with blank Form 1095-A column B without converting it to zero', async () => {
+    const statementWithBlankB = {
+      ...withReportedPolicyNumber(blankPtcStatement('situation-3-blank-b', 'situation-3-blank-b-chain'), 'S3POLICY'),
+      monthlyAmounts: blankPtcStatement().monthlyAmounts.map((row) => ({
+        ...row,
+        columnAEnrollmentPremiumDollars: '1200',
+        columnBSLCSPPremiumDollars: '',
+        columnCAdvancePremiumTaxCreditDollars: '0',
+      })),
+      annualTotals: {
+        columnAEnrollmentPremiumDollars: '14400',
+        columnBSLCSPPremiumDollars: '',
+        columnCAdvancePremiumTaxCreditDollars: '0',
+      },
+    };
+    const report = await buildPhase6PtcReportedFacts([statementWithBlankB]);
+    const statement = report.statements[0];
+    expect(statement?.monthlyAmounts[0]?.columnBSLCSPPremiumDollars).toBeNull();
+    const adjudication = sharedPolicySituation3Adjudication(statement!.statementRecordKey);
+
+    expect(validatePhase6PtcReviewAdjudication(adjudication).success).toBe(true);
+    expect(validatePhase6PtcAdjudicationSourceAmounts({
+      adjudication,
+      currentClaims: [{ reported_facts: { form1095AReportedFacts: report } }],
+    })).toEqual([]);
+    const validation = validatePhase6PtcReviewAdjudication(adjudication);
+    if (validation.success) {
+      expect(validation.premiumTaxCreditReconciliation.sharedPolicyAllocations[0]?.monthlyAmounts[0]?.sourceApplicableSlcspPremiumCents).toBeNull();
+    }
   });
 
   it('marks an adjudication current only while its reviewer, report digest, payload hash, and source-bound amounts still match', async () => {

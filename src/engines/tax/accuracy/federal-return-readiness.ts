@@ -3,6 +3,9 @@ import type { Phase1IndependentSourceReviewSummary } from './phase1-independent-
 import type { Phase2W2IndependentSourceReviewSummary } from './phase2-w2-independent-review-contract';
 import type { Phase2Form8919IndependentSourceReviewSummary } from './phase2-form8919-independent-review-contract';
 import type { Phase3ReceiptIndependentSourceReviewSummary } from './phase3-receipts-independent-review-contract';
+import type { Phase3ScheduleFIndependentReviewSummary } from '@/services/tax-engine/persisted-phase3-schedule-f-review-service';
+import type { Phase3ScheduleSEReportedFactsSummary } from '@/services/tax-engine/persisted-phase3-schedule-se-review-service';
+import type { Phase3Schedule1PartIReportedFactsSummary } from '@/services/tax-engine/persisted-phase3-schedule1-part-i-review-service';
 import type { Phase45IndependentSourceReviewSummary } from './phase45-independent-review-contract';
 import type { Phase6IndependentSourceReviewSummary } from './phase6-independent-review-contract';
 import type { Phase2Form8919CoverageSummary } from './phase2-form8919-coverage';
@@ -11,6 +14,14 @@ import {
   type Phase6DependentFactsReadiness,
 } from './phase6-dependent-facts-readiness';
 import type { Phase6PtcAdjudicationReadinessSummary } from './phase6-ptc-review-adjudication-contract';
+import {
+  createFederalReturnLineInventory,
+  type FederalReturnLineInventory,
+} from './form-1040-line-inventory';
+import {
+  createFederalReturnDependencyGraph,
+  type FederalReturnDependencyGraph,
+} from './form-1040-dependency-graph';
 
 export type FederalReturnReadinessStatus = 'needs_review' | 'unsupported';
 
@@ -33,6 +44,9 @@ export interface FederalReturnReadinessInput {
   readonly phase2Form8919IndependentSourceReview?: Phase2Form8919IndependentSourceReviewSummary;
   readonly phase2Form8919Coverage?: Phase2Form8919CoverageSummary;
   readonly phase3ReceiptIndependentSourceReview?: Phase3ReceiptIndependentSourceReviewSummary;
+  readonly phase3ScheduleFIndependentSourceReview?: Phase3ScheduleFIndependentReviewSummary;
+  readonly phase3ScheduleSEReportedFacts?: Phase3ScheduleSEReportedFactsSummary;
+  readonly phase3Schedule1PartIReportedFacts?: Phase3Schedule1PartIReportedFactsSummary;
   readonly phase45IndependentSourceReview?: Phase45IndependentSourceReviewSummary;
   readonly phase6FactCount: number;
   /** Review blockers scoped to the selected return year. The separate public-facing 2025 Form 1095-A panel may cover a different year. */
@@ -48,7 +62,7 @@ export interface FederalReturnReadinessInput {
 }
 
 export interface FederalReturnReadiness {
-  readonly contractVersion: 'federal-return-readiness-v3';
+  readonly contractVersion: 'federal-return-readiness-v8';
   readonly taxYear: number;
   readonly status: FederalReturnReadinessStatus;
   readonly calculationPermitted: false;
@@ -65,10 +79,15 @@ export interface FederalReturnReadiness {
   readonly phase2Form8919IndependentSourceReview: Phase2Form8919IndependentSourceReviewSummary;
   readonly phase2Form8919Coverage: Phase2Form8919CoverageSummary;
   readonly phase3ReceiptIndependentSourceReview: Phase3ReceiptIndependentSourceReviewSummary;
+  readonly phase3ScheduleFIndependentSourceReview: Phase3ScheduleFIndependentReviewSummary;
+  readonly phase3ScheduleSEReportedFacts: Phase3ScheduleSEReportedFactsSummary;
+  readonly phase3Schedule1PartIReportedFacts: Phase3Schedule1PartIReportedFactsSummary;
   readonly phase45IndependentSourceReview: Phase45IndependentSourceReviewSummary;
   readonly phase6IndependentSourceReview: Phase6IndependentSourceReviewSummary;
   readonly phase6DependentFactsReadiness: Phase6DependentFactsReadiness;
   readonly phase6PtcAdjudicationReview: Phase6PtcAdjudicationReadinessSummary;
+  readonly form1040LineInventory: FederalReturnLineInventory;
+  readonly form1040DependencyGraph: FederalReturnDependencyGraph;
   readonly outputs: {
     readonly federalTaxLiabilityCents: null;
     readonly refundCents: null;
@@ -137,7 +156,118 @@ export function assessFederalReturnReadiness(
     verifiedFactCount: 0,
     blockers: ['Separate-account Phase 3 Schedule C receipt comparison history is unavailable; no independent comparison evidence was used.'],
   } satisfies Phase3ReceiptIndependentSourceReviewSummary;
-  const phase2Form8919Coverage = input.phase2Form8919Coverage ?? (input.taxYear === 2025
+  const phase3ScheduleFIndependentSourceReview = input.phase3ScheduleFIndependentSourceReview ?? {
+    taxYear: input.taxYear,
+    sourceState: input.taxYear === 2026 ? 'draft_only' : input.taxYear === 2024 || input.taxYear === 2025 ? 'final_form' : 'unsupported_year',
+    loadStatus: input.taxYear === 2024 || input.taxYear === 2025 || input.taxYear === 2026 ? 'unavailable' : 'unsupported_year',
+    latestStatementCount: null,
+    currentStatementCount: null,
+    currentReviewCount: null,
+    currentMatchCount: null,
+    currentConflictCount: null,
+    currentUnableToReconcileCount: null,
+    pendingReviewCount: null,
+    staleStatementCount: null,
+    arithmeticEvaluationCount: null,
+    line9ArithmeticMatchCount: null,
+    line9ArithmeticMismatchCount: null,
+    line9ArithmeticBlockedCount: null,
+    line33ArithmeticMatchCount: null,
+    line33ArithmeticMismatchCount: null,
+    line33ArithmeticBlockedCount: null,
+    rawLine34ArithmeticMatchCount: null,
+    rawLine34ArithmeticDifferenceCount: null,
+    rawLine34ArithmeticBlockedCount: null,
+    farmK1Inventory: {
+      taxYear: input.taxYear,
+      sourceState: input.taxYear === 2026 ? 'draft_only' : input.taxYear === 2024 || input.taxYear === 2025 ? 'final_form' : 'unsupported_year',
+      loadStatus: input.taxYear === 2024 || input.taxYear === 2025 || input.taxYear === 2026 ? 'unavailable' : 'unsupported_year',
+      currentStatus: 'unavailable',
+      coverageStatus: null,
+      statementCount: null,
+      entryCount: null,
+      farmEntryCount: null,
+      unresolvedFarmClassificationCount: null,
+      box20CodeAQReportedCount: null,
+      box20CodeAQBlankCount: null,
+      box20CodeAQUnresolvedCount: null,
+      box20CodeAQMissingFromLegacyCount: null,
+      currentReviewMatch: false,
+      sourceDocumentCount: null,
+      calculationPermitted: false,
+      verifiedFactCount: 0,
+      blockers: ['Farm partnership K-1 inventory evidence was not loaded; no farm K-1 amount is available.'],
+    },
+    crpPaymentTiming: {
+      taxYear: input.taxYear,
+      sourceState: input.taxYear === 2026 ? 'draft_only' : input.taxYear === 2024 || input.taxYear === 2025 ? 'final_form' : 'unsupported_year',
+      loadStatus: input.taxYear === 2024 || input.taxYear === 2025 || input.taxYear === 2026 ? 'unavailable' : 'unsupported_year',
+      currentStatus: 'unavailable',
+      coverageStatus: null,
+      statementCount: null,
+      eventCount: null,
+      unresolvedRecipientCount: null,
+      unresolvedDateCount: null,
+      unresolvedAmountCount: null,
+      unresolvedBenefitStatusCount: null,
+      currentReviewMatch: false,
+      sourceAmountReconciliation: {
+        status: 'pending',
+        scheduleFStatus: 'unavailable',
+        k1Status: 'unavailable',
+        calculationPermitted: false,
+        blockers: ['Current Schedule F and K-1 source amounts are unavailable.'],
+      },
+      calculationPermitted: false,
+      verifiedFactCount: 0,
+      blockers: ['CRP payment timing evidence was not loaded; Schedule SE line 1b remains unresolved.'],
+    },
+    calculationPermitted: false,
+    verifiedFactCount: 0,
+    blockers: ['Persisted Schedule F owner statements and independent source reviews were not loaded; no farm amount is available.'],
+  } satisfies Phase3ScheduleFIndependentReviewSummary;
+  const phase3ScheduleSEReportedFacts = input.phase3ScheduleSEReportedFacts ?? {
+    taxYear: input.taxYear,
+    sourceState: input.taxYear === 2026 ? 'draft_only' : input.taxYear === 2024 || input.taxYear === 2025 ? 'final_form' : 'unsupported_year',
+    loadStatus: input.taxYear === 2024 || input.taxYear === 2025 || input.taxYear === 2026 ? 'unavailable' : 'unsupported_year',
+    currentStatus: 'unavailable',
+    latestStatementCount: null,
+    currentStatementCount: null,
+    currentReviewCount: null,
+    currentMatchCount: null,
+    currentConflictCount: null,
+    currentUnableToReconcileCount: null,
+    pendingReviewCount: null,
+    staleStatementCount: null,
+    unresolvedLineCount: null,
+    unresolvedRecipientCount: null,
+    unresolvedOptionalMethodCount: null,
+    calculationPermitted: false,
+    verifiedFactCount: 0,
+    blockers: ['Persisted Schedule SE source facts and independent comparisons were not loaded; no Schedule SE line amount is available.'],
+  } satisfies Phase3ScheduleSEReportedFactsSummary;
+  const phase3Schedule1PartIReportedFacts = input.phase3Schedule1PartIReportedFacts ?? {
+    taxYear: input.taxYear,
+    sourceState: input.taxYear === 2026 ? 'draft_only' : input.taxYear === 2024 || input.taxYear === 2025 ? 'final_form' : 'unsupported_year',
+    loadStatus: input.taxYear === 2024 || input.taxYear === 2025 || input.taxYear === 2026 ? 'unavailable' : 'unsupported_year',
+    currentStatus: 'unavailable',
+    latestStatementCount: null,
+    currentStatementCount: null,
+    currentReviewCount: null,
+    currentMatchCount: null,
+    currentConflictCount: null,
+    currentUnableToReconcileCount: null,
+    pendingReviewCount: null,
+    staleStatementCount: null,
+    unresolvedLineCount: null,
+    unresolvedAdjustmentCount: null,
+    unresolvedSupplementalFactCount: null,
+    unresolvedRecipientCount: null,
+    calculationPermitted: false,
+    verifiedFactCount: 0,
+    blockers: ['Persisted Schedule 1 Part I source facts and independent comparisons were not loaded; no reported amount is available.'],
+  } satisfies Phase3Schedule1PartIReportedFactsSummary;
+  const phase2Form8919Coverage = input.phase2Form8919Coverage ?? (input.taxYear === 2024 || input.taxYear === 2025 || input.taxYear === 2026
     ? {
       loadStatus: 'unavailable',
       recipientStatusCount: null,
@@ -145,7 +275,7 @@ export function assessFederalReturnReadiness(
       employerLineCount: null,
       invalidRecordCount: null,
       calculationPermitted: false,
-      blockers: ['Persisted 2025 Form 8919 recipient coverage was not loaded; filing status and wage treatment remain unresolved.'],
+      blockers: [`Persisted ${input.taxYear} Form 8919 recipient coverage was not loaded; filing status and wage treatment remain unresolved.`],
     } satisfies Phase2Form8919CoverageSummary
     : {
       loadStatus: 'not_applicable',
@@ -168,6 +298,13 @@ export function assessFederalReturnReadiness(
     verifiedFactCount: 0,
     blockers: ['Separate-account Phase 3/4/5 source comparison history is unavailable; no independent comparison evidence was used.'],
   } satisfies Phase45IndependentSourceReviewSummary;
+  const phase3PersistedRecordCount = sumCounts(Object.values(input.phase345Review.recordCounts.phase3));
+  const phase3PersistedRecordCountWithScheduleF = phase3PersistedRecordCount === null
+    || phase3ScheduleFIndependentSourceReview.latestStatementCount === null
+    || phase3ScheduleSEReportedFacts.latestStatementCount === null
+    || phase3Schedule1PartIReportedFacts.latestStatementCount === null
+    ? null
+    : phase3PersistedRecordCount + phase3ScheduleFIndependentSourceReview.latestStatementCount + phase3ScheduleSEReportedFacts.latestStatementCount + phase3Schedule1PartIReportedFacts.latestStatementCount;
   const phases: FederalReturnPhaseAssessment[] = [
     {
       phase: 1,
@@ -196,7 +333,7 @@ export function assessFederalReturnReadiness(
     {
       phase: 3,
       status: 'unsupported',
-      persistedRecordCount: sumCounts(Object.values(input.phase345Review.recordCounts.phase3)),
+      persistedRecordCount: phase3PersistedRecordCountWithScheduleF,
       blockers: [
         ...(input.phase345Review.loadStatus === 'unavailable'
           ? ['Persisted Schedule C facts could not be loaded.']
@@ -204,6 +341,9 @@ export function assessFederalReturnReadiness(
         ...input.phase345Review.dataQualityBlockers,
         ...input.phase345Review.releaseBlockers.filter((blocker) => blocker.includes('Phase 3')),
         ...phase3ReceiptIndependentSourceReview.blockers,
+        ...phase3ScheduleFIndependentSourceReview.blockers,
+        ...phase3ScheduleSEReportedFacts.blockers,
+        ...phase3Schedule1PartIReportedFacts.blockers,
         'Phase 3 Schedule C, Schedule SE, depreciation, home-office, and QBI outputs are not released into Form 1040.',
       ],
     },
@@ -262,9 +402,12 @@ export function assessFederalReturnReadiness(
       ],
     },
   ];
+  const form1040LineInventory = createFederalReturnLineInventory(input.taxYear);
+  const form1040DependencyGraph = createFederalReturnDependencyGraph(input.taxYear);
   const blockers = [...new Set([
     ...phases.flatMap((phase) => phase.blockers),
     ...phase45IndependentSourceReview.blockers,
+    ...form1040DependencyGraph.blockers,
     ...(input.canonicalFactBlockers ?? []),
   ])];
   const status = phases.some((phase) => phase.status === 'unsupported')
@@ -272,7 +415,7 @@ export function assessFederalReturnReadiness(
     : 'needs_review';
 
   return {
-    contractVersion: 'federal-return-readiness-v3',
+    contractVersion: 'federal-return-readiness-v8',
     taxYear: input.taxYear,
     status,
     calculationPermitted: false,
@@ -289,10 +432,15 @@ export function assessFederalReturnReadiness(
     phase2Form8919IndependentSourceReview,
     phase2Form8919Coverage,
     phase3ReceiptIndependentSourceReview,
+    phase3ScheduleFIndependentSourceReview,
+    phase3ScheduleSEReportedFacts,
+    phase3Schedule1PartIReportedFacts,
     phase45IndependentSourceReview,
     phase6IndependentSourceReview: input.phase6IndependentSourceReview,
     phase6DependentFactsReadiness,
     phase6PtcAdjudicationReview,
+    form1040LineInventory,
+    form1040DependencyGraph,
     outputs: {
       federalTaxLiabilityCents: null,
       refundCents: null,

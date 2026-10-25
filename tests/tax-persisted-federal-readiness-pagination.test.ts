@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   loadPersistedPhase2W2IndependentReviewSummary: vi.fn(),
   loadPersistedPhase2Form8919IndependentReviewSummary: vi.fn(),
   loadPersistedPhase3ReceiptIndependentReviewSummary: vi.fn(),
+  loadPersistedPhase3ScheduleFIndependentReviewSummary: vi.fn(),
   loadPersistedPhase6IndependentReviewSummary: vi.fn(),
   loadPersistedPhase6PtcAdjudicationReadiness: vi.fn(),
 }));
@@ -53,6 +54,9 @@ vi.mock('@/services/tax-engine/persisted-phase2-form8919-independent-review-serv
 }));
 vi.mock('@/services/tax-engine/persisted-phase3-receipts-independent-review-service', () => ({
   loadPersistedPhase3ReceiptIndependentReviewSummary: mocks.loadPersistedPhase3ReceiptIndependentReviewSummary,
+}));
+vi.mock('@/services/tax-engine/persisted-phase3-schedule-f-review-service', () => ({
+  loadPersistedPhase3ScheduleFIndependentReviewSummary: mocks.loadPersistedPhase3ScheduleFIndependentReviewSummary,
 }));
 vi.mock('@/services/tax-engine/persisted-phase6-source-review-service', () => ({
   loadPersistedPhase6IndependentReviewSummary: mocks.loadPersistedPhase6IndependentReviewSummary,
@@ -157,6 +161,32 @@ describe('persisted federal return preflight pagination', () => {
       },
       currentCogsSourceFieldMatches: [],
     });
+    mocks.loadPersistedPhase3ScheduleFIndependentReviewSummary.mockResolvedValue({
+      taxYear,
+      sourceState: 'final_form',
+      loadStatus: 'loaded',
+      latestStatementCount: 0,
+      currentStatementCount: 0,
+      currentReviewCount: 0,
+      currentMatchCount: 0,
+      currentConflictCount: 0,
+      currentUnableToReconcileCount: 0,
+      pendingReviewCount: 0,
+      staleStatementCount: 0,
+      arithmeticEvaluationCount: 0,
+      line9ArithmeticMatchCount: 0,
+      line9ArithmeticMismatchCount: 0,
+      line9ArithmeticBlockedCount: 0,
+      line33ArithmeticMatchCount: 0,
+      line33ArithmeticMismatchCount: 0,
+      line33ArithmeticBlockedCount: 0,
+      rawLine34ArithmeticMatchCount: 0,
+      rawLine34ArithmeticDifferenceCount: 0,
+      rawLine34ArithmeticBlockedCount: 0,
+      calculationPermitted: false,
+      verifiedFactCount: 0,
+      blockers: [],
+    });
     mocks.loadPersistedPhase6IndependentReviewSummary.mockResolvedValue({
       summary: {
         loadStatus: 'loaded',
@@ -209,6 +239,33 @@ describe('persisted federal return preflight pagination', () => {
       tax_w2_records: w2Rows,
       tax_federal_credit_claim_inventory: claims,
       income_sources: incomeSources,
+      tax_form_4137_recipient_facts: [{
+        id: 'form4137-primary',
+        tax_profile_id: profileId,
+        tax_year: taxYear,
+        recipient: 'primary',
+        rrta_compensation_cents: 0,
+        employers: [],
+        data_source: 'user_entered',
+      }],
+      tax_form_8919_recipient_facts: [{
+        id: 'form8919-primary',
+        tax_profile_id: profileId,
+        tax_year: taxYear,
+        recipient: 'primary',
+        filing_status: 'not_filed',
+        employers: [],
+        data_source: 'user_entered',
+      }],
+      tax_phase2_schedule1a_magi_facts: [{
+        id: 'magi-1',
+        tax_profile_id: profileId,
+        tax_year: taxYear,
+        puerto_rico_excluded_income_cents: 8_100_000,
+        form2555_line45_cents: 0,
+        form2555_line50_cents: 0,
+        form4563_line15_cents: 0,
+      }],
     });
 
     await loadPersistedFederalReturnReadiness(client, ownerUserId, taxYear);
@@ -216,10 +273,32 @@ describe('persisted federal return preflight pagination', () => {
     const canonicalInput = mocks.buildCanonicalFederalReturnFacts.mock.calls[0]?.[0] as {
       readonly w2Records: readonly unknown[];
       readonly w2IncomeSources: readonly unknown[];
+      readonly form4137Records: readonly unknown[];
+      readonly form8919Records: readonly unknown[];
+      readonly schedule1AMagiFacts: readonly unknown[];
       readonly phase6Claims: readonly unknown[];
     };
     expect(canonicalInput.w2Records).toHaveLength(501);
     expect(canonicalInput.w2IncomeSources).toHaveLength(501);
+    expect(canonicalInput.form4137Records).toEqual([expect.objectContaining({
+      id: 'form4137-primary',
+      tax_profile_id: profileId,
+      tax_year: taxYear,
+      recipient: 'primary',
+      rrta_compensation_cents: 0,
+    })]);
+    expect(canonicalInput.form8919Records).toEqual([expect.objectContaining({
+      id: 'form8919-primary',
+      tax_profile_id: profileId,
+      tax_year: taxYear,
+      recipient: 'primary',
+    })]);
+    expect(canonicalInput.schedule1AMagiFacts).toEqual([expect.objectContaining({
+      id: 'magi-1',
+      tax_profile_id: profileId,
+      tax_year: taxYear,
+      puerto_rico_excluded_income_cents: 8_100_000,
+    })]);
     expect(canonicalInput.phase6Claims).toHaveLength(501);
     expect(mocks.assessFederalReturnReadiness).toHaveBeenCalledWith(expect.objectContaining({
       taxYear,
@@ -248,6 +327,13 @@ describe('persisted federal return preflight pagination', () => {
         sourceReviewDigest: null,
       }),
     }));
+    expect(mocks.loadPersistedPhase3ScheduleFIndependentReviewSummary).toHaveBeenCalledWith(expect.objectContaining({
+      taxProfileId: profileId,
+      ownerUserId,
+      taxYear,
+      supabase: client,
+      admin: null,
+    }));
     expect(mocks.loadPersistedPhase1IndependentReviewSummary).toHaveBeenCalledWith(expect.objectContaining({
       taxProfileId: profileId,
       taxYear,
@@ -266,27 +352,154 @@ describe('persisted federal return preflight pagination', () => {
       taxProfileId: profileId,
       taxYear,
       ownerUserId,
-      recipientFacts: [],
+      recipientFacts: expect.arrayContaining([expect.objectContaining({ id: 'form8919-primary' })]),
       sourceArtifacts: expect.objectContaining({ loadStatus: 'loaded' }),
     }));
 
     const w2Queries = queries.filter((query) => query.table === 'tax_w2_records');
     const claimQueries = queries.filter((query) => query.table === 'tax_federal_credit_claim_inventory');
     const incomeQueries = queries.filter((query) => query.table === 'income_sources');
+    const schedule1AMagiQueries = queries.filter((query) => query.table === 'tax_phase2_schedule1a_magi_facts');
+    const form4137Queries = queries.filter((query) => query.table === 'tax_form_4137_recipient_facts');
     expect(w2Queries).toHaveLength(2);
     expect(claimQueries).toHaveLength(2);
     expect(incomeQueries).toHaveLength(6);
-    for (const query of [...w2Queries, ...claimQueries, ...incomeQueries]) {
+    expect(schedule1AMagiQueries).toHaveLength(1);
+    expect(form4137Queries).toHaveLength(1);
+    expect(form4137Queries[0]?.columns.split(',')).toEqual(expect.arrayContaining(['id', 'tax_year']));
+    for (const query of [...w2Queries, ...claimQueries, ...incomeQueries, ...schedule1AMagiQueries, ...form4137Queries]) {
       expect(query.filters).toContainEqual({ operator: 'eq', column: 'tax_profile_id', value: profileId });
     }
     for (const query of claimQueries) {
       expect(query.filters).toContainEqual({ operator: 'eq', column: 'tax_year', value: taxYear });
     }
+    expect(form4137Queries[0]?.filters).toContainEqual({ operator: 'eq', column: 'tax_year', value: taxYear });
     for (const query of incomeQueries) {
       expect(query.filters).toContainEqual({ operator: 'eq', column: 'tax_year_earned', value: taxYear });
       const idsFilter = query.filters.find((filter) => filter.operator === 'in');
       expect(idsFilter?.operator === 'in' ? idsFilter.values.length : 0).toBeLessThanOrEqual(100);
     }
+  });
+
+  it.each([2024, 2025, 2026])('loads only the selected %s Form 4137 recipient facts into return readiness', async (selectedYear) => {
+    const selectedProfileId = `profile-${selectedYear}`;
+    mocks.loadFullProfile.mockResolvedValue({
+      taxProfileId: selectedProfileId,
+      household: { members: [] },
+    });
+    const rows = [2024, 2025, 2026].map((year) => ({
+      id: `form4137-primary-${year}`,
+      tax_profile_id: `profile-${year}`,
+      tax_year: year,
+      recipient: 'primary',
+      rrta_compensation_cents: 0,
+      employers: [],
+      data_source: 'user_entered',
+    }));
+    const phase3StatementTables = [
+      'tax_phase3_schedule_f_reported_facts',
+      'tax_phase3_schedule_se_reported_facts',
+      'tax_phase3_schedule1_part_i_reported_facts',
+      'tax_phase3_schedule_se_optional_method_history',
+    ] as const;
+    const phase3StatementRows = Object.fromEntries(phase3StatementTables.map((table) => [
+      table,
+      [2024, 2025, 2026].map((year) => ({
+        id: `${table}-${year}`,
+        statement_sequence: year,
+        tax_profile_id: `profile-${year}`,
+        tax_year: year,
+        history_tax_year: year - 1,
+        farm_activity_id: `farm-${year}`,
+        recipient: 'primary',
+        source_document_id: `document-${table}-${year}`,
+        source_document_sha256: 'e'.repeat(64),
+        source_page_start: 1,
+        source_page_end: 1,
+        reported_facts: { taxYear: year, recipient: 'primary', reportedLineAmounts: {} },
+        reported_facts_sha256: 'f'.repeat(64),
+        created_by: ownerUserId,
+        created_at: `${year}-12-31T00:00:00.000Z`,
+      })),
+    ]));
+    const { client, queries } = createPaginatedSupabaseDouble({
+      tax_form_4137_recipient_facts: rows,
+      ...phase3StatementRows,
+    });
+
+    await loadPersistedFederalReturnReadiness(client, ownerUserId, selectedYear);
+
+    const form4137Query = queries.find((query) => query.table === 'tax_form_4137_recipient_facts');
+    expect(form4137Query?.filters).toContainEqual({
+      operator: 'eq',
+      column: 'tax_year',
+      value: selectedYear,
+    });
+    expect(form4137Query?.filters).toContainEqual({
+      operator: 'eq',
+      column: 'tax_profile_id',
+      value: selectedProfileId,
+    });
+    expect(mocks.buildCanonicalFederalReturnFacts).toHaveBeenCalledWith(expect.objectContaining({
+      taxYear: selectedYear,
+      taxProfileId: selectedProfileId,
+      form4137Records: [expect.objectContaining({
+        id: `form4137-primary-${selectedYear}`,
+        tax_profile_id: selectedProfileId,
+        tax_year: selectedYear,
+      })],
+      phase3ReportedStatements: expect.objectContaining(Object.fromEntries(phase3StatementTables.map((table) => [
+        table,
+        [expect.objectContaining({
+          id: `${table}-${selectedYear}`,
+          tax_profile_id: selectedProfileId,
+          tax_year: selectedYear,
+        })],
+      ]))),
+    }));
+    for (const table of phase3StatementTables) {
+      const sourceQuery = queries.find((query) => query.table === table);
+      expect(sourceQuery?.filters).toContainEqual({
+        operator: 'eq',
+        column: 'tax_profile_id',
+        value: selectedProfileId,
+      });
+      expect(sourceQuery?.filters).toContainEqual({
+        operator: 'eq',
+        column: 'tax_year',
+        value: selectedYear,
+      });
+    }
+  });
+
+  it('loads 2026 Schedule 1-A draft MAGI facts from their isolated year table into readiness only', async () => {
+    const draftYear = 2026;
+    const magiFact = {
+      id: 'magi-2026-1',
+      tax_profile_id: profileId,
+      tax_year: draftYear,
+      puerto_rico_excluded_income_cents: 0,
+      form2555_line45_cents: null,
+      form2555_line50_cents: null,
+      form4563_line15_cents: null,
+    };
+    const { client, queries } = createPaginatedSupabaseDouble({
+      tax_phase2_schedule1a_2026_magi_facts: [magiFact],
+    });
+
+    await loadPersistedFederalReturnReadiness(client, ownerUserId, draftYear);
+
+    const magiQueries = queries.filter((query) => query.table === 'tax_phase2_schedule1a_2026_magi_facts');
+    expect(magiQueries).toHaveLength(1);
+    expect(magiQueries[0]?.filters).toContainEqual({ operator: 'eq', column: 'tax_profile_id', value: profileId });
+    expect(magiQueries[0]?.filters).toContainEqual({ operator: 'eq', column: 'tax_year', value: draftYear });
+    expect(mocks.buildCanonicalFederalReturnFacts).toHaveBeenCalledWith(expect.objectContaining({
+      taxYear: draftYear,
+      schedule1AMagiFacts: [expect.objectContaining({ id: 'magi-2026-1', tax_year: draftYear })],
+    }));
+    expect(mocks.assessFederalReturnReadiness).toHaveBeenCalledWith(expect.objectContaining({
+      taxYear: draftYear,
+    }));
   });
 
   it('invokes the persisted COGS worksheet on the shared readiness path and returns only reconciliation counts', async () => {
@@ -520,5 +733,26 @@ describe('persisted federal return preflight pagination', () => {
       readonly phase345: { readonly recordsByTable: Readonly<Record<string, readonly Record<string, unknown>[]>> };
     };
     expect(canonicalInput.phase345.recordsByTable.tax_businesses).toEqual([business]);
+  });
+
+  it('loads 2024 readiness under the exact 2024 profile and does not borrow later Schedule 1-A facts', async () => {
+    mocks.resolveFederalFamilyStatusFromProfile.mockReturnValue({
+      resolution: { status: 'resolved', filingStatus: 'single', dependents: [], blockers: [] },
+      propagation: { status: 'supported', blockers: [] },
+      facts: { taxYear: 2024, dependents: [] },
+    });
+    mocks.adaptTaxIntelligenceProfileToFederalFamilyFacts.mockReturnValue({ taxYear: 2024, dependents: [] });
+    const { client, queries } = createPaginatedSupabaseDouble({});
+
+    await loadPersistedFederalReturnReadiness(client, ownerUserId, 2024);
+
+    expect(mocks.loadFullProfile).toHaveBeenCalledWith(client, ownerUserId, 2024);
+    expect(mocks.loadPersistedPhase345FactSnapshot).toHaveBeenCalledWith(client, profileId, 2024);
+    expect(mocks.loadPersistedReturnSourceArtifacts).toHaveBeenNthCalledWith(1, client, profileId, 2024, ownerUserId);
+    expect(mocks.assessFederalReturnReadiness).toHaveBeenCalledWith(expect.objectContaining({ taxYear: 2024 }));
+    expect(queries.some((query) => query.table === 'tax_form_8919_recipient_facts'
+      && query.filters.some((filter) => filter.operator === 'eq' && filter.column === 'tax_year' && filter.value === 2024))).toBe(true);
+    expect(queries.some((query) => query.table === 'tax_phase2_schedule1a_magi_facts'
+      || query.table === 'tax_phase2_schedule1a_2026_magi_facts')).toBe(false);
   });
 });

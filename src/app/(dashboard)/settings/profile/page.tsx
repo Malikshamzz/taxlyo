@@ -3,24 +3,33 @@ import { ProfileForm } from '@/features/settings/components/profile-form';
 import { Phase1TaxFactsWorkspace } from '@/features/settings/components/phase1-tax-facts-workspace';
 import { getTaxIntelligenceProfile } from '@/features/settings/server/queries';
 import { Suspense } from 'react';
+import { DashboardTaxYearAlert, DashboardTaxYearSelector } from '@/features/dashboard/components/dashboard-tax-year-selector';
+import { resolveDashboardTaxYear } from '@/features/dashboard/utils/dashboard-tax-year';
 
 export const metadata = {
   title: 'Profile Settings | Taxlyo',
   description: 'Update your personal profile information',
 };
 
-async function ProfileContent() {
-  const [profile, taxProfile] = await Promise.all([
-    getProfile(),
-    getTaxIntelligenceProfile(2026),
-  ]);
+async function ProfileContent({ searchParams }: {
+  readonly searchParams: Promise<{ readonly taxYear?: string | string[] }>;
+}) {
+  const selection = resolveDashboardTaxYear((await searchParams).taxYear);
+  const profile = await getProfile();
+  const taxProfile = selection.status === 'selected'
+    ? await getTaxIntelligenceProfile(selection.taxYear)
+    : null;
 
   return (
     <div className="space-y-6">
-      <Phase1TaxFactsWorkspace
-        initialProfile={taxProfile}
-        fallbackName={{ firstName: profile.first_name ?? '', lastName: profile.last_name ?? '' }}
-      />
+      <DashboardTaxYearSelector selectedTaxYear={selection.status === 'selected' ? selection.taxYear : null} basePath="/settings/profile" />
+      {selection.status === 'invalid' ? <DashboardTaxYearAlert message={selection.message} /> : taxProfile ? (
+        <Phase1TaxFactsWorkspace
+          key={selection.taxYear}
+          initialProfile={taxProfile}
+          fallbackName={{ firstName: profile.first_name ?? '', lastName: profile.last_name ?? '' }}
+        />
+      ) : null}
       <div>
         <h2 className="text-xl font-semibold">Personal Profile</h2>
         <p className="text-sm text-muted-foreground">
@@ -32,7 +41,9 @@ async function ProfileContent() {
   );
 }
 
-export default function ProfilePage() {
+export default function ProfilePage({ searchParams }: {
+  readonly searchParams: Promise<{ readonly taxYear?: string | string[] }>;
+}) {
   return (
     <Suspense
       fallback={
@@ -41,7 +52,7 @@ export default function ProfilePage() {
         </div>
       }
     >
-      <ProfileContent />
+      <ProfileContent searchParams={searchParams} />
     </Suspense>
   );
 }

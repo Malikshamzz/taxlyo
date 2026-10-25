@@ -49,13 +49,13 @@ export function ReportViewer({ report }: { report: EnterpriseReportBundle }) {
                 Print
               </Button>
               <Button asChild variant="outline" aria-label="Download report PDF">
-                <a href={`/api/reports/export?format=pdf&report_type=${report.reportType}`}>
+                <a href={`/api/reports/export?format=pdf&report_type=${report.reportType}&taxYear=${report.compliance.taxYear}`}>
                   <Download className="size-4" />
                   PDF
                 </a>
               </Button>
               <Button asChild variant="outline" aria-label="Download report JSON">
-                <a href={`/api/reports/export?format=json&report_type=${report.reportType}`}>
+                <a href={`/api/reports/export?format=json&report_type=${report.reportType}&taxYear=${report.compliance.taxYear}`}>
                   <Download className="size-4" />
                   JSON
                 </a>

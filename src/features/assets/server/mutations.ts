@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/services/supabase/server';
 import { loadFullProfile, saveModule } from '@/services/profile/profile.service';
+import { resolveDashboardTaxYear, type DashboardTaxYear } from '@/features/dashboard/utils/dashboard-tax-year';
 import type { AssetRecord, InvestmentAccount } from '@/types/profile.types';
 
 const ASSET_TYPES = new Set<AssetRecord['assetType']>([
@@ -136,11 +137,20 @@ function investmentFromForm(formData: FormData, existing?: InvestmentAccount, so
   };
 }
 
-async function getWritableProfile() {
+function getTaxYearFromForm(formData: FormData): DashboardTaxYear {
+  const value = getString(formData, 'tax_year');
+  const selection = resolveDashboardTaxYear(value);
+  if (!value || selection.status !== 'selected' || selection.source !== 'query') {
+    throw new Error('Select a supported tax year before saving this record');
+  }
+  return selection.taxYear;
+}
+
+async function getWritableProfile(taxYear: DashboardTaxYear) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Unauthorized');
-  return { supabase, user, profile: await loadFullProfile(supabase, user.id, 2026) };
+  return { supabase, user, profile: await loadFullProfile(supabase, user.id, taxYear) };
 }
 
 function revalidateAssetPaths() {
@@ -150,15 +160,17 @@ function revalidateAssetPaths() {
 }
 
 export async function addAsset(formData: FormData) {
-  const { supabase, user, profile } = await getWritableProfile();
+  const taxYear = getTaxYearFromForm(formData);
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
   const assets = [...profile.assets.assets, assetFromForm(formData, undefined, profile.assets.assets.length)];
-  await saveModule(supabase, user.id, 2026, 'assets', { assets });
+  await saveModule(supabase, user.id, taxYear, 'assets', { assets });
   revalidateAssetPaths();
 }
 
 export async function updateAsset(formData: FormData) {
   const id = requiredString(formData, 'id', 'Asset id');
-  const { supabase, user, profile } = await getWritableProfile();
+  const taxYear = getTaxYearFromForm(formData);
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
   let found = false;
   const assets = profile.assets.assets.map((asset) => {
     if (asset.id !== id) return asset;
@@ -166,28 +178,32 @@ export async function updateAsset(formData: FormData) {
     return assetFromForm(formData, asset);
   });
   if (!found) throw new Error('Asset was not found');
-  await saveModule(supabase, user.id, 2026, 'assets', { assets });
+  await saveModule(supabase, user.id, taxYear, 'assets', { assets });
   revalidateAssetPaths();
 }
 
-export async function deleteAsset(id: string) {
-  const { supabase, user, profile } = await getWritableProfile();
+export async function deleteAsset(formData: FormData) {
+  const id = requiredString(formData, 'id', 'Asset id');
+  const taxYear = getTaxYearFromForm(formData);
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
   const assets = profile.assets.assets.filter((asset) => asset.id !== id);
   if (assets.length === profile.assets.assets.length) throw new Error('Asset was not found');
-  await saveModule(supabase, user.id, 2026, 'assets', { assets });
+  await saveModule(supabase, user.id, taxYear, 'assets', { assets });
   revalidateAssetPaths();
 }
 
 export async function addInvestmentAccount(formData: FormData) {
-  const { supabase, user, profile } = await getWritableProfile();
+  const taxYear = getTaxYearFromForm(formData);
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
   const accounts = [...profile.investments.accounts, investmentFromForm(formData, undefined, profile.investments.accounts.length)];
-  await saveModule(supabase, user.id, 2026, 'investments', { accounts });
+  await saveModule(supabase, user.id, taxYear, 'investments', { accounts });
   revalidateAssetPaths();
 }
 
 export async function updateInvestmentAccount(formData: FormData) {
   const id = requiredString(formData, 'id', 'Investment account id');
-  const { supabase, user, profile } = await getWritableProfile();
+  const taxYear = getTaxYearFromForm(formData);
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
   let found = false;
   const accounts = profile.investments.accounts.map((account) => {
     if (account.id !== id) return account;
@@ -195,14 +211,16 @@ export async function updateInvestmentAccount(formData: FormData) {
     return investmentFromForm(formData, account);
   });
   if (!found) throw new Error('Investment account was not found');
-  await saveModule(supabase, user.id, 2026, 'investments', { accounts });
+  await saveModule(supabase, user.id, taxYear, 'investments', { accounts });
   revalidateAssetPaths();
 }
 
-export async function deleteInvestmentAccount(id: string) {
-  const { supabase, user, profile } = await getWritableProfile();
+export async function deleteInvestmentAccount(formData: FormData) {
+  const id = requiredString(formData, 'id', 'Investment account id');
+  const taxYear = getTaxYearFromForm(formData);
+  const { supabase, user, profile } = await getWritableProfile(taxYear);
   const accounts = profile.investments.accounts.filter((account) => account.id !== id);
   if (accounts.length === profile.investments.accounts.length) throw new Error('Investment account was not found');
-  await saveModule(supabase, user.id, 2026, 'investments', { accounts });
+  await saveModule(supabase, user.id, taxYear, 'investments', { accounts });
   revalidateAssetPaths();
 }

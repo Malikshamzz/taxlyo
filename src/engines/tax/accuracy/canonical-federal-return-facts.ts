@@ -2,7 +2,7 @@ import type { Json } from '@/types/database';
 import type { FederalFamilyFacts } from './family-status';
 import { inspectPhase6Form1095AReport } from './phase6-form-1095a-reported-facts';
 
-export const CANONICAL_FEDERAL_RETURN_FACTS_VERSION = 'canonical-federal-return-facts-v1' as const;
+export const CANONICAL_FEDERAL_RETURN_FACTS_VERSION = 'canonical-federal-return-facts-v4' as const;
 
 export type CanonicalFactValue =
   | { readonly state: 'reported_needs_review'; readonly value: Json }
@@ -42,10 +42,10 @@ export interface CanonicalFederalSourceRecord {
 export interface CanonicalFederalCollectionCoverage {
   readonly phase: 1 | 2 | 3 | 4 | 5 | 6;
   readonly sourceTable: string;
-  readonly status: 'loaded' | 'unavailable';
+  readonly status: 'loaded' | 'unavailable' | 'not_applicable';
   readonly recordCount: number | null;
   /** An empty result is unresolved coverage, never proof of no taxable activity. */
-  readonly emptyMeaning: 'unresolved_no_activity_or_missing_record';
+  readonly emptyMeaning: 'unresolved_no_activity_or_missing_record' | 'not_applicable_for_tax_year';
 }
 
 export interface CanonicalReturnSourceArtifact {
@@ -85,6 +85,8 @@ export interface CanonicalPhase345Sources {
   readonly recordsByTable: Readonly<Record<string, readonly unknown[]>>;
 }
 
+export type CanonicalPhase3ReportedStatements = Readonly<Record<string, readonly unknown[] | null>>;
+
 export interface CanonicalFederalReturnFactsInput {
   readonly taxProfileId: string;
   readonly taxYear: number;
@@ -99,6 +101,12 @@ export interface CanonicalFederalReturnFactsInput {
   readonly profileFactBlockers?: readonly string[];
   readonly w2Records: readonly unknown[];
   readonly w2IncomeSources: readonly unknown[];
+  readonly form4137Records: readonly unknown[];
+  readonly form8919Records: readonly unknown[];
+  /** 2025 supported / 2026 draft-only Schedule 1-A Part I addbacks are return-level facts. */
+  readonly schedule1AMagiFacts?: readonly unknown[];
+  /** Year-scoped Schedule F, Schedule SE, Schedule 1 Part I, and history statements. Null marks an unavailable table read. */
+  readonly phase3ReportedStatements?: CanonicalPhase3ReportedStatements;
   readonly phase345: CanonicalPhase345Sources;
   readonly phase6Claims: readonly unknown[];
   readonly sourceArtifacts?: {
@@ -136,16 +144,69 @@ const PHASE345_TABLE_PHASE: Readonly<Record<string, 3 | 4 | 5>> = {
 
 const PHASE345_TABLES = Object.keys(PHASE345_TABLE_PHASE);
 const SOURCE_ARTIFACT_KINDS = new Set([
-  'taxpayer_identity', 'w2', '1099', 'schedule_c', 'adjustment',
-  'itemized_deduction', 'federal_credit', 'other',
+  'taxpayer_identity', 'w2', 'w2_qualified_tip', '1099', 'schedule_c', 'adjustment',
+  'itemized_deduction', 'federal_credit', 'form_8919', 'other',
+  'form_4137_qualified_tip', 'form_4137_employer_identity',
+  'schedule1a_magi', 'schedule1a_business_tips',
+  'schedule_f', 'schedule_se', 'schedule1_part_i', 'schedule_se_optional_method_history',
 ]);
+const PHASE3_REPORTED_STATEMENT_TABLES = [
+  'tax_phase3_schedule_f_reported_facts',
+  'tax_phase3_schedule_se_reported_facts',
+  'tax_phase3_schedule1_part_i_reported_facts',
+  'tax_phase3_schedule_se_optional_method_history',
+] as const;
 const SOURCE_ARTIFACT_TABLES = new Set([
   'personal_profiles', 'filing_profiles', 'household_members', 'income_sources',
   'business_profiles', 'asset_records', 'investment_accounts', 'rental_properties',
   'deduction_preferences', 'special_tax_situations', 'tax_w2_records', 'tax_businesses',
   ...PHASE345_TABLES,
   'tax_federal_credit_claim_inventory',
+  'tax_form_4137_recipient_facts',
+  'tax_form_8919_recipient_facts',
+  'tax_phase2_schedule1a_magi_facts',
+  'tax_phase2_schedule1a_2026_magi_facts',
+  ...PHASE3_REPORTED_STATEMENT_TABLES,
 ]);
+
+const PHASE3_REPORTED_STATEMENT_LABELS: Readonly<Record<typeof PHASE3_REPORTED_STATEMENT_TABLES[number], string>> = {
+  tax_phase3_schedule_f_reported_facts: 'Schedule F',
+  tax_phase3_schedule_se_reported_facts: 'Schedule SE',
+  tax_phase3_schedule1_part_i_reported_facts: 'Schedule 1 Part I',
+  tax_phase3_schedule_se_optional_method_history: 'Schedule SE optional-method history',
+};
+
+function sourceArtifactKindMatchesScope(sourceKind: string, sourceTable: string, taxYear: number): boolean {
+  switch (sourceKind) {
+    case 'w2_qualified_tip':
+      return (taxYear === 2025 || taxYear === 2026) && sourceTable === 'tax_w2_records';
+    case 'form_4137_qualified_tip':
+      return (taxYear === 2025 || taxYear === 2026) && sourceTable === 'tax_form_4137_recipient_facts';
+    case 'form_4137_employer_identity':
+      return (taxYear === 2024 || taxYear === 2025 || taxYear === 2026)
+        && sourceTable === 'tax_form_4137_recipient_facts';
+    case 'schedule1a_business_tips':
+      return (taxYear === 2025 || taxYear === 2026)
+        && (sourceTable === 'tax_businesses' || sourceTable === 'tax_1099_forms');
+    case 'schedule1a_magi':
+      return (taxYear === 2025 && sourceTable === 'tax_phase2_schedule1a_magi_facts')
+        || (taxYear === 2026 && sourceTable === 'tax_phase2_schedule1a_2026_magi_facts');
+    case 'schedule_f':
+      return (taxYear === 2024 || taxYear === 2025 || taxYear === 2026)
+        && sourceTable === 'tax_phase3_schedule_f_reported_facts';
+    case 'schedule_se':
+      return (taxYear === 2024 || taxYear === 2025 || taxYear === 2026)
+        && sourceTable === 'tax_phase3_schedule_se_reported_facts';
+    case 'schedule1_part_i':
+      return (taxYear === 2024 || taxYear === 2025 || taxYear === 2026)
+        && sourceTable === 'tax_phase3_schedule1_part_i_reported_facts';
+    case 'schedule_se_optional_method_history':
+      return (taxYear === 2024 || taxYear === 2025 || taxYear === 2026)
+        && sourceTable === 'tax_phase3_schedule_se_optional_method_history';
+    default:
+      return true;
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -173,8 +234,8 @@ function canonicalizeField(name: string, value: unknown): CanonicalFactValue {
   }
 
   if (name.endsWith('_cents') || name.endsWith('Cents')) {
-    const cents = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
-    if (!Number.isSafeInteger(cents) || cents < 0) {
+    const cents = readSafeCents(value);
+    if (cents === null || cents < 0) {
       return { state: 'unknown', reason: 'The persisted cent value is not a safe non-negative integer.' };
     }
     if (cents === 0) return { state: 'zero_unconfirmed', value: 0, unit: 'cents' };
@@ -198,7 +259,12 @@ function addCanonicalField(
   fields: Record<string, CanonicalFactValue>,
   path: string,
   value: unknown,
+  depth = 0,
 ): void {
+  if (depth > 12) {
+    fields[path] = { state: 'unknown', reason: 'The persisted value exceeds the canonical nesting limit.' };
+    return;
+  }
   if (value === null || value === undefined) {
     fields[path] = { state: 'unknown', reason: 'The persisted source field is null or absent.' };
     return;
@@ -208,7 +274,7 @@ function addCanonicalField(
       fields[path] = { state: 'unknown', reason: 'The persisted collection is empty; absence is not a confirmed zero or not-applicable fact.' };
       return;
     }
-    value.forEach((entry, index) => addCanonicalField(fields, `${path}[${index}]`, entry));
+    value.forEach((entry, index) => addCanonicalField(fields, `${path}[${index}]`, entry, depth + 1));
     return;
   }
   if (isRecord(value)) {
@@ -218,7 +284,7 @@ function addCanonicalField(
       return;
     }
     for (const [childName, childValue] of entries) {
-      addCanonicalField(fields, `${path}.${childName}`, childValue);
+      addCanonicalField(fields, `${path}.${childName}`, childValue, depth + 1);
     }
     return;
   }
@@ -226,9 +292,23 @@ function addCanonicalField(
 }
 
 function normalizeReferenceFields(row: Record<string, unknown>): readonly { field: string; value: string }[] {
-  return Object.entries(row)
+  const fieldReferences = Object.entries(row)
     .filter(([field, value]) => field.endsWith('_reference') && typeof value === 'string' && value.trim().length > 0)
     .map(([field, value]) => ({ field, value: (value as string).trim() }));
+  const sourceDocumentReferences = [
+    'source_document_id',
+    'source_document_sha256',
+    'source_page_start',
+    'source_page_end',
+  ].flatMap((field) => {
+    const value = row[field];
+    return typeof value === 'string' && value.trim().length > 0
+      ? [{ field, value: value.trim() }]
+      : typeof value === 'number' && Number.isSafeInteger(value)
+        ? [{ field, value: String(value) }]
+        : [];
+  });
+  return [...fieldReferences, ...sourceDocumentReferences];
 }
 
 function recordFromRow(args: {
@@ -245,6 +325,14 @@ function recordFromRow(args: {
   const fields: Record<string, CanonicalFactValue> = {};
   for (const [field, value] of Object.entries(args.row)) {
     if (field === 'id' || field === 'tax_profile_id' || field === 'tax_year') continue;
+    if (args.sourceTable === 'tax_phase2_schedule1a_magi_facts'
+      && field.endsWith('_cents')
+      && value === 0) {
+      // This table has NULL defaults, so a persisted zero is an explicit
+      // taxpayer-reported value rather than an indistinguishable DB default.
+      fields[field] = { state: 'reported_needs_review', value: 0 };
+      continue;
+    }
     addCanonicalField(fields, field, value);
   }
   const references = normalizeReferenceFields(args.row);
@@ -300,6 +388,7 @@ function addOwnerYearBlocker(
 }
 
 function readSafeCents(value: unknown): number | null {
+  if (typeof value === 'string' && !/^\d+$/.test(value)) return null;
   const cents = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
   return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
 }
@@ -408,6 +497,7 @@ export function buildCanonicalFederalReturnFacts(
       && typeof sourceRecordId === 'string'
       && typeof rawArtifact.source_kind === 'string'
       && SOURCE_ARTIFACT_KINDS.has(rawArtifact.source_kind)
+      && sourceArtifactKindMatchesScope(rawArtifact.source_kind, sourceTable, input.taxYear)
       && rawArtifact.evidence_status === 'uploaded_needs_review'
       && typeof sha256 === 'string'
       && /^[0-9a-f]{64}$/.test(sha256)
@@ -441,11 +531,18 @@ export function buildCanonicalFederalReturnFacts(
     sourceTable,
     status,
     recordCount: count,
-    emptyMeaning: 'unresolved_no_activity_or_missing_record',
+    emptyMeaning: status === 'not_applicable'
+      ? 'not_applicable_for_tax_year'
+      : 'unresolved_no_activity_or_missing_record',
   });
 
-  const profileFacts = asSafeJson(input.persistedProfileFacts);
-  const profileFactsObject = isRecord(profileFacts) ? profileFacts : {};
+  const profileFactsProvided = input.persistedProfileFacts !== undefined && input.persistedProfileFacts !== null;
+  const profileFactsObject = isRecord(input.persistedProfileFacts) ? input.persistedProfileFacts : {};
+  if (!profileFactsProvided) {
+    blockers.push('Owner-scoped persisted profile facts were not provided to the canonical return review.');
+  } else if (!isRecord(input.persistedProfileFacts)) {
+    blockers.push('Owner-scoped persisted profile facts are not a record object and could not be assembled.');
+  }
   const familyRow: Record<string, unknown> = {
     id: `${input.taxProfileId}:family`,
     tax_profile_id: input.taxProfileId,
@@ -612,6 +709,148 @@ export function buildCanonicalFederalReturnFacts(
   if (input.w2Records.some((row) => !isRecord(row))) blockers.push('A persisted Form W-2 row is not a valid record object.');
   coverage(2, 'tax_w2_records', 'loaded', w2Rows.length);
   coverage(2, 'income_sources_for_w2_records', 'loaded', incomeSourcesById.size);
+
+  const form4137Rows = input.form4137Records.filter(isRecord);
+  const seenForm4137Recipients = new Set<string>();
+  for (const row of form4137Rows) {
+    addOwnerYearBlocker(blockers, 'tax_form_4137_recipient_facts', row, input.taxProfileId, input.taxYear);
+    const recipient = row.recipient;
+    if (recipient !== 'primary' && recipient !== 'spouse') {
+      blockers.push('A persisted Form 4137 record has an unsupported recipient.');
+    } else if (seenForm4137Recipients.has(recipient)) {
+      blockers.push(`Persisted Form 4137 facts contain duplicate ${recipient} recipient records.`);
+    } else {
+      seenForm4137Recipients.add(recipient);
+    }
+    if (input.taxYear !== 2024 && input.taxYear !== 2025 && input.taxYear !== 2026) {
+      blockers.push(`Persisted Form 4137 facts are unsupported for tax year ${input.taxYear}.`);
+    }
+    if (row.tax_year === undefined || row.tax_year === null) {
+      blockers.push('A persisted Form 4137 record does not establish its tax year.');
+    }
+    const record = recordFromRow({
+      phase: 2,
+      sourceTable: 'tax_form_4137_recipient_facts',
+      row,
+      requestedProfileId: input.taxProfileId,
+      year: row.tax_year === undefined || row.tax_year === null ? null : Number(row.tax_year),
+      yearBasis: row.tax_year === undefined || row.tax_year === null ? 'unresolved' : 'source_row',
+    });
+    if (record) records.push(record);
+    else blockers.push('A persisted Form 4137 recipient row has no stable record identifier.');
+  }
+  if (input.form4137Records.some((row) => !isRecord(row))) {
+    blockers.push('A persisted Form 4137 recipient row is not a valid record object.');
+  }
+  coverage(2, 'tax_form_4137_recipient_facts', 'loaded', form4137Rows.length);
+
+  const form8919Rows = input.form8919Records.filter(isRecord);
+  const seenForm8919Recipients = new Set<string>();
+  for (const row of form8919Rows) {
+    addOwnerYearBlocker(blockers, 'tax_form_8919_recipient_facts', row, input.taxProfileId, input.taxYear);
+    if (row.recipient !== 'primary' && row.recipient !== 'spouse') {
+      blockers.push('A persisted Form 8919 record has an unsupported recipient.');
+    } else if (seenForm8919Recipients.has(row.recipient)) {
+      blockers.push(`Persisted Form 8919 facts contain duplicate ${row.recipient} recipient records.`);
+    } else {
+      seenForm8919Recipients.add(row.recipient);
+    }
+    if (row.tax_year === undefined || row.tax_year === null) {
+      blockers.push('A persisted Form 8919 record does not establish its tax year.');
+    }
+    const record = recordFromRow({
+      phase: 2,
+      sourceTable: 'tax_form_8919_recipient_facts',
+      row,
+      requestedProfileId: input.taxProfileId,
+      year: row.tax_year === undefined || row.tax_year === null ? null : Number(row.tax_year),
+      yearBasis: row.tax_year === undefined || row.tax_year === null ? 'unresolved' : 'source_row',
+    });
+    if (record) records.push(record);
+    else blockers.push('A persisted Form 8919 recipient row has no stable record identifier.');
+  }
+  if (input.form8919Records.some((row) => !isRecord(row))) {
+    blockers.push('A persisted Form 8919 recipient row is not a valid record object.');
+  }
+  coverage(2, 'tax_form_8919_recipient_facts', 'loaded', form8919Rows.length);
+
+  const schedule1AMagiRows = (input.schedule1AMagiFacts ?? []).filter(isRecord);
+  if (input.taxYear === 2025 || input.taxYear === 2026) {
+    const schedule1AMagiTable = input.taxYear === 2025
+      ? 'tax_phase2_schedule1a_magi_facts'
+      : 'tax_phase2_schedule1a_2026_magi_facts';
+    if (schedule1AMagiRows.length > 1) {
+      blockers.push('Persisted Schedule 1-A MAGI facts contain multiple return-level rows for one tax profile.');
+    }
+    for (const [index, row] of schedule1AMagiRows.entries()) {
+      addOwnerYearBlocker(blockers, schedule1AMagiTable, row, input.taxProfileId, input.taxYear);
+      if (row.tax_year === undefined || row.tax_year === null) {
+        blockers.push('Persisted Schedule 1-A MAGI facts do not establish their tax year.');
+      }
+      const record = recordFromRow({
+        phase: 2,
+        sourceTable: schedule1AMagiTable,
+        row: { ...row, id: row.id ?? `${input.taxProfileId}:schedule1a-magi:${index + 1}` },
+        requestedProfileId: input.taxProfileId,
+        year: row.tax_year === undefined || row.tax_year === null ? null : Number(row.tax_year),
+        yearBasis: row.tax_year === undefined || row.tax_year === null ? 'unresolved' : 'source_row',
+        recipient: 'return_level',
+      });
+      if (record) records.push(record);
+      else blockers.push('Persisted Schedule 1-A MAGI facts have no stable source row identifier.');
+    }
+    if ((input.schedule1AMagiFacts ?? []).some((row) => !isRecord(row))) {
+      blockers.push('A persisted Schedule 1-A MAGI row is not a valid record object.');
+    }
+    coverage(2, schedule1AMagiTable, 'loaded', schedule1AMagiRows.length);
+  } else {
+    if (schedule1AMagiRows.length > 0) {
+      blockers.push(`The Schedule 1-A MAGI fact collection cannot be attached to tax year ${input.taxYear}.`);
+    }
+    coverage(2, 'tax_phase2_schedule1a_magi_facts', 'not_applicable', 0);
+  }
+
+  for (const table of PHASE3_REPORTED_STATEMENT_TABLES) {
+    const label = PHASE3_REPORTED_STATEMENT_LABELS[table];
+    const rawRows = input.phase3ReportedStatements?.[table];
+    if (!rawRows) {
+      coverage(3, table, 'unavailable', null);
+      blockers.push(`Persisted ${label} source statements could not be loaded into the canonical return review.`);
+      continue;
+    }
+    const rows = rawRows.filter(isRecord);
+    coverage(3, table, 'loaded', rows.length);
+    if (rawRows.length !== rows.length) {
+      blockers.push(`${label} contains a row that is not a valid record object.`);
+    }
+    for (const row of rows) {
+      addOwnerYearBlocker(blockers, table, row, input.taxProfileId, input.taxYear);
+      const rawYear = row.tax_year;
+      const rowYear = rawYear === null || rawYear === undefined ? null : Number(rawYear);
+      if (rowYear === null || !Number.isSafeInteger(rowYear)) {
+        blockers.push(`${label} source statement does not establish a valid tax year.`);
+      }
+      const reportedFacts = isRecord(row.reported_facts) ? row.reported_facts : null;
+      const rawRecipient = row.recipient ?? reportedFacts?.recipient;
+      const recipient = rawRecipient === 'primary' || rawRecipient === 'spouse'
+        ? rawRecipient
+        : rawRecipient === 'return_level' ? 'return_level' : 'unknown';
+      if (recipient === 'unknown') {
+        blockers.push(`${label} source statement does not establish a supported recipient.`);
+      }
+      const record = recordFromRow({
+        phase: 3,
+        sourceTable: table,
+        row,
+        requestedProfileId: input.taxProfileId,
+        year: rowYear,
+        yearBasis: rowYear === null || !Number.isSafeInteger(rowYear) ? 'unresolved' : 'source_row',
+        recipient,
+      });
+      if (record) records.push(record);
+      else blockers.push(`${label} source statement has no stable record identifier.`);
+    }
+  }
 
   const profilePhaseRows: ReadonlyArray<{
     phase: 3 | 4 | 5 | 6;
@@ -783,6 +1022,9 @@ export function buildCanonicalFederalReturnFacts(
     + Object.values(record.fields).filter((field) => field.state === 'zero_unconfirmed').length, 0);
   if (unconfirmedZeroCount > 0) {
     blockers.push(`${unconfirmedZeroCount} persisted zero value(s) cannot be distinguished from database defaults or explicitly confirmed taxpayer zeros.`);
+  }
+  if (unknownFieldCount > 0) {
+    blockers.push(`${unknownFieldCount} persisted fact field(s) are missing, malformed, or outside the canonical value contract and require review.`);
   }
   for (const collection of collections) {
     if (collection.status === 'loaded' && collection.recordCount === 0) {

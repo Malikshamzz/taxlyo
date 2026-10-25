@@ -16,6 +16,8 @@ type ReportingStatus = 'original' | 'corrected_replacement';
 type DataSource = 'user_entered' | 'document_extracted' | 'estimated' | 'imported';
 type Box8Status = '' | 'unresolved' | 'confirmed_zero' | 'amount';
 type Box14AmountStatus = '' | 'unresolved' | 'confirmed_zero' | 'amount';
+type Box12TpStatus = '' | 'unresolved' | 'confirmed_zero' | 'amount';
+type Box14bStatus = '' | 'unresolved' | 'no_codes' | 'codes';
 type EvidenceAnswer = 'unknown' | 'yes' | 'no';
 
 interface W2CompensationLine {
@@ -59,6 +61,8 @@ const COMPENSATION_KIND_SET = new Set<string>(W2_COMPENSATION_KINDS);
 interface SavedW2Record {
   readonly id: string;
   readonly employerId: string;
+  readonly employerName: string | null;
+  readonly employerEin: string | null;
   readonly employmentRelationshipId: string;
   readonly recipient: Recipient;
   readonly reportingStatus: ReportingStatus;
@@ -71,6 +75,8 @@ interface SavedW2Record {
   readonly box6MedicareTaxWithheldCents: number;
   readonly box7SocialSecurityTipsCents: number;
   readonly box8AllocatedTipsCents: number | null;
+  readonly box12CodeTpTipsCents: number | null;
+  readonly box14bTippedOccupationCodes: readonly string[] | null;
   readonly box14RrtaCompensationCents: number | null;
   readonly box14AdditionalMedicareTaxWithheldCents: number | null;
   readonly compensationLines: readonly W2CompensationLine[];
@@ -80,8 +86,221 @@ interface SavedW2Record {
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
+interface Schedule1ATipCandidateReadiness {
+  readonly status: 'needs_review';
+  readonly calculationPermitted: false;
+  readonly verifiedFactCount: 0;
+  readonly candidateLines: readonly [];
+  readonly sourceReviewCoverage: {
+    readonly status: 'loaded' | 'unavailable';
+    readonly w2RecordCount: number;
+    readonly requiredCurrentMatchCount: number;
+    readonly currentMatchingCount: number;
+    readonly records: readonly {
+      readonly currentFields: readonly string[];
+      readonly missingFields: readonly string[];
+    }[];
+  };
+  readonly schedule1AMagiFacts: {
+    readonly status: 'not_applicable' | 'unavailable' | 'not_reported' | 'reported_needs_review' | 'unresolved_fields';
+    readonly currentLinkedSourceCount: number | null;
+    readonly unresolvedFields: readonly string[];
+    readonly independentFieldComparisonCount: number;
+    readonly currentMatchCount: number | null;
+    readonly currentConflictCount: number | null;
+    readonly currentUnreconciledCount: number | null;
+    readonly staleComparisonCount: number | null;
+    readonly completeCurrentMatchSet: boolean;
+  };
+  readonly form4137QualifiedTipSourceReview: {
+    readonly loadStatus: 'loaded' | 'unavailable';
+    readonly requiredEmployerCount: number | null;
+    readonly currentComparisonCount: number | null;
+    readonly currentMatchCount: number | null;
+    readonly currentConflictCount: number | null;
+    readonly currentUnreconciledCount: number | null;
+    readonly staleComparisonCount: number | null;
+    readonly completeCurrentMatchSet: boolean;
+  };
+  readonly businessTipSourceReview: {
+    readonly status: 'not_applicable' | 'unavailable' | 'not_reported' | 'unresolved' | 'reported_needs_review';
+    readonly loadStatus: 'loaded' | 'unavailable';
+    readonly requiredBusinessCount: number | null;
+    readonly required1099Count: number | null;
+    readonly requiredComparisonCount: number | null;
+    readonly currentComparisonCount: number | null;
+    readonly currentMatchCount: number | null;
+    readonly currentConflictCount: number | null;
+    readonly currentUnreconciledCount: number | null;
+    readonly staleComparisonCount: number | null;
+    readonly completeCurrentMatchSet: boolean;
+    readonly allReportedTipAmountsAreZero: boolean | null;
+    readonly hasPositiveTipClaim: boolean | null;
+  };
+  readonly blockers: readonly string[];
+}
+
+interface W2QualifiedTipEligibilityReview {
+  readonly loadStatus: 'loaded' | 'unavailable';
+  readonly reviewStatus: 'not_applicable' | 'no_claims' | 'needs_review' | 'current_eligible_candidate' | 'draft_only';
+  readonly requiredW2Count: number | null;
+  readonly currentEligibleCount: number;
+  readonly currentIneligibleCount: number;
+  readonly currentNeedsReviewCount: number;
+  readonly staleReviewCount: number;
+  readonly completeCurrentEligibleSet: boolean;
+  readonly calculationPermitted: false;
+  readonly verifiedFactCount: 0;
+  readonly blockers: readonly string[];
+}
+
+const SCHEDULE_1A_W2_FIELD_LABELS: Readonly<Record<string, string>> = {
+  employer_name: 'employer name',
+  employer_ein: 'employer EIN',
+  box12_code_tp_tips_cents: 'box 12 code TP',
+  box14b_tipped_occupation_codes: 'box 14b occupation codes',
+};
+
+function parseSchedule1ATipCandidateReadiness(value: unknown): Schedule1ATipCandidateReadiness | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const coverage = row.sourceReviewCoverage;
+  const magi = row.schedule1AMagiFacts;
+  const form4137Review = row.form4137QualifiedTipSourceReview;
+  const businessTipReview = row.businessTipSourceReview;
+  if (row.taxYear !== 2026 || row.status !== 'needs_review' || row.calculationPermitted !== false
+    || row.verifiedFactCount !== 0 || !Array.isArray(row.candidateLines) || row.candidateLines.length !== 0
+    || !magi || typeof magi !== 'object' || Array.isArray(magi)
+    || !form4137Review || typeof form4137Review !== 'object' || Array.isArray(form4137Review)
+    || !businessTipReview || typeof businessTipReview !== 'object' || Array.isArray(businessTipReview)
+    || !coverage || typeof coverage !== 'object' || Array.isArray(coverage) || !Array.isArray(row.blockers)) return null;
+  const magiRow = magi as Record<string, unknown>;
+  if (!['not_applicable', 'unavailable', 'not_reported', 'reported_needs_review', 'unresolved_fields'].includes(String(magiRow.status))
+    || (magiRow.currentLinkedSourceCount !== null && !Number.isSafeInteger(magiRow.currentLinkedSourceCount))
+    || !Array.isArray(magiRow.unresolvedFields)
+    || !magiRow.unresolvedFields.every((field) => typeof field === 'string')
+    || !Number.isSafeInteger(magiRow.independentFieldComparisonCount)
+    || ![magiRow.currentMatchCount, magiRow.currentConflictCount, magiRow.currentUnreconciledCount, magiRow.staleComparisonCount]
+      .every((count) => count === null || Number.isSafeInteger(count))
+    || typeof magiRow.completeCurrentMatchSet !== 'boolean') return null;
+  const form4137Row = form4137Review as Record<string, unknown>;
+  if ((form4137Row.loadStatus !== 'loaded' && form4137Row.loadStatus !== 'unavailable')
+    || ![form4137Row.requiredEmployerCount, form4137Row.currentComparisonCount, form4137Row.currentMatchCount,
+      form4137Row.currentConflictCount, form4137Row.currentUnreconciledCount, form4137Row.staleComparisonCount]
+      .every((count) => count === null || Number.isSafeInteger(count))
+    || typeof form4137Row.completeCurrentMatchSet !== 'boolean') return null;
+  const businessTipRow = businessTipReview as Record<string, unknown>;
+  const businessTipStatuses = ['not_applicable', 'unavailable', 'not_reported', 'unresolved', 'reported_needs_review'];
+  if (!businessTipStatuses.includes(String(businessTipRow.status))
+    || (businessTipRow.loadStatus !== 'loaded' && businessTipRow.loadStatus !== 'unavailable')
+    || ![businessTipRow.requiredBusinessCount, businessTipRow.required1099Count, businessTipRow.requiredComparisonCount,
+      businessTipRow.currentComparisonCount, businessTipRow.currentMatchCount, businessTipRow.currentConflictCount,
+      businessTipRow.currentUnreconciledCount, businessTipRow.staleComparisonCount]
+      .every((count) => count === null || Number.isSafeInteger(count))
+    || typeof businessTipRow.completeCurrentMatchSet !== 'boolean'
+    || (businessTipRow.allReportedTipAmountsAreZero !== null && typeof businessTipRow.allReportedTipAmountsAreZero !== 'boolean')
+    || (businessTipRow.hasPositiveTipClaim !== null && typeof businessTipRow.hasPositiveTipClaim !== 'boolean')) return null;
+  const coverageRow = coverage as Record<string, unknown>;
+  if ((coverageRow.status !== 'loaded' && coverageRow.status !== 'unavailable')
+    || !Number.isSafeInteger(coverageRow.w2RecordCount)
+    || !Number.isSafeInteger(coverageRow.requiredCurrentMatchCount)
+    || !Number.isSafeInteger(coverageRow.currentMatchingCount)
+    || !Array.isArray(coverageRow.records)) return null;
+  const records = coverageRow.records.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const candidate = item as Record<string, unknown>;
+    if (!Array.isArray(candidate.currentFields) || !candidate.currentFields.every((field) => typeof field === 'string')
+      || !Array.isArray(candidate.missingFields) || !candidate.missingFields.every((field) => typeof field === 'string')) return [];
+    return [{ currentFields: candidate.currentFields as string[], missingFields: candidate.missingFields as string[] }];
+  });
+  if (records.length !== coverageRow.records.length || !row.blockers.every((blocker) => typeof blocker === 'string')) return null;
+  return {
+    status: 'needs_review',
+    calculationPermitted: false,
+    verifiedFactCount: 0,
+    candidateLines: [],
+    sourceReviewCoverage: {
+      status: coverageRow.status,
+      w2RecordCount: coverageRow.w2RecordCount as number,
+      requiredCurrentMatchCount: coverageRow.requiredCurrentMatchCount as number,
+      currentMatchingCount: coverageRow.currentMatchingCount as number,
+      records,
+    },
+    schedule1AMagiFacts: {
+      status: magiRow.status as Schedule1ATipCandidateReadiness['schedule1AMagiFacts']['status'],
+      currentLinkedSourceCount: magiRow.currentLinkedSourceCount as number | null,
+      unresolvedFields: magiRow.unresolvedFields as string[],
+      independentFieldComparisonCount: magiRow.independentFieldComparisonCount as number,
+      currentMatchCount: magiRow.currentMatchCount as number | null,
+      currentConflictCount: magiRow.currentConflictCount as number | null,
+      currentUnreconciledCount: magiRow.currentUnreconciledCount as number | null,
+      staleComparisonCount: magiRow.staleComparisonCount as number | null,
+      completeCurrentMatchSet: magiRow.completeCurrentMatchSet,
+    },
+    form4137QualifiedTipSourceReview: {
+      loadStatus: form4137Row.loadStatus,
+      requiredEmployerCount: form4137Row.requiredEmployerCount as number | null,
+      currentComparisonCount: form4137Row.currentComparisonCount as number | null,
+      currentMatchCount: form4137Row.currentMatchCount as number | null,
+      currentConflictCount: form4137Row.currentConflictCount as number | null,
+      currentUnreconciledCount: form4137Row.currentUnreconciledCount as number | null,
+      staleComparisonCount: form4137Row.staleComparisonCount as number | null,
+      completeCurrentMatchSet: form4137Row.completeCurrentMatchSet,
+    },
+    businessTipSourceReview: {
+      status: businessTipRow.status as Schedule1ATipCandidateReadiness['businessTipSourceReview']['status'],
+      loadStatus: businessTipRow.loadStatus,
+      requiredBusinessCount: businessTipRow.requiredBusinessCount as number | null,
+      required1099Count: businessTipRow.required1099Count as number | null,
+      requiredComparisonCount: businessTipRow.requiredComparisonCount as number | null,
+      currentComparisonCount: businessTipRow.currentComparisonCount as number | null,
+      currentMatchCount: businessTipRow.currentMatchCount as number | null,
+      currentConflictCount: businessTipRow.currentConflictCount as number | null,
+      currentUnreconciledCount: businessTipRow.currentUnreconciledCount as number | null,
+      staleComparisonCount: businessTipRow.staleComparisonCount as number | null,
+      completeCurrentMatchSet: businessTipRow.completeCurrentMatchSet,
+      allReportedTipAmountsAreZero: businessTipRow.allReportedTipAmountsAreZero as boolean | null,
+      hasPositiveTipClaim: businessTipRow.hasPositiveTipClaim as boolean | null,
+    },
+    blockers: row.blockers as string[],
+  };
+}
+
+function parseW2QualifiedTipEligibilityReview(value: unknown): W2QualifiedTipEligibilityReview | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const validStatuses = ['not_applicable', 'no_claims', 'needs_review', 'current_eligible_candidate', 'draft_only'];
+  if ((row.loadStatus !== 'loaded' && row.loadStatus !== 'unavailable')
+    || !validStatuses.includes(String(row.reviewStatus))
+    || (row.requiredW2Count !== null && !Number.isSafeInteger(row.requiredW2Count))
+    || !Number.isSafeInteger(row.currentEligibleCount)
+    || !Number.isSafeInteger(row.currentIneligibleCount)
+    || !Number.isSafeInteger(row.currentNeedsReviewCount)
+    || !Number.isSafeInteger(row.staleReviewCount)
+    || typeof row.completeCurrentEligibleSet !== 'boolean'
+    || row.calculationPermitted !== false
+    || row.verifiedFactCount !== 0
+    || !Array.isArray(row.blockers)
+    || !row.blockers.every((blocker) => typeof blocker === 'string')) return null;
+  return {
+    loadStatus: row.loadStatus,
+    reviewStatus: row.reviewStatus as W2QualifiedTipEligibilityReview['reviewStatus'],
+    requiredW2Count: row.requiredW2Count as number | null,
+    currentEligibleCount: row.currentEligibleCount as number,
+    currentIneligibleCount: row.currentIneligibleCount as number,
+    currentNeedsReviewCount: row.currentNeedsReviewCount as number,
+    staleReviewCount: row.staleReviewCount as number,
+    completeCurrentEligibleSet: row.completeCurrentEligibleSet,
+    calculationPermitted: false,
+    verifiedFactCount: 0,
+    blockers: row.blockers as string[],
+  };
+}
+
 interface W2Draft {
   readonly employerId: string;
+  readonly employerName: string;
+  readonly employerEin: string;
   readonly employmentRelationshipId: string;
   readonly recipient: Recipient;
   readonly reportingStatus: ReportingStatus;
@@ -95,6 +314,10 @@ interface W2Draft {
   readonly box7Dollars: string;
   readonly box8Status: Box8Status;
   readonly box8Dollars: string;
+  readonly box12TpStatus: Box12TpStatus;
+  readonly box12TpDollars: string;
+  readonly box14bStatus: Box14bStatus;
+  readonly box14bCodesText: string;
   readonly box14RrtaStatus: Box14AmountStatus;
   readonly box14RrtaDollars: string;
   readonly box14AdditionalMedicareWithheldStatus: Box14AmountStatus;
@@ -136,6 +359,15 @@ function safeCents(value: unknown): number | undefined {
       ? Number(value)
       : Number.NaN;
   return Number.isSafeInteger(amount) && amount >= 0 ? amount : undefined;
+}
+
+function safeTippedOccupationCodes(value: unknown): readonly string[] | null | undefined {
+  if (value === null) return null;
+  if (!Array.isArray(value)
+    || value.length > 2
+    || value.some((code) => typeof code !== 'string' || !/^\d{3}$/.test(code))
+    || new Set(value).size !== value.length) return undefined;
+  return value;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -191,6 +423,8 @@ function parseSavedW2Record(value: unknown): SavedW2Record | null {
     box7SocialSecurityTipsCents: safeCents(value.box7SocialSecurityTipsCents),
   };
   const box8 = value.box8AllocatedTipsCents === null ? null : safeCents(value.box8AllocatedTipsCents);
+  const box12Tp = value.box12CodeTpTipsCents === null ? null : safeCents(value.box12CodeTpTipsCents);
+  const box14b = safeTippedOccupationCodes(value.box14bTippedOccupationCodes);
   const box14Rrta = value.box14RrtaCompensationCents === null ? null : safeCents(value.box14RrtaCompensationCents);
   const box14AdditionalMedicare = value.box14AdditionalMedicareTaxWithheldCents === null
     ? null
@@ -204,10 +438,14 @@ function parseSavedW2Record(value: unknown): SavedW2Record | null {
     : null;
   if (Object.values(cents).some((amount) => amount === undefined)
     || (value.box8AllocatedTipsCents !== null && box8 === undefined)
+    || (value.box12CodeTpTipsCents !== null && box12Tp === undefined)
+    || box14b === undefined
     || (value.box14RrtaCompensationCents !== null && box14Rrta === undefined)
     || (value.box14AdditionalMedicareTaxWithheldCents !== null && box14AdditionalMedicare === undefined)
     || typeof value.id !== 'string'
     || typeof value.employerId !== 'string'
+    || (value.employerName !== null && typeof value.employerName !== 'string')
+    || (value.employerEin !== null && (typeof value.employerEin !== 'string' || !/^\d{9}$/.test(value.employerEin)))
     || typeof value.employmentRelationshipId !== 'string'
     || (value.recipient !== 'primary' && value.recipient !== 'spouse')
     || (value.reportingStatus !== 'original' && value.reportingStatus !== 'corrected_replacement')
@@ -221,6 +459,8 @@ function parseSavedW2Record(value: unknown): SavedW2Record | null {
   return {
     id: value.id,
     employerId: value.employerId,
+    employerName: value.employerName as string | null,
+    employerEin: value.employerEin as string | null,
     employmentRelationshipId: value.employmentRelationshipId,
     recipient: value.recipient,
     reportingStatus: value.reportingStatus,
@@ -233,6 +473,8 @@ function parseSavedW2Record(value: unknown): SavedW2Record | null {
     box6MedicareTaxWithheldCents: cents.box6MedicareTaxWithheldCents!,
     box7SocialSecurityTipsCents: cents.box7SocialSecurityTipsCents!,
     box8AllocatedTipsCents: box8 as number | null,
+    box12CodeTpTipsCents: box12Tp as number | null,
+    box14bTippedOccupationCodes: box14b as readonly string[] | null,
     box14RrtaCompensationCents: box14Rrta as number | null,
     box14AdditionalMedicareTaxWithheldCents: box14AdditionalMedicare as number | null,
     compensationLines: compensationLines as W2CompensationLine[],
@@ -246,6 +488,8 @@ function parseSavedW2Record(value: unknown): SavedW2Record | null {
 function blankDraft(): W2Draft {
   return {
     employerId: '',
+    employerName: '',
+    employerEin: '',
     employmentRelationshipId: '',
     recipient: 'primary',
     reportingStatus: 'original',
@@ -259,6 +503,10 @@ function blankDraft(): W2Draft {
     box7Dollars: '',
     box8Status: '',
     box8Dollars: '',
+    box12TpStatus: '',
+    box12TpDollars: '',
+    box14bStatus: '',
+    box14bCodesText: '',
     box14RrtaStatus: '',
     box14RrtaDollars: '',
     box14AdditionalMedicareWithheldStatus: '',
@@ -283,6 +531,8 @@ function blankCompensationLine(kind: W2CompensationKind = 'salary'): W2Compensat
 function draftFromRecord(record: SavedW2Record): W2Draft {
   return {
     employerId: record.employerId,
+    employerName: record.employerName ?? '',
+    employerEin: record.employerEin ?? '',
     employmentRelationshipId: record.employmentRelationshipId,
     recipient: record.recipient,
     reportingStatus: record.reportingStatus,
@@ -298,6 +548,14 @@ function draftFromRecord(record: SavedW2Record): W2Draft {
       ? 'unresolved'
       : record.box8AllocatedTipsCents === 0 ? 'confirmed_zero' : 'amount',
     box8Dollars: record.box8AllocatedTipsCents === null ? '' : centsToDollars(record.box8AllocatedTipsCents),
+    box12TpStatus: record.box12CodeTpTipsCents === null
+      ? 'unresolved'
+      : record.box12CodeTpTipsCents === 0 ? 'confirmed_zero' : 'amount',
+    box12TpDollars: record.box12CodeTpTipsCents === null ? '' : centsToDollars(record.box12CodeTpTipsCents),
+    box14bStatus: record.box14bTippedOccupationCodes === null
+      ? 'unresolved'
+      : record.box14bTippedOccupationCodes.length === 0 ? 'no_codes' : 'codes',
+    box14bCodesText: record.box14bTippedOccupationCodes?.join(', ') ?? '',
     box14RrtaStatus: record.box14RrtaCompensationCents === null
       ? 'unresolved'
       : record.box14RrtaCompensationCents === 0 ? 'confirmed_zero' : 'amount',
@@ -332,8 +590,10 @@ function moneyField(id: string, label: string, value: string, onChange: (value: 
   );
 }
 
-export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 2025 }) {
+export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 2025 | 2026 }) {
   const [records, setRecords] = useState<readonly SavedW2Record[]>([]);
+  const [schedule1ATipCandidateReadiness, setSchedule1ATipCandidateReadiness] = useState<Schedule1ATipCandidateReadiness | null>(null);
+  const [w2QualifiedTipEligibilityReview, setW2QualifiedTipEligibilityReview] = useState<W2QualifiedTipEligibilityReview | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<W2Draft>(blankDraft);
   const [loading, setLoading] = useState(true);
@@ -342,9 +602,18 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadRecords = useCallback(async (): Promise<readonly SavedW2Record[]> => {
+  const loadRecords = useCallback(async (): Promise<{
+    readonly records: readonly SavedW2Record[];
+    readonly candidateReadiness: Schedule1ATipCandidateReadiness | null;
+    readonly qualifiedTipReview: W2QualifiedTipEligibilityReview | null;
+  }> => {
     const response = await fetch(`/api/tax-accuracy/federal-w2?taxYear=${taxYear}`, { cache: 'no-store' });
-    const payload = await response.json() as { w2Records?: unknown; error?: string | { message?: string } };
+    const payload = await response.json() as {
+      w2Records?: unknown;
+      schedule1ATipCandidateReadiness?: unknown;
+      w2QualifiedTipEligibilityReview?: unknown;
+      error?: string | { message?: string };
+    };
     if (!response.ok) {
       const message = typeof payload.error === 'string' ? payload.error : payload.error?.message;
       throw new Error(message ?? `${taxYear} W-2 records could not be loaded.`);
@@ -352,13 +621,21 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
     if (!Array.isArray(payload.w2Records)) throw new Error(`The ${taxYear} W-2 record response has an invalid shape.`);
     const parsed = payload.w2Records.map(parseSavedW2Record);
     if (parsed.some((record) => record === null)) throw new Error('A saved W-2 record is malformed and cannot be edited safely.');
-    return parsed as SavedW2Record[];
+    return {
+      records: parsed as SavedW2Record[],
+      candidateReadiness: parseSchedule1ATipCandidateReadiness(payload.schedule1ATipCandidateReadiness),
+      qualifiedTipReview: parseW2QualifiedTipEligibilityReview(payload.w2QualifiedTipEligibilityReview),
+    };
   }, [taxYear]);
 
   useEffect(() => {
     let cancelled = false;
     void loadRecords().then((loaded) => {
-      if (!cancelled) setRecords(loaded);
+      if (!cancelled) {
+        setRecords(loaded.records);
+        setSchedule1ATipCandidateReadiness(loaded.candidateReadiness);
+        setW2QualifiedTipEligibilityReview(loaded.qualifiedTipReview);
+      }
     }).catch((cause: unknown) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : `${taxYear} W-2 records could not be loaded.`);
     }).finally(() => {
@@ -417,6 +694,30 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
           : draft.box8Status === 'unresolved'
             ? null
             : (() => { throw new Error('Choose whether W-2 box 8 is unresolved, confirmed zero, or an amount.'); })();
+      let box12CodeTpTipsCents: number | null | undefined;
+      let box14bTippedOccupationCodes: readonly string[] | null | undefined;
+      if (taxYear === 2026) {
+        box12CodeTpTipsCents = draft.box12TpStatus === 'confirmed_zero'
+          ? 0
+          : draft.box12TpStatus === 'amount'
+            ? dollarsToCents(draft.box12TpDollars, '2026 W-2 box 12 code TP cash tips')
+            : draft.box12TpStatus === 'unresolved'
+              ? null
+              : (() => { throw new Error('Choose whether 2026 W-2 box 12 code TP is unresolved, confirmed zero, or an amount.'); })();
+        if (draft.box14bStatus === 'unresolved') {
+          box14bTippedOccupationCodes = null;
+        } else if (draft.box14bStatus === 'no_codes') {
+          box14bTippedOccupationCodes = [];
+        } else if (draft.box14bStatus === 'codes') {
+          const codes = draft.box14bCodesText.split(/[,\s]+/).map((code) => code.trim()).filter(Boolean);
+          if (codes.length < 1 || codes.length > 2 || codes.some((code) => !/^\d{3}$/.test(code)) || new Set(codes).size !== codes.length) {
+            throw new Error('Enter one or two distinct three-digit box 14b codes exactly as shown, including 000 when present.');
+          }
+          box14bTippedOccupationCodes = codes;
+        } else {
+          throw new Error('Choose whether 2026 W-2 box 14b codes are unresolved, blank, or shown on the source.');
+        }
+      }
       const box14RrtaCompensationCents = draft.box14RrtaStatus === 'confirmed_zero'
         ? 0
         : draft.box14RrtaStatus === 'amount'
@@ -445,9 +746,15 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
           ...(supportingStatementAvailable !== undefined ? { supportingStatementAvailable } : {}),
         };
       });
+      const employerEin = draft.employerEin.replace(/[\s-]/g, '');
+      if (employerEin && !/^\d{9}$/.test(employerEin)) {
+        throw new Error('Enter the nine-digit employer EIN from Form W-2 box b.');
+      }
       const record = {
         ...(selectedId ? { id: selectedId } : {}),
         employerId: draft.employerId.trim(),
+        employerName: draft.employerName.trim() || null,
+        employerEin: employerEin || null,
         employmentRelationshipId: draft.employmentRelationshipId.trim(),
         recipient: draft.recipient,
         reportingStatus: draft.reportingStatus,
@@ -460,6 +767,7 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
         box6MedicareTaxWithheldCents: dollarsToCents(draft.box6Dollars, 'W-2 box 6'),
         box7SocialSecurityTipsCents: dollarsToCents(draft.box7Dollars, 'W-2 box 7'),
         box8AllocatedTipsCents,
+        ...(taxYear === 2026 ? { box12CodeTpTipsCents, box14bTippedOccupationCodes } : {}),
         box14RrtaCompensationCents,
         box14AdditionalMedicareTaxWithheldCents,
         ...(compensationLines.length > 0 ? { compensationLines } : {}),
@@ -482,9 +790,11 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
       setAttested(false);
       try {
         const loaded = await loadRecords();
-        setRecords(loaded);
+        setRecords(loaded.records);
+        setSchedule1ATipCandidateReadiness(loaded.candidateReadiness);
+        setW2QualifiedTipEligibilityReview(loaded.qualifiedTipReview);
         if (!selectedId && response.status === 201) {
-          const saved = loaded.find((candidate) => candidate.employerId === record.employerId
+          const saved = loaded.records.find((candidate) => candidate.employerId === record.employerId
             && candidate.employmentRelationshipId === record.employmentRelationshipId
             && candidate.reportingStatus === record.reportingStatus);
           if (saved) {
@@ -511,6 +821,7 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
         <CardTitle>{taxYear} Form W-2 box facts</CardTitle>
         <CardDescription>
           Enter or correct a W-2 from the source form. These amounts are taxpayer-reported and are not a final tax calculation.
+          {taxYear === 2026 && ' 2026 is a planning year; related calculations use draft IRS materials and remain provisional, under review, and not file-ready.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -520,6 +831,50 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
           <p className="font-medium">No filing-ready result is produced here.</p>
           <p className="mt-1 text-muted-foreground">Source references and compensation classifications are taxpayer claims, not document links or independent verification. Missing or inconsistent compensation rows keep affected tax results in review.</p>
         </div>
+
+        {taxYear === 2025 && w2QualifiedTipEligibilityReview && (
+          <section aria-label="2025 W-2 qualified-tip review status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+            <p className="font-medium">2025 W-2 qualified-tip review: {w2QualifiedTipEligibilityReview.reviewStatus.replaceAll('_', ' ')}</p>
+            <p className="mt-1 text-muted-foreground">
+              Current eligible W-2 rows: {w2QualifiedTipEligibilityReview.currentEligibleCount} of {w2QualifiedTipEligibilityReview.requiredW2Count ?? 'unknown'} positive claims; {w2QualifiedTipEligibilityReview.currentNeedsReviewCount} need review, {w2QualifiedTipEligibilityReview.currentIneligibleCount} were found ineligible, and {w2QualifiedTipEligibilityReview.staleReviewCount} are stale. This is independent evidence only; no review authorizes the return calculation or filing.
+            </p>
+            {w2QualifiedTipEligibilityReview.blockers.length > 0 && (
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                {w2QualifiedTipEligibilityReview.blockers.map((blocker, index) => <li key={`w2-tip-review-blocker-${index}`}>{blocker}</li>)}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {taxYear === 2026 && schedule1ATipCandidateReadiness && (
+          <section aria-label="Draft Schedule 1-A tip candidate review status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+            <p className="font-medium">Draft Schedule 1-A employee-tip candidate: needs review</p>
+            <p className="mt-1 text-muted-foreground">
+              Current W-2 source comparisons: {schedule1ATipCandidateReadiness.sourceReviewCoverage.currentMatchingCount} of {schedule1ATipCandidateReadiness.sourceReviewCoverage.requiredCurrentMatchCount} required. These are document comparisons only; verified tax facts: 0. No Schedule 1-A lines or tax outputs are calculated.
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              2026 Part I MAGI: {schedule1ATipCandidateReadiness.schedule1AMagiFacts.status.replaceAll('_', ' ')}; {schedule1ATipCandidateReadiness.schedule1AMagiFacts.unresolvedFields.length} unresolved field(s); {schedule1ATipCandidateReadiness.schedule1AMagiFacts.currentLinkedSourceCount ?? 'unknown'} current linked source(s); {schedule1ATipCandidateReadiness.schedule1AMagiFacts.independentFieldComparisonCount} current comparisons, {schedule1ATipCandidateReadiness.schedule1AMagiFacts.currentMatchCount ?? 'unknown'} matches, {schedule1ATipCandidateReadiness.schedule1AMagiFacts.currentConflictCount ?? 'unknown'} conflicts.
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              2026 Form 4137 qualified-tip subset comparisons: {schedule1ATipCandidateReadiness.form4137QualifiedTipSourceReview.currentMatchCount ?? 'unknown'} of {schedule1ATipCandidateReadiness.form4137QualifiedTipSourceReview.requiredEmployerCount ?? 'unknown'} positive employer amounts currently match; tax treatment and eligibility remain unreviewed.
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Business-tip source comparisons: {schedule1ATipCandidateReadiness.businessTipSourceReview.currentMatchCount ?? 'unknown'} of {schedule1ATipCandidateReadiness.businessTipSourceReview.requiredComparisonCount ?? 'unknown'} required facts currently match. Positive business-tip claims are not included in this employee-tip candidate.
+            </p>
+            {w2QualifiedTipEligibilityReview && <p className="mt-2 text-xs text-muted-foreground">
+              W-2 qualified-tip source and eligibility review: {w2QualifiedTipEligibilityReview.reviewStatus.replaceAll('_', ' ')}; 2026 remains draft-only regardless of findings.
+            </p>}
+            {schedule1ATipCandidateReadiness.sourceReviewCoverage.records.map((coverage, index) => (
+              <p key={`candidate-review-${index}`} className="mt-2 text-xs text-muted-foreground">
+                W-2 record {index + 1}: {coverage.currentFields.length} of 4 required fields currently match the linked source
+                {coverage.missingFields.length > 0 && `; missing or stale: ${coverage.missingFields.map((field) => SCHEDULE_1A_W2_FIELD_LABELS[field] ?? field).join(', ')}`}.
+              </p>
+            ))}
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+              {schedule1ATipCandidateReadiness.blockers.map((blocker, index) => <li key={`candidate-blocker-${index}`}>{blocker}</li>)}
+            </ul>
+          </section>
+        )}
 
         {loading ? (
           <p role="status" className="text-sm text-muted-foreground">Loading your {taxYear} W-2 records…</p>
@@ -550,8 +905,18 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="w2-employer">Employer name / stable ID</Label>
+                  <Label htmlFor="w2-employer">Local employer key</Label>
                   <Input id="w2-employer" maxLength={180} value={draft.employerId} onChange={(event) => updateDraft('employerId', event.target.value)} required />
+                  <p className="text-xs text-muted-foreground">Use a stable label for linking W-2 records. It is not the employer name printed on the tax form.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="w2-employer-name">Employer name (W-2 box c)</Label>
+                  <Input id="w2-employer-name" maxLength={200} value={draft.employerName} onChange={(event) => updateDraft('employerName', event.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="w2-employer-ein">Employer EIN (W-2 box b)</Label>
+                  <Input id="w2-employer-ein" maxLength={10} inputMode="numeric" autoComplete="off" value={draft.employerEin} onChange={(event) => updateDraft('employerEin', event.target.value)} />
+                  <p className="text-xs text-muted-foreground">Enter nine digits, with or without the printed hyphen. Leave blank while unresolved; a source comparison is still required.</p>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="w2-employment-relationship">Employment relationship ID</Label>
@@ -666,6 +1031,56 @@ export function Phase2W2RecordWorkspace({ taxYear }: { readonly taxYear: 2024 | 
                   <div>{moneyField('w2-box14-rrta-withheld-amount', 'Box 14 · RRTA Additional Medicare Tax withheld', draft.box14AdditionalMedicareWithheldDollars, (value) => updateDraft('box14AdditionalMedicareWithheldDollars', value))}</div>
                 )}
               </div>
+              {taxYear === 2026 && (
+                <div className="space-y-3 rounded-md border border-dashed p-4">
+                  <div>
+                    <h3 className="text-sm font-medium">2026 tip-reporting fields</h3>
+                    <p className="text-xs text-muted-foreground">Transcribe the source W-2 only. Box 12 code TP and box 14b do not establish qualified-tip eligibility; tip calculations remain blocked pending the draft Schedule 1-A review.</p>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="w2-box12-tp-status">Box 12 · code TP total cash tips reported to employer</Label>
+                      <select
+                        id="w2-box12-tp-status"
+                        value={draft.box12TpStatus}
+                        onChange={(event) => updateDraft('box12TpStatus', event.target.value as Box12TpStatus)}
+                        required
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <option value="">Choose status</option>
+                        <option value="unresolved">Not determined (save as unresolved)</option>
+                        <option value="confirmed_zero">Source shows blank or $0</option>
+                        <option value="amount">Source shows a dollar amount</option>
+                      </select>
+                    </div>
+                    {draft.box12TpStatus === 'amount' && (
+                      <div>{moneyField('w2-box12-tp-amount', 'Box 12 · code TP cash tips', draft.box12TpDollars, (value) => updateDraft('box12TpDollars', value))}</div>
+                    )}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="w2-box14b-status">Box 14b · Treasury tipped-occupation codes</Label>
+                      <select
+                        id="w2-box14b-status"
+                        value={draft.box14bStatus}
+                        onChange={(event) => updateDraft('box14bStatus', event.target.value as Box14bStatus)}
+                        required
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <option value="">Choose status</option>
+                        <option value="unresolved">Not determined (save as unresolved)</option>
+                        <option value="no_codes">Source shows no codes</option>
+                        <option value="codes">Source shows one or two codes</option>
+                      </select>
+                    </div>
+                    {draft.box14bStatus === 'codes' && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="w2-box14b-codes">Box 14b codes (up to two; comma or space separated)</Label>
+                        <Input id="w2-box14b-codes" type="text" autoComplete="off" value={draft.box14bCodesText} onChange={(event) => updateDraft('box14bCodesText', event.target.value)} />
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">Use the codes as printed, including 000. If the employer reported tips from a nonqualifying occupation, IRS instructions require 000 as one of the codes. An independent source match remains transcription evidence only.</p>
+                </div>
+              )}
               <p className="text-xs text-muted-foreground">Use only the amounts labeled RRTA compensation and RRTA Additional Medicare Tax in box 14. Other box 14 entries are outside this calculation. Enter a confirmed zero when either item is blank.</p>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-1.5">

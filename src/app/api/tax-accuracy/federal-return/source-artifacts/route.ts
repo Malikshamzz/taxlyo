@@ -11,12 +11,21 @@ export const runtime = 'nodejs';
 const sourceKindSchema = z.enum([
   'taxpayer_identity',
   'w2',
+  'w2_qualified_tip',
   '1099',
   'schedule_c',
   'adjustment',
   'itemized_deduction',
   'federal_credit',
   'form_8919',
+  'form_4137_qualified_tip',
+  'form_4137_employer_identity',
+  'schedule1a_magi',
+  'schedule1a_business_tips',
+  'schedule_f',
+  'schedule_se',
+  'schedule1_part_i',
+  'schedule_se_optional_method_history',
   'other',
 ]);
 
@@ -56,7 +65,21 @@ const sourceRecordTableSchema = z.enum([
   'tax_itemized_return_facts',
   'tax_federal_credit_claim_inventory',
   'tax_form_8919_recipient_facts',
+  'tax_form_4137_recipient_facts',
+  'tax_phase2_schedule1a_magi_facts',
+  'tax_phase2_schedule1a_2026_magi_facts',
+  'tax_phase3_schedule_f_reported_facts',
+  'tax_phase3_schedule_se_reported_facts',
+  'tax_phase3_schedule1_part_i_reported_facts',
+  'tax_phase3_schedule_se_optional_method_history',
 ]);
+
+const PHASE3_SOURCE_ARTIFACT_TABLES: Readonly<Record<string, string>> = {
+  schedule_f: 'tax_phase3_schedule_f_reported_facts',
+  schedule_se: 'tax_phase3_schedule_se_reported_facts',
+  schedule1_part_i: 'tax_phase3_schedule1_part_i_reported_facts',
+  schedule_se_optional_method_history: 'tax_phase3_schedule_se_optional_method_history',
+};
 
 const taxYearQuerySchema = z.object({
   taxYear: z.coerce.number().int().min(2024).max(2026),
@@ -70,7 +93,50 @@ const createSourceArtifactSchema = z.object({
   sourceRecordTable: sourceRecordTableSchema,
   sourceRecordId: z.uuid(),
   pageLocator: z.string().trim().min(1).max(160).optional().nullable(),
-}).strict();
+}).strict().superRefine((artifact, context) => {
+  if (artifact.sourceKind === 'w2_qualified_tip'
+    && (artifact.taxYear === 2024
+      || artifact.sourceRecordTable !== 'tax_w2_records')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['sourceKind'],
+      message: 'W-2 qualified-tip support must link to a Form W-2 row for tax year 2025 or 2026.',
+    });
+  }
+  if (artifact.sourceKind === 'form_4137_employer_identity'
+    && artifact.sourceRecordTable !== 'tax_form_4137_recipient_facts') {
+    context.addIssue({
+      code: 'custom',
+      path: ['sourceKind'],
+      message: 'Form 4137 employer-identity evidence must link to the exact recipient facts row.',
+    });
+  }
+  if (artifact.sourceKind === 'form_4137_employer_identity'
+    && ![2024, 2025, 2026].includes(artifact.taxYear)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['taxYear'],
+      message: 'Form 4137 employer-identity evidence supports tax years 2024–2026 only.',
+    });
+  }
+  if (artifact.sourceKind === 'schedule1a_business_tips'
+    && (![2025, 2026].includes(artifact.taxYear)
+      || (artifact.sourceRecordTable !== 'tax_businesses' && artifact.sourceRecordTable !== 'tax_1099_forms'))) {
+    context.addIssue({
+      code: 'custom',
+      path: ['sourceKind'],
+      message: 'Schedule 1-A business-tip evidence must link to an exact Schedule C business or Form 1099 row for 2025 or draft-only 2026.',
+    });
+  }
+  const requiredPhase3Table = PHASE3_SOURCE_ARTIFACT_TABLES[artifact.sourceKind];
+  if (requiredPhase3Table && artifact.sourceRecordTable !== requiredPhase3Table) {
+    context.addIssue({
+      code: 'custom',
+      path: ['sourceRecordTable'],
+      message: 'This Phase 3 source category must link to its exact year-scoped reported statement row.',
+    });
+  }
+});
 
 function jsonError(message: string, status: number) {
   return NextResponse.json({ error: message }, {
@@ -190,6 +256,17 @@ export const POST = withApiSecurity(
       .single();
 
     if (insertError?.code === '23505') {
+      if (Object.values(PHASE3_SOURCE_ARTIFACT_TABLES).includes(payload.sourceRecordTable)) {
+        return jsonError('A source document is already linked to this reported statement. Source links are append-only; use the existing link or submit a corrected statement with its own supporting document.', 409);
+      }
+      if (payload.sourceRecordTable === 'tax_form_4137_recipient_facts'
+        && payload.sourceKind === 'form_4137_qualified_tip') {
+        return jsonError('One private source document is already linked to this Form 4137 recipient row. Source links are append-only; contact an administrator if the existing link is incorrect.', 409);
+      }
+      if (payload.sourceRecordTable === 'tax_form_4137_recipient_facts'
+        && payload.sourceKind === 'form_4137_employer_identity') {
+        return jsonError('One private Form 4137 identity source is already linked to this recipient row. Source links are append-only; contact an administrator if the existing link is incorrect.', 409);
+      }
       return jsonError('This document and source locator are already linked to the selected return.', 409);
     }
     if (insertError?.code === 'P0001' || insertError?.code === '23503' || insertError?.code === '23514') {

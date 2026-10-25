@@ -38,7 +38,7 @@ const fieldNames = PHASE2_FORM8919_INDEPENDENT_REVIEW_FIELDS.map(({ field }) => 
 ];
 const sourceFieldSchema = z.enum(fieldNames);
 const getSchema = z.object({
-  taxYear: z.coerce.number().int().refine((value) => value === 2025),
+  taxYear: z.coerce.number().int().refine((value) => value === 2024 || value === 2025 || value === 2026),
   afterId: z.uuid().optional(),
   recipientFactId: z.uuid().optional(),
   sourceArtifactId: z.uuid().optional(),
@@ -50,7 +50,7 @@ const getSchema = z.object({
 });
 
 const postSchema = z.object({
-  taxYear: z.literal(2025),
+  taxYear: z.number().int().refine((value) => value === 2024 || value === 2025 || value === 2026),
   recipientFactId: z.uuid(),
   sourceArtifactId: z.uuid(),
   employerPage: z.number().int().min(1).max(50),
@@ -123,7 +123,7 @@ async function resolveLinkedDocument(
     .select('*')
     .eq('id', input.sourceArtifactId)
     .eq('tax_profile_id', input.owner.id)
-    .eq('tax_year', 2025)
+    .eq('tax_year', input.record.tax_year)
     .maybeSingle();
   if (artifactError) throw artifactError;
   if (!artifact
@@ -246,8 +246,8 @@ export const GET = withApiSecurity(
       const { data: record, error: recordError } = await admin
         .from('tax_form_8919_recipient_facts').select('*').eq('id', payload.recipientFactId).maybeSingle();
       if (recordError) throw recordError;
-      if (!record || record.tax_year !== 2025 || record.filing_status !== 'filed') return jsonError('The selected filed Form 8919 fact is unavailable.', 404);
-      const owner = await loadProfile(admin, record.tax_profile_id, 2025);
+      if (!record || record.tax_year !== payload.taxYear || record.filing_status !== 'filed') return jsonError('The selected filed Form 8919 fact is unavailable.', 404);
+      const owner = await loadProfile(admin, record.tax_profile_id, payload.taxYear);
       if (!owner || owner.user_id === actor.actorId) return jsonError('A reviewer cannot open their own taxpayer source.', 403);
       const linked = await resolveLinkedDocument(admin, { record, sourceArtifactId: payload.sourceArtifactId, owner });
       if (!linked) return jsonError('The selected source document is not linked to this Form 8919 fact.', 404);
@@ -268,7 +268,7 @@ export const GET = withApiSecurity(
 
     const pageSize = 50;
     let artifactQuery = admin.from('tax_return_source_artifacts').select('*')
-      .eq('tax_year', 2025)
+      .eq('tax_year', payload.taxYear)
       .eq('source_record_table', 'tax_form_8919_recipient_facts')
       .eq('source_kind', 'form_8919')
       .eq('evidence_status', 'uploaded_needs_review')
@@ -297,10 +297,10 @@ export const GET = withApiSecurity(
       const owner = profilesById.get(artifact.tax_profile_id);
       const record = recordsById.get(artifact.source_record_id);
       const document = documentsById.get(artifact.document_id);
-      return owner?.tax_year === 2025
+      return owner?.tax_year === payload.taxYear
         && owner.user_id !== actor.actorId
         && record?.tax_profile_id === owner.id
-        && record.tax_year === 2025
+        && record.tax_year === payload.taxYear
         && record.filing_status === 'filed'
         && parseFactRow(record).success
         && document?.user_id === owner.user_id
@@ -313,7 +313,7 @@ export const GET = withApiSecurity(
     const reviewsResult = validRecordIds.length === 0
       ? { data: [], error: null }
       : await admin.from('tax_phase2_form8919_independent_reviews').select('*')
-        .eq('tax_year', 2025).in('recipient_fact_id', validRecordIds).order('review_sequence', { ascending: false });
+        .eq('tax_year', payload.taxYear).in('recipient_fact_id', validRecordIds).order('review_sequence', { ascending: false });
     if (reviewsResult.error) throw reviewsResult.error;
     const reviewsByKey = new Map<string, ReviewRow[]>();
     for (const review of reviewsResult.data ?? []) {
@@ -347,7 +347,7 @@ export const GET = withApiSecurity(
         }),
       }));
       return [{
-        taxYear: 2025,
+        taxYear: record.tax_year,
         recipientFact: { id: record.id, recipient: record.recipient, employers: employerLines },
         sourceArtifact: { id: artifact.id, recipientFactId: record.id, documentName: document.file_name, pageLocator: artifact.page_locator },
       }];
@@ -372,9 +372,9 @@ export const POST = withApiSecurity(
     const { data: record, error: recordError } = await admin.from('tax_form_8919_recipient_facts')
       .select('*').eq('id', payload.recipientFactId).maybeSingle();
     if (recordError) throw recordError;
-    if (!record || record.tax_year !== 2025 || record.filing_status !== 'filed') return jsonError('The filed Form 8919 fact is unavailable.', 404);
-    const owner = await loadProfile(admin, record.tax_profile_id, 2025);
-    if (!owner) return jsonError('The selected Form 8919 profile does not match tax year 2025.', 404);
+    if (!record || record.tax_year !== payload.taxYear || record.filing_status !== 'filed') return jsonError('The filed Form 8919 fact is unavailable.', 404);
+    const owner = await loadProfile(admin, record.tax_profile_id, payload.taxYear);
+    if (!owner) return jsonError(`The selected Form 8919 profile does not match tax year ${payload.taxYear}.`, 404);
     if (owner.user_id === actor.actorId) return jsonError('An independent reviewer cannot review their own Form 8919 source.', 403);
     const parsed = parseFactRow(record);
     if (!parsed.success) return jsonError('The saved Form 8919 employer facts are malformed and cannot be independently reviewed.', 409);
@@ -413,7 +413,7 @@ export const POST = withApiSecurity(
         : 'reviewer_conflicts_with_source';
     const { data: savedReview, error: insertError } = await admin.from('tax_phase2_form8919_independent_reviews').insert({
       tax_profile_id: owner.id,
-      tax_year: 2025,
+      tax_year: payload.taxYear,
       recipient_fact_id: record.id,
       source_artifact_id: linked.artifact.id,
       employer_page: employer.formPage,

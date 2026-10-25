@@ -97,7 +97,7 @@ const STATUTORY_AUTHORITIES: readonly TaxAccuracyAuthority[] = [
     kind: 'statute',
     title: '26 U.S.C. § 152, Dependent defined',
     canonicalUrl: 'https://uscode.house.gov/us/usc/119-121/t26/s152/',
-    locator: '26 U.S.C. § 152(a), (c), (d), and (e); § 152(c)(1)(B) and (f)(6)(A)–(D) missing-child residence and comparable qualifying-relative treatment, including duration limits',
+    locator: '26 U.S.C. § 152(a), (c), (d), and (e); § 152(c)(1)(B) and (f)(6)(A)–(D) missing-child residence and comparable qualifying-relative treatment, including duration limits; § 152(c)(3)(A)–(B) qualifying-child age requirements',
     jurisdiction: FEDERAL_JURISDICTION,
     sourceVersion: '26 U.S.C. § 152, U.S. Code current through Public Law 119-121 (October 9, 2026)',
     publishedAt: '2026-10-09',
@@ -120,11 +120,13 @@ const STATUTORY_AUTHORITIES: readonly TaxAccuracyAuthority[] = [
     kind: 'irs_publication',
     title: 'Publication 501, Dependents, Standard Deduction, and Filing Information',
     canonicalUrl: 'https://www.irs.gov/publications/p501',
-    locator: 'Dependents: qualifying-child age test, including January 1 birthday age convention; filing status; age 65 standard deduction',
+    locator: 'Dependents: qualifying-child age test, including January 1 birthday age convention; January 1 birthday examples for ages 19 and 24; filing status; age 65 standard deduction',
     jurisdiction: FEDERAL_JURISDICTION,
     sourceVersion: 'Publication 501 (2025)',
     publishedAt: '2025-12-31',
-    retrievedAt: '2026-08-08',
+    retrievedAt: '2026-10-06',
+    sourceSnapshotSha256: '288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6',
+    immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2025/p501--2025.pdf',
   },
   {
     id: 'irs.pub.554.enhanced-senior-deduction',
@@ -162,9 +164,9 @@ const FILING_STATUS_SOURCE_SNAPSHOTS: readonly TaxAccuracyAuthority[] = deepFree
     sourceSnapshotSha256: '3516483ea5d17663dc8d2e685bb54ba87e14d60e3a73f024a14d63c85f33444b', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/2026/uscode-26-7703-119-121.html',
   },
   {
-    id: 'irs.td-9803.2017.qualifying-child-residency-regulation', kind: 'regulation', title: 'Treasury Decision 9803, Rules for Qualifying Children and Related Definitions',
-    canonicalUrl: 'https://www.irs.gov/pub/irs-irbs/irb17-07.pdf', locator: '26 C.F.R. §§ 1.152-1(b)(1)(ii), (c); 1.152-2(c), (g); and 1.152-4(c)(1)–(3), (d)(1)–(2), and (e)(1)–(4); qualifying-child abode, infant hospital stay, temporary absences, nights of residence, birth/death and adoption/placement periods, kidnapped-child rules, and applicability to taxable years beginning after publication on January 19, 2017',
-    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'Treasury Decision 9803 (2017)', publishedAt: '2017-01-19', retrievedAt: '2026-10-08',
+    id: 'irs.reg-137604-07.proposed-qualifying-child-rules', kind: 'proposed_regulation', title: 'REG-137604-07, Definition of Dependent (proposed regulations)',
+    canonicalUrl: 'https://www.irs.gov/irb/2017-07_IRB', locator: 'Proposed 26 C.F.R. §§ 1.152-2(c), 1.152-4(c)(1)–(3), (d)(1)–(2), and (e)(1)–(4); qualifying-child abode, infant hospital stay, temporary absences, birth/death and adoption/placement periods, including the qualifying-child post-placement window, and kidnapped-child rules. The proposal states that taxpayers may choose to apply these proposed regulations in any open taxable year; it is not a final regulation.',
+    jurisdiction: FEDERAL_JURISDICTION, sourceVersion: 'REG-137604-07, proposed 26 C.F.R. §§ 1.152-2 and 1.152-4, 82 FR 6370 (January 19, 2017); not finalized', publishedAt: '2017-01-19', retrievedAt: '2026-10-24',
     sourceSnapshotSha256: '7094bd700def46df652a9cd95b0750f6723e0434fbc7c92d41ac649fc98aea50', immutableSnapshotRef: 'docs/accuracy-samples/source-snapshots/shared/irb17-07.pdf',
   },
   {
@@ -571,7 +573,7 @@ function createFederalFamilyRules(taxYear: number): TaxRuleDefinition[] {
           'usc.26.2.filing-status-special-rules-2026',
           'usc.26.7703.marital-status-2026',
           'usc.26.152.dependents',
-          'irs.td-9803.2017.qualifying-child-residency-regulation',
+          'irs.reg-137604-07.proposed-qualifying-child-rules',
         ]
         : [];
   const maritalStatusAuthorities = taxYear === 2026
@@ -584,14 +586,14 @@ function createFederalFamilyRules(taxYear: number): TaxRuleDefinition[] {
       'usc.26.152.dependents',
     ]
     : ['usc.26.2.filing-status-special-rules'];
-  const qualifyingChildResidencyRegulationAuthority = 'irs.td-9803.2017.qualifying-child-residency-regulation';
-  const qualifyingChildFormulaGeneration = taxYear === 2026 ? 16 : 14;
+  const qualifyingChildResidencyRegulationAuthority = 'irs.reg-137604-07.proposed-qualifying-child-rules';
+  const qualifyingChildFormulaGeneration = taxYear === 2026 ? 17 : 15;
   const qualifyingChildFormulaHistory = taxYear === 2026
-    ? 'reviewed-partial-life-temporary-absence-kidnapping-carryover-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-event-year-death-determination-cutoff'
-    : 'reviewed-partial-life-temporary-absence-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-death-determination-cutoff';
+    ? 'reviewed-partial-life-temporary-absence-kidnapping-carryover-placement-temporary-absence-hospital-temporary-absence-death-kidnapping-event-year-death-placement-intersection-death-determination-cutoff'
+    : 'reviewed-partial-life-temporary-absence-placement-temporary-absence-hospital-temporary-absence-death-death-placement-intersection-kidnapping-death-determination-cutoff';
   const qualifyingChildFormulaId = `qualifying-child-entitlement-v${qualifyingChildFormulaGeneration}-${qualifyingChildFormulaHistory}`;
   const qualifyingChildTestsFormulaId = `qualifying-child-tests-v${qualifyingChildFormulaGeneration}-${qualifyingChildFormulaHistory}`;
-  const qualifyingChildFormulaVersion = `${taxYear}.${taxYear === 2026 ? '12.0' : '9.0'}`;
+  const qualifyingChildFormulaVersion = `${taxYear}.${taxYear === 2026 ? '13.0' : '10.0'}`;
   const qualifyingRelativeFormulaId = taxYear === 2026
     ? 'qualifying-relative-tests-v5-reviewed-kidnapping-carryover-event-year-death-determination-cutoff'
     : 'qualifying-relative-tests-v3-reviewed-kidnapping-exception-death-determination-cutoff';
